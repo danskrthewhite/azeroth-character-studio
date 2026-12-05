@@ -11,7 +11,7 @@ permissions:
 jobs:
   taunka:
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v4
         with:
@@ -114,7 +114,7 @@ jobs:
             if [[ "$attempt" != 3 ]]; then sleep 15; fi
           done
           exit 1
-      - name: Extract playable Human bodies
+      - name: Extract four playable races
         shell: bash
         run: |
           set -euo pipefail
@@ -135,7 +135,8 @@ jobs:
           s = s.replace(needle, 'await export_playable(job, result);\n\t\t\tif (false && job.creatures?.length)')
           p.write_text(s)
           PY
-          xvfb-run -a -e /dev/stderr python3 "$RUNNER_TEMP/batch/run_job.py" tools/asset-probe/taunka.json --cdn eu --product wow --export-dir "$RUNNER_TEMP/playable-output" --timeout 1200
+          xvfb-run -a -e /dev/stderr python3 "$RUNNER_TEMP/batch/run_job.py" tools/asset-probe/taunka.json --cdn eu --product wow --export-dir "$RUNNER_TEMP/playable-output" --timeout 3600
+          cp "$RUNNER_TEMP/playable-output/customization-metadata.json" customization-metadata.json
           python3 tools/asset-probe/compact_glb.py "$RUNNER_TEMP/playable-output"
           python3 tools/asset-probe/inspect_glb.py "$RUNNER_TEMP/playable-output" playable-report.json
       - name: Collect diagnostic logs
@@ -168,20 +169,21 @@ jobs:
           manifest = {"version":1,"races":[{"id":"npc:taunka","name":"Taunka","source":"npc","bodies":[{"id":"spirit","name":"NPC spirit","appearances":[{"id":"107314","name":"Friendly Taunka Spirit","url":"taunka-test.glb"}]}]}]}
           playable = pathlib.Path(os.environ['RUNNER_TEMP']) / 'playable-output'
           report_path = pathlib.Path('playable-report.json')
-          if report_path.exists():
-              report = json.loads(report_path.read_text())
-              verified = {m['file']: m for m in report['models'] if m['within_app_size_limit'] and m['skin_count'] and m['image_count'] and m['animation_count']}
+          if not report_path.exists():
+              raise SystemExit('Playable report missing')
+          report = json.loads(report_path.read_text())
+          verified = {m['file']: m for m in report['models'] if m['within_app_size_limit'] and m['skin_count'] and m['image_count'] and m['animation_count']}
+          for race_name in ('Human', 'Blood Elf', 'Night Elf', 'Haranir'):
+              stem = race_name.replace(' ', '-')
               bodies = []
               for label in ('Male', 'Female'):
-                  filename = 'Human-' + label + '.glb'
+                  filename = stem + '-' + label + '.glb'
                   matches = list(playable.rglob(filename))
-                  if len(matches) == 1 and filename in verified:
-                      shutil.copyfile(matches[0], assets / filename)
-                      bodies.append({"id":label.lower(),"name":label,"appearances":[{"id":"default","name":"Default","url":filename}]})
-              if len(bodies) != 2:
-                  raise SystemExit('Both Human bodies must pass validation; refusing a partial success')
-              if bodies:
-                  manifest['races'].append({"id":"retail:human","name":"Human","source":"retail","bodies":bodies})
+                  if len(matches) != 1 or filename not in verified:
+                      raise SystemExit('Missing verified body: ' + filename)
+                  shutil.copyfile(matches[0], assets / filename)
+                  bodies.append({"id":label.lower(),"name":label,"appearances":[{"id":"default","name":"Default","url":filename}]})
+              manifest['races'].append({"id":"retail:" + stem.lower(),"name":race_name,"source":"retail","bodies":bodies})
           (assets / 'manifest.json').write_text(json.dumps(manifest))
           print('Temporary catalog:', json.dumps(manifest))
 
@@ -214,5 +216,6 @@ jobs:
             probe-report.json
             render-report.json
             playable-report.json
+            customization-metadata.json
             probe-diagnostics/
           if-no-files-found: warn
