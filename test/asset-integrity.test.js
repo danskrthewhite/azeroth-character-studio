@@ -37,3 +37,12 @@ test('model loader verifies downloads, recovers corrupt cache and shares valid c
  await assert.rejects(fetchModel('https://one.example/invalid',{sha256:'0'.repeat(64),cacheStorage,fetcher}),/mismatch/);
  assert.equal(entries.size,1);
 });
+
+test('bounded reader rejects oversized streaming responses without content length', async()=>{
+ const {readBounded}=await import('../src/assets.js');
+ const stream=new ReadableStream({start(controller){controller.enqueue(new Uint8Array(8));controller.enqueue(new Uint8Array(8));controller.close();}});
+ await assert.rejects(readBounded(new Response(stream),12),/size limit/);
+ assert.equal((await readBounded(new Response(new Uint8Array(12)),12)).byteLength,12);
+ const controller=new AbortController();controller.abort();
+ await assert.rejects(readBounded(new Response(new Uint8Array(2)),12,controller.signal),/abort/i);
+});
