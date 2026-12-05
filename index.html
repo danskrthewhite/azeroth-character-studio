@@ -30,6 +30,12 @@
       <label>Race<select id="race"></select></label>
       <label>Body type<select id="body" disabled></select></label>
       <label>Appearance<select id="appearance" disabled></select></label>
+      <details id="native-customization" hidden>
+        <summary>Native customization</summary>
+        <div id="native-options"></div>
+        <button id="native-reset" type="button">Reset native choices</button>
+        <p class="note" id="native-status" role="status"></p>
+      </details>
       <p class="note" id="asset-status" role="status">Checking character assets…</p>
       <label>Character name<input id="name" value="My character"></label>
       <details>
