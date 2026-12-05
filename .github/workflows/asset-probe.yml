@@ -10,6 +10,15 @@ permissions:
   contents: read
 jobs:
   taunka:
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - batch: verified
+            races: '1,10,4,86'
+          - batch: core
+            races: '2,5,11,3,7,8'
     runs-on: ubuntu-24.04
     timeout-minutes: 110
     steps:
@@ -114,7 +123,9 @@ jobs:
             if [[ "$attempt" != 3 ]]; then sleep 15; fi
           done
           exit 1
-      - name: Extract four playable races
+      - name: Extract selected playable race batch
+        env:
+          ACS_RACE_BATCH: ${{ matrix.races }}
         shell: bash
         run: |
           set -euo pipefail
@@ -158,6 +169,8 @@ jobs:
       - name: Prepare temporary automatic model catalog
         if: always() && !cancelled()
         shell: bash
+        env:
+          ACS_RACE_BATCH: ${{ matrix.races }}
         run: |
           python3 - <<'PY'
           import json, os, pathlib, shutil
@@ -173,7 +186,9 @@ jobs:
               raise SystemExit('Playable report missing')
           report = json.loads(report_path.read_text())
           verified = {m['file']: m for m in report['models'] if m['within_app_size_limit'] and m['skin_count'] and m['image_count'] and m['animation_count']}
-          for race_name in ('Human', 'Blood Elf', 'Night Elf', 'Haranir'):
+          names = {1:'Human',10:'Blood Elf',4:'Night Elf',86:'Haranir',2:'Orc',5:'Undead',11:'Draenei',3:'Dwarf',7:'Gnome',8:'Troll'}
+          for race_id in map(int, os.environ['ACS_RACE_BATCH'].split(',')):
+              race_name = names[race_id]
               stem = race_name.replace(' ', '-')
               bodies = []
               for label in ('Male', 'Female'):
@@ -211,7 +226,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Taunka-extraction-report
+          name: character-extraction-report-${{ matrix.batch }}
           path: |
             probe-report.json
             render-report.json
