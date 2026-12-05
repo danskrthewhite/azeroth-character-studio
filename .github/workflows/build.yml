@@ -17,7 +17,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
+      - name: Verify preinstalled Android SDK
+        run: |
+          echo "$ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms"
+          sdkmanager --list_installed
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - run: npm install
       - run: npm run build
       - run: npx cap add android
