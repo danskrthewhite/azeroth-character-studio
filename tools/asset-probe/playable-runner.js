@@ -47,9 +47,11 @@ const export_playable = async (job, result) => {
       files_since(job.export_dir, before).some(f => f.endsWith('.glb')), 180000, 500);
     const outputs = files_since(job.export_dir, before).filter(f => f.endsWith('.glb'));
     if (outputs.length !== 1) throw new Error('Expected one GLB for ' + body.label + ', got ' + outputs.length);
-    const target = path.join(job.export_dir, 'Human-Type-' + body.label.replace(/[^0-9]/g, '') + '.glb');
+    const sexLabel = ({ 'Type 1': 'Male', 'Type 2': 'Female' })[body.label];
+    if (!sexLabel) throw new Error('Unrecognized Human body label: ' + body.label);
+    const target = path.join(job.export_dir, 'Human-' + sexLabel + '.glb');
     if (outputs[0] !== target) fs.renameSync(outputs[0], target);
-    result.assets.push({ key: 'playable:human:' + body.id, file: path.basename(target) });
-    log('Exported playable body:', body.label, body.id, path.basename(target));
+    result.assets.push({ key: 'playable:human:' + body.id, file: path.basename(target), bodyName: sexLabel, modelId: body.id });
+    log('Exported playable body:', sexLabel, body.id, path.basename(target));
   }
 };
