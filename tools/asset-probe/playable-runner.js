@@ -65,9 +65,27 @@ const export_playable = async (job, result) => {
     const before = Date.now() - 500;
     log('Starting export:', targetRace.name, body.label, body.id);
     // The pinned tab method starts an async export but does not return its promise.
-    ctx.export_character();
-    await sleep(1500);
-    await wait_for('export completion ' + body.label, () => !state.isBusy, 600000, 500);
+    // ExportHelper.mark writes caught exception stacks to the developer console.
+    // Forward those stacks into the batch report without altering native data.
+    const originalConsoleLog = console.log;
+    const nativeStacks = [];
+    console.log = function (...args) {
+      for (const arg of args) {
+        const message = String(arg?.stack || arg);
+        if (/\b(?:TypeError|RangeError|ReferenceError|Error):[\s\S]*\bat\s/.test(message)) {
+          nativeStacks.push(message);
+        }
+      }
+      return originalConsoleLog.apply(this, args);
+    };
+    try {
+      ctx.export_character();
+      await sleep(1500);
+      await wait_for('export completion ' + body.label, () => !state.isBusy, 600000, 500);
+    } finally {
+      console.log = originalConsoleLog;
+      for (const stack of nativeStacks) log('Native exception stack:', stack);
+    }
     if (!files_since(job.export_dir, before).some(f => f.endsWith('.glb'))) {
       log('Exporter completed without GLB; inspecting native runtime log');
       try {
