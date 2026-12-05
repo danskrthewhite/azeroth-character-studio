@@ -6,7 +6,7 @@ const export_item_catalog = async (job, result) => {
     db.ItemSparse.getAllRows(), db.Item.getAllRows(), db.ItemModifiedAppearance.getAllRows(),
     db.ItemAppearance.getAllRows(), db.ItemDisplayInfo.getAllRows()
   ]);
-  const slots = {1:['head'],3:['shoulders'],4:['shirt'],5:['chest'],6:['waist'],7:['legs'],8:['feet'],9:['wrists'],10:['hands'],13:['mainHand','offHand'],14:['offHand'],15:['mainHand'],16:['back'],17:['mainHand'],19:['tabard'],20:['chest'],21:['mainHand'],22:['offHand'],23:['offHand'],25:['mainHand'],26:['mainHand']};
+  const slots = {1:['head'],3:['shoulders'],4:['shirt'],5:['chest'],6:['waist'],7:['legs'],8:['feet'],9:['wrists'],10:['hands'],13:['mainHand','offHand'],14:['offHand'],15:['mainHand','ranged'],16:['back'],17:['mainHand'],19:['tabard'],20:['chest'],21:['mainHand'],22:['offHand'],23:['offHand'],25:['mainHand','ranged'],26:['mainHand','ranged']};
   const materials = {1:'cloth',2:'leather',3:'mail',4:'plate'};
   const weapons = {0:'axe',1:'axe',2:'bow',3:'gun',4:'mace',5:'mace',6:'polearm',7:'sword',8:'sword',9:'warglaive',10:'staff',13:'fist weapon',14:'miscellaneous',15:'dagger',16:'thrown',18:'crossbow',19:'wand',20:'fishing pole'};
   const byItem = new Map();
@@ -22,7 +22,9 @@ const export_item_catalog = async (job, result) => {
   }
   const catalog=[];
   for(const [id,row] of sparse) {
-    const slot=slots[row.InventoryType], native=items.get(id), variants=byItem.get(id);
+    const native=items.get(id), variants=byItem.get(id);
+    const baseSlots=slots[row.InventoryType];
+    const slot=baseSlots && [...new Set([...baseSlots,...(native?.ClassID===2&&[2,3,16,18,19].includes(native.SubclassID)?['ranged']:[])])];
     diagnostics.inventoryTypes[row.InventoryType]=(diagnostics.inventoryTypes[row.InventoryType]||0)+1;
     if(!slot){diagnostics.skipped.slot++;continue;}
     if(!variants?.size){diagnostics.skipped.appearance++;continue;}
@@ -34,12 +36,12 @@ const export_item_catalog = async (job, result) => {
       itemLevel:nonnegative(row.ItemLevel),requiredLevel:nonnegative(row.RequiredLevel),
       material:cls===4?materials[sub]??null:null,weaponType:cls===2?weapons[sub]??null:null,
       handedness:[17].includes(row.InventoryType)?'two-handed':[13,21,22].includes(row.InventoryType)&&cls===2?'one-handed':null,
-      quality:nonnegative(row.OverallQualityID),expansion:null,patch:null,year:null});
+      quality:nonnegative(row.OverallQualityID),expansionId:nonnegative(row.ExpansionID),iconFileDataId:nonnegative(native?.IconFileDataID),expansion:null,patch:null,year:null});
   }
   // Older products need not have multiple modifier rows per item. Require actual resolved equipment, not a Retail-specific distribution.
   const output={version:1,source:process.env.ACS_PRODUCT==='wowf'?'forever':'retail',items:catalog};
   fs.writeFileSync(path.join(job.export_dir,'item-catalog.json'),JSON.stringify(output));
-  const summary={...diagnostics,items:catalog.length,appearances:catalog.reduce((n,i)=>n+i.appearances.length,0),multipleAppearances:catalog.filter(i=>i.appearances.length>1).length,unresolved,fieldNames:Object.keys(sparse.values().next().value||{})};
+  const summary={...diagnostics,ranged:catalog.filter(i=>i.slots.includes('ranged')).length,items:catalog.length,appearances:catalog.reduce((n,i)=>n+i.appearances.length,0),multipleAppearances:catalog.filter(i=>i.appearances.length>1).length,unresolved,fieldNames:Object.keys(sparse.values().next().value||{})};
   log('Native item catalog summary:',JSON.stringify(summary));
   fs.writeFileSync(path.join(job.export_dir,'item-summary.json'),JSON.stringify(summary,null,2));
   if(!catalog.length)throw new Error('No resolved native equipment items; inspect item-summary.json');
