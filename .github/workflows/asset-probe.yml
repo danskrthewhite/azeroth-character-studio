@@ -63,8 +63,21 @@ jobs:
           export WOWEXPORT_HOME="$(dirname "$binary")"
           export XDG_CACHE_HOME="$RUNNER_TEMP/probe-cache"
           export PYTHONUNBUFFERED=1
+          free -h
+          cat /sys/fs/cgroup/memory.max 2>/dev/null || true
+          # NW.js Chromium renderer has a separate V8 heap from the Python driver.
           # The adapter suppresses child output; expose it for startup diagnosis.
           python3 -c 'from pathlib import Path; import sys; p=Path(sys.argv[1]); s=p.read_text(); p.write_text(s.replace("stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL", "stdout=None, stderr=None"))' "$RUNNER_TEMP/batch/run_job.py"
+          python3 - "$RUNNER_TEMP/batch/run_job.py" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          needle = '"--disable-auto-update"'
+          assert needle in s, "Batch launcher changed"
+          s = s.replace(needle, needle + ', "--js-flags=--max-old-space-size=8192"')
+          p.write_text(s)
+          PY
           xvfb-run -a -e /dev/stderr python3 "$RUNNER_TEMP/batch/run_job.py" tools/asset-probe/taunka.json --cdn eu --product wow --export-dir "$RUNNER_TEMP/probe-output" --timeout 1200
       - name: Inspect exported model
         if: always()
