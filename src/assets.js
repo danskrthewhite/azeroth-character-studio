@@ -1,7 +1,7 @@
 // A provider publishes a versioned manifest of permitted, self-contained GLBs.
 // No third-party endpoint or proprietary file ID is guessed by this client.
 const CACHE = 'acs-models-v1';
-const MAX_BYTES = 100 * 1024 * 1024;
+const MAX_BYTES = 128 * 1024 * 1024;
 const MAX_MANIFEST_BYTES = 2 * 1024 * 1024;
 
 function assetUrl(path, base) {
@@ -73,7 +73,7 @@ export async function fetchModel(url, { signal, fetcher = fetch } = {}) {
   const response = cached || await fetcher(url, { signal, credentials: 'omit' });
   if (!response.ok) throw new Error('Model unavailable: HTTP ' + response.status);
   const declared = Number(response.headers.get('content-length') || 0);
-  if (declared > MAX_BYTES) throw new Error('Model exceeds 100 MB limit.');
+  if (declared > MAX_BYTES) throw new Error('Model exceeds 128 MiB limit.');
   const bytes = await response.arrayBuffer();
   if (bytes.byteLength > MAX_BYTES || bytes.byteLength < 12 ||
       new DataView(bytes).getUint32(0, true) !== 0x46546c67) {
