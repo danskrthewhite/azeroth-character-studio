@@ -13,6 +13,7 @@ import { BACKDROPS, makeBackdrop } from './studio-background.js';
 import {EquipmentRenderer} from './equipment-renderer.js';
 import {parseEquipmentAssets} from './equipment-assets.js';
 import equipmentManifest from '../public/assets/equipment-assets.json';
+import {categoryIcon} from './customization-icons.js';
 import {loadProvider} from './provider-bootstrap.js';
 import providerConfig from '../public/assets/provider.json';
 import initialManifest from '../public/assets/manifest.json';
@@ -287,7 +288,7 @@ function showNativeOptions(body, appearance) {
    for(const [name,list] of rows)for(const row of list)row.hidden=name!==category;
   }
   for(const category of groups.keys()){
-   const tab=document.createElement('button');tab.type='button';tab.textContent=category;tab.dataset.category=category;tab.setAttribute('role','tab');tab.setAttribute('aria-controls','native-options');tab.onclick=()=>activate(category);
+   const tab=document.createElement('button');tab.type='button';const caption=document.createElement('span');caption.textContent=category;tab.append(categoryIcon(category),caption);tab.dataset.category=category;tab.setAttribute('role','tab');tab.setAttribute('aria-controls','native-options');tab.onclick=()=>activate(category);
    tab.onkeydown=event=>{const names=[...groups.keys()],i=names.indexOf(category);let next;if(event.key==='ArrowRight')next=(i+1)%names.length;else if(event.key==='ArrowLeft')next=(i-1+names.length)%names.length;else if(event.key==='Home')next=0;else if(event.key==='End')next=names.length-1;else return;event.preventDefault();activate(names[next],true);};
    tabs.append(tab);
   }
@@ -304,6 +305,7 @@ function showNativeOptions(body, appearance) {
       nativeSelection = selectCustomization(schema,nativeSelection,option.id,Number(select.value));
       applyNativeSelection(body);
     };
+    const slider=document.createElement('input');slider.type='range';slider.className='native-choice-range';slider.min='0';slider.max=String(option.choices.size-1);slider.step='1';slider.dataset.rangeOptionId=String(option.id);slider.setAttribute('aria-label',(option.label||'Choice')+' slider');const values=[...option.choices.keys()];slider.value=String(Math.max(0,values.indexOf(nativeSelection.get(option.id))));slider.disabled=values.length<2;slider.oninput=()=>{nativeSelection=selectCustomization(schema,nativeSelection,option.id,values[Number(slider.value)]);select.value=String(nativeSelection.get(option.id));};slider.onchange=()=>applyNativeSelection(body);
     const stepper = document.createElement('div');
     stepper.className = 'native-stepper';
     const arrow = (direction) => {
@@ -322,7 +324,7 @@ function showNativeOptions(body, appearance) {
       return button;
     };
     stepper.append(arrow(-1),select,arrow(1));
-    label.append(stepper);
+    label.append(stepper,slider);
     container.append(label);label.className='native-choice';
     if(!rows.has(category))rows.set(category,[]);rows.get(category).push(label);
   }
@@ -338,6 +340,7 @@ function applyNativeSelection(body) {
   for (const select of $('native-options').querySelectorAll('select')) {
     select.value = String(nativeSelection.get(Number(select.dataset.optionId)) ?? '');
   }
+  for(const slider of $('native-options').querySelectorAll('[data-range-option-id]')){const id=Number(slider.dataset.rangeOptionId);const choices=[...body.customization.options.get(id).choices.keys()];slider.value=String(Math.max(0,choices.indexOf(nativeSelection.get(id))));}
   if (!result.appearance) {
     ++requestId;
     pendingDownload?.abort();

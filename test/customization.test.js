@@ -30,3 +30,6 @@ test('native category wins, legacy labels group without changing IDs',()=>{
  assert.equal(groups.get('Jewelry')[0].id,11);
  assert.equal(groups.get('Markings')[0].choices.get(40).label,'None');
 });
+
+import {categoryIconName} from '../src/customization-icons.js';
+test('category icons preserve readable native labels and use safe fallback',()=>{assert.equal(categoryIconName('Jewelry'),'jewelry');assert.equal(categoryIconName('Hair'),'hair');assert.equal(categoryIconName('Tattoos'),'markings');assert.equal(categoryIconName('Unknown native group'),'other');});
