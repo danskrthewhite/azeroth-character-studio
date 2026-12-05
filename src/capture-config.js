@@ -24,6 +24,7 @@ export function captureDimensions(ratio, quality) {
   const g=gcd(a,b);a/=g;b/=g;
   // Exact ratio, even dimensions for video encoders, no upscaling beyond selected long edge.
   const scale=2*Math.floor(quality/(2*Math.max(a,b)));
+  if(scale<2)throw new Error('Ratio needs smaller integer terms at this quality.');
   return {width:a*scale,height:b*scale,bitrate:Math.round(12000000*(a*b*scale*scale)/(1920*1080))};
 }
 export function fitPreviewRect(width,height,aspect) {

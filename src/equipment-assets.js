@@ -1,0 +1,28 @@
+import {EQUIPMENT_SLOTS,WEAPON_POSITIONS,validateItemReference} from './equipment.js';
+export function equipmentKey(ref){const r=validateItemReference(ref);return JSON.stringify([r.source,r.itemId,r.appearanceId,r.displayId??null,r.modifierId??null]);}
+function vector(value,n,defaults){if(value==null)return defaults;if(!Array.isArray(value)||value.length!==n||!value.every(Number.isFinite))throw Error('Invalid attachment transform');return [...value];}
+export function parseEquipmentAssets(data,base){
+ if(data?.version!==1||!Array.isArray(data.entries))throw Error('Invalid equipment manifest');
+ const index=new Map();
+ for(const entry of data.entries){
+  const key=equipmentKey(entry.item);
+  if(typeof entry.body!=='string'||!entry.body||!EQUIPMENT_SLOTS.includes(entry.slot))throw Error('Invalid attachment body or slot');
+  const id=JSON.stringify([entry.body,entry.slot,key]);
+  if(index.has(id))throw Error('Duplicate equipment asset');
+  if(typeof entry.url!=='string'||!entry.url)throw Error('Invalid equipment URL');
+  const url=new URL(entry.url,base);
+  if(!(url.protocol==='https:'||url.origin===new URL(base).origin&&['http:','https:','file:'].includes(url.protocol)))throw Error('Invalid equipment URL');
+  if(entry.sha256!=null&&!/^[a-f0-9]{64}$/i.test(entry.sha256))throw Error('Invalid equipment digest');
+  const poses={};
+  for(const [pose,t] of Object.entries(entry.poses??{})){
+   if(![...WEAPON_POSITIONS,'default'].includes(pose)||pose==='hidden'||typeof t.node!=='string'||!t.node)throw Error('Invalid attachment pose');
+   const rotation=vector(t.rotation,4,[0,0,0,1]),scale=vector(t.scale,3,[1,1,1]);
+   if(Math.abs(Math.hypot(...rotation)-1)>0.001||scale.some(v=>v<=0))throw Error('Invalid attachment rotation or scale');
+   poses[pose]={node:t.node,translation:vector(t.translation,3,[0,0,0]),rotation,scale};
+  }
+  if(!Object.keys(poses).length)throw Error('Missing attachment poses');
+  index.set(id,{url:url.href,sha256:entry.sha256,poses});
+ }
+ return index;
+}
+export function resolveEquipmentAsset(index,body,slot,ref){return index.get(JSON.stringify([body,slot,equipmentKey(ref)]))??null;}
