@@ -13,7 +13,7 @@ const export_playable = async (job, result) => {
     state.chrCustRacesPlayable?.length && state.chrModelViewerContext?.getActiveRenderer?.() &&
     !state.chrModelLoading && !state.isBusy, 600000, 500);
   log('Playable races:', JSON.stringify(state.chrCustRacesPlayable));
-  const availableTargets = [{ id: 1, name: 'Human' }, { id: 10, name: 'Blood Elf' }, { id: 4, name: 'Night Elf' }, { id: 86, name: 'Haranir' }, { id: 2, name: 'Orc' }, { id: 5, name: 'Undead' }, { id: 11, name: 'Draenei' }, { id: 3, name: 'Dwarf' }, { id: 7, name: 'Gnome' }, { id: 8, name: 'Troll' }, { id: 6, name: "Tauren" }, { id: 9, name: "Goblin" }, { id: 22, name: "Worgen" }, { id: 24, name: "Pandaren" }, { id: 27, name: "Nightborne" }, { id: 28, name: "Highmountain Tauren" }, { id: 29, name: "Void Elf" }, { id: 30, name: "Lightforged Draenei" }, { id: 31, name: "Zandalari Troll" }, { id: 32, name: "Kul Tiran" }, { id: 34, name: "Dark Iron Dwarf" }, { id: 35, name: "Vulpera" }, { id: 36, name: "Mag'har Orc" }, { id: 37, name: "Mechagnome" }, { id: 84, name: "Earthen" }, { id: 52, name: "Dracthyr" }, { id: 75, name: "Visage" }, { id: 23, name: "Gilnean" }];
+  const availableTargets = [{ id: 1, name: 'Human' }, { id: 10, name: 'Blood Elf' }, { id: 4, name: 'Night Elf' }, { id: 86, name: 'Haranir' }, { id: 2, name: 'Orc' }, { id: 5, name: 'Undead' }, { id: 11, name: 'Draenei' }, { id: 3, name: 'Dwarf' }, { id: 7, name: 'Gnome' }, { id: 8, name: 'Troll' }, { id: 6, name: "Tauren" }, { id: 9, name: "Goblin" }, { id: 22, name: "Worgen" }, { id: 24, name: "Pandaren" }, { id: 27, name: "Nightborne" }, { id: 28, name: "Highmountain Tauren" }, { id: 29, name: "Void Elf" }, { id: 30, name: "Lightforged Draenei" }, { id: 31, name: "Zandalari Troll" }, { id: 32, name: "Kul Tiran" }, { id: 34, name: "Dark Iron Dwarf" }, { id: 35, name: "Vulpera" }, { id: 36, name: "Mag'har Orc" }, { id: 37, name: "Mechagnome" }, { id: 84, name: "Earthen" }, { id: 52, name: "Dracthyr" }, { id: 75, name: "Visage" }, { id: 23, name: "Gilnean" }, { id: 95, name: "High Order Skyborne" }, { id: 96, name: "Windshaper Skyborne" }];
   const ids = (process.env.ACS_RACE_BATCH || '1,10,4,86').split(',').map(Number);
   const targets = ids.map(id => {
     const target = availableTargets.find(r => r.id === id);
@@ -31,6 +31,10 @@ const export_playable = async (job, result) => {
   await wait_for(targetRace.name + ' body list', () => state.chrCustModels?.length >= 2 &&
     !state.chrModelLoading, 180000);
   const allBodies = [...state.chrCustModels];
+  if ([95, 96].includes(race.id)) {
+    const expected = new Map([['Type 1', 218], ['Type 2', 219]]);
+    for (const [label, id] of expected) if (!allBodies.some(b => b.label === label && b.id === id)) throw new Error('Skyborne native HD model mismatch: ' + JSON.stringify(allBodies));
+  }
   // Dracthyr dragon bodies share the same native model ID. Export it once.
   const uniqueBodies = race.id === 52 ? allBodies.filter((b, i, a) => a.findIndex(x => x.id === b.id) === i) : allBodies;
   const requestedBody = process.env.ACS_BODY || 'all';
