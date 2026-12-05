@@ -1,4 +1,4 @@
-import { EQUIPMENT_SLOTS, WEAPON_POSITIONS, emptyOutfit, readOutfits, saveOutfit, deleteOutfit } from './equipment.js';
+import { EQUIPMENT_SLOTS, WEAPON_POSITIONS, emptyOutfit, setSlotVisibility, readOutfits, saveOutfit, deleteOutfit } from './equipment.js';
 
 export function initOutfitLibrary($) {
   const selector = $('outfit-library');
@@ -6,6 +6,18 @@ export function initOutfitLibrary($) {
   const weapon = $('outfit-weapon');
   const fields = new Map();
   const slotButtons = new Map();
+  const eyeButtons = new Map();
+  let hiddenSlots = [];
+  const syncVisibility = () => {
+    for (const [slot, eye] of eyeButtons) {
+      const hidden = hiddenSlots.includes(slot);
+      eye.setAttribute('aria-pressed',String(hidden));
+      eye.setAttribute('aria-label',(hidden?'Show ':'Hide ')+slotButtons.get(slot).dataset.label);
+      eye.title = eye.getAttribute('aria-label');
+      eye.querySelector('.eye-slash').style.display = hidden ? '' : 'none';
+      slotButtons.get(slot).dataset.hiddenItem = String(hidden);
+    }
+  };
   const left = new Set(['head','shoulders','back','chest','shirt','tabard','wrists']);
   const weapons = new Set(['mainHand','offHand','ranged']);
   const syncSlot = slot => {
@@ -37,7 +49,19 @@ export function initOutfitLibrary($) {
       input.focus({preventScroll:true});
       status('Editing '+button.dataset.label+' item reference. Native item browser is not yet connected.');
     };
-    $(weapons.has(slot)?'gear-weapons':left.has(slot)?'gear-left':'gear-right').append(button);
+    const group = document.createElement('div');
+    group.className = 'gear-entry';
+    const eye = document.createElement('button');
+    eye.type = 'button'; eye.className = 'gear-eye'; eye.dataset.slot = slot;
+    eye.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M3 3l18 18"/></svg>';
+    eye.onclick = () => {
+      hiddenSlots = setSlotVisibility({hiddenSlots},slot,hiddenSlots.includes(slot)).hiddenSlots;
+      syncVisibility();
+      status('Visibility preference changed. Native equipment rendering is not connected yet.');
+    };
+    group.append(button,eye);
+    $(weapons.has(slot)?'gear-weapons':left.has(slot)?'gear-left':'gear-right').append(group);
+    eyeButtons.set(slot,eye);
     slotButtons.set(slot,button);
     input.addEventListener('input',()=>syncSlot(slot));
     syncSlot(slot);
@@ -46,10 +70,13 @@ export function initOutfitLibrary($) {
   const readDraft = () => ({
     items: Object.fromEntries([...fields].map(([slot, field]) => [slot, field.value.trim() || null])),
     weaponPosition: weapon.value,
+    hiddenSlots: [...hiddenSlots],
   });
   const showDraft = outfit => {
     for (const [slot, field] of fields) { field.value = outfit.items[slot] ?? ''; syncSlot(slot); }
     weapon.value = outfit.weaponPosition;
+    hiddenSlots = [...(outfit.hiddenSlots || [])];
+    syncVisibility();
   };
   const selected = () => readOutfits().find(entry => entry.name === selector.value);
   const refreshButtons = () => {
@@ -106,6 +133,8 @@ export function initOutfitLibrary($) {
     refresh();
     status('New outfit draft.');
   });
+  $('gear-show-all').onclick = () => {hiddenSlots=[];syncVisibility();status('All slots marked visible.');};
+  $('gear-hide-all').onclick = () => {hiddenSlots=[...EQUIPMENT_SLOTS];syncVisibility();status('All slots marked hidden.');};
   showDraft(emptyOutfit());
   safely(() => refresh())();
 }
