@@ -1,0 +1,22 @@
+name: Offline asset validation
+on:
+  push:
+    branches: [main, feature/verified-asset-provider]
+    paths:
+      - 'tools/asset-probe/**'
+      - 'src/assets.js'
+      - 'test/catalog.test.js'
+      - '.github/workflows/asset-validation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s tools/asset-probe -p 'test_*.py'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test test/catalog.test.js
