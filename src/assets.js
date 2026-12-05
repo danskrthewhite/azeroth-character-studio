@@ -6,7 +6,7 @@ const MAX_MANIFEST_BYTES = 2 * 1024 * 1024;
 
 function assetUrl(path, base) {
   const url = new URL(path, base);
-  if (url.protocol !== 'https:' && url.origin !== window.location.origin) {
+  if (url.protocol !== 'https:' && !(url.protocol === 'file:' && new URL(base).protocol === 'file:') && url.origin !== globalThis.location?.origin) {
     throw new Error('Model assets must use HTTPS or the application origin.');
   }
   return url.href;
@@ -57,7 +57,7 @@ export function parseManifest(data, base) {
 }
 
 export async function fetchManifest(url, fetcher = fetch) {
-  const absolute = new URL(url, window.location.href).href;
+  const absolute = new URL(url, globalThis.location.href).href;
   const response = await fetcher(absolute, { signal: AbortSignal.timeout(15000), credentials: 'omit' });
   if (!response.ok) throw new Error('Asset manifest unavailable: HTTP ' + response.status);
   const buffer = await response.arrayBuffer();
