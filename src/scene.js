@@ -51,14 +51,18 @@ export function createScene(stage) {
     controls.update();
   }
 
+  let backdropTexture = null;
   frame();
   return {
     scene, camera, renderer, controls, frame,
-    setBackground(color, transparent) {
-      scene.background = transparent ? null : new THREE.Color(color);
+    setBackground(color, transparent, texture = null) {
+      if (backdropTexture !== texture) backdropTexture?.dispose();
+      backdropTexture = texture;
+      scene.background = transparent ? null : texture || new THREE.Color(color);
     },
     setLight(intensity) { keyLight.intensity = intensity; },
     dispose() {
+      backdropTexture?.dispose();
       observer.disconnect();
       renderer.setAnimationLoop(null);
       controls.dispose();
