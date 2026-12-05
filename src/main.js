@@ -5,6 +5,7 @@ import { renderPng, savePng, screenshotName } from './export.js';
 import { saveSettings, restoreSettings } from './settings.js';
 import { mergeCatalog } from './catalog.js';
 import { fetchModel, parseManifest } from './assets.js';
+import { BACKDROPS, makeBackdrop } from './studio-background.js';
 import initialManifest from '../public/assets/manifest.json';
 
 const $ = id => document.getElementById(id);
@@ -32,8 +33,18 @@ function selectClip() {
   syncAnimation();
 }
 
+let backdropKey = null;
 function applySettings() {
-  view.setBackground($('bg').value, $('transparent').checked);
+  const id = $('backdrop').value;
+  const color = BACKDROPS[id]?.color || $('bg').value;
+  const transparent = $('transparent').checked;
+  const key = JSON.stringify([id, color, transparent]);
+  // Avoid rebuilding background textures when animation speed or light changes.
+  if (key !== backdropKey) {
+    view.setBackground(color, transparent, transparent ? null : makeBackdrop(id));
+    backdropKey = key;
+  }
+  view.renderer.domElement.style.filter = $('grayscale').checked ? 'grayscale(1)' : '';
   view.setLight(Number($('light').value));
   player?.setLoop($('loop').checked);
 }
@@ -99,7 +110,9 @@ $('reset').onclick = selectClip;
 $('play').onclick = () => { player?.toggle(); syncAnimation(); };
 $('time').oninput = () => { player?.seek(Number($('time').value)); syncAnimation(); };
 $('loop').onchange = applySettings;
-$('bg').oninput = applySettings;
+$('backdrop').onchange = applySettings;
+$('grayscale').onchange = applySettings;
+$('bg').oninput = () => { $('backdrop').value = 'custom'; applySettings(); };
 $('transparent').onchange = applySettings;
 $('light').oninput = applySettings;
 $('camera').onclick = () => view.frame(model);
@@ -110,7 +123,7 @@ $('shot').onclick = async () => {
   $('shot').disabled = true;
   try {
     const [width, height] = $('res').value.split(',').map(Number);
-    const blob = await renderPng(view.scene, view.camera, width, height);
+    const blob = await renderPng(view.scene, view.camera, width, height, $('grayscale').checked);
     await savePng(blob, screenshotName($('name').value, width, height));
     status('PNG generated: ' + width + ' × ' + height);
   } catch (error) {
