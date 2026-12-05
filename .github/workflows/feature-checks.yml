@@ -30,6 +30,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install runtime dependencies for studio tests
+        if: matrix.track == 'studio'
+        run: npm install --omit=dev
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       - run: node --test ${{ matrix.tests }}
   integration-build:
     runs-on: ubuntu-24.04
