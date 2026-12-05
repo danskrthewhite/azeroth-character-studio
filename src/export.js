@@ -2,6 +2,7 @@ import { WebGLRenderer } from 'three';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
+import { grayscalePixels } from './studio-background.js';
 
 export function screenshotName(name, width, height) {
   const safe = (name.trim() || 'character').replace(/[^a-z0-9_-]/gi, '_');
@@ -9,7 +10,7 @@ export function screenshotName(name, width, height) {
 }
 
 /** Render offscreen at the requested pixel size, independent of display DPI. */
-export async function renderPng(scene, camera, width, height) {
+export async function renderPng(scene, camera, width, height, grayscale = false) {
   const output = new WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   try {
     const gl = output.getContext();
@@ -33,7 +34,19 @@ export async function renderPng(scene, camera, width, height) {
     exportCamera.aspect = aspect;
     exportCamera.updateProjectionMatrix();
     output.render(scene, exportCamera);
-    const blob = await new Promise(resolve => output.domElement.toBlob(resolve, 'image/png'));
+    let canvas = output.domElement;
+    if (grayscale) {
+      // Apply the same monochrome effect to the actual PNG, not just CSS.
+      canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      context.drawImage(output.domElement, 0, 0);
+      const pixels = context.getImageData(0, 0, width, height);
+      grayscalePixels(pixels.data);
+      context.putImageData(pixels, 0, 0);
+    }
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
     if (!blob) throw new Error('PNG encoding failed.');
     return blob;
   } finally {
