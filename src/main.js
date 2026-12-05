@@ -247,7 +247,7 @@ function selectAppearance() {
   }
   $('asset-status').textContent = 'Automatic model loading enabled.';
   loadModel(race.name + ' · ' + body.name + ' · ' + appearance.name,
-    signal => fetchModel(appearance.url, { signal }));
+    signal => fetchModel(appearance.url, { signal, sha256: appearance.sha256 }));
 }
 
 $('race').onchange = selectRace;
