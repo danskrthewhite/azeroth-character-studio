@@ -31,3 +31,16 @@ test('reject unsupported manifests and non-GLB responses', async () => {
     fetcher: async () => new Response('not a model'),
   }), /Invalid/);
 });
+
+test('model integrity checks accept correct digest and reject corrupt downloads', async () => {
+  const bytes = new Uint8Array(24);
+  const view = new DataView(bytes.buffer);
+  for (const [offset, value] of [[0, 0x46546c67], [4, 2], [8, 24], [12, 4], [16, 0x4e4f534a]]) view.setUint32(offset, value, true);
+  bytes.set(new TextEncoder().encode('{}  '), 20);
+  const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+    byte => byte.toString(16).padStart(2, '0')).join('');
+  const fetcher = async () => new Response(bytes);
+  const result = await fetchModel('https://example.com/fixture.glb', { fetcher, sha256 });
+  assert.equal(result.byteLength, 24);
+  await assert.rejects(fetchModel('https://example.com/fixture.glb', { fetcher, sha256: '0'.repeat(64) }), /integrity/);
+});
