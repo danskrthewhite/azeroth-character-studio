@@ -265,7 +265,25 @@ function showNativeOptions(body, appearance) {
       nativeSelection = selectCustomization(schema,nativeSelection,option.id,Number(select.value));
       applyNativeSelection(body);
     };
-    label.append(select);
+    const stepper = document.createElement('div');
+    stepper.className = 'native-stepper';
+    const arrow = (direction) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = direction < 0 ? '‹' : '›';
+      button.setAttribute('aria-label',(direction < 0 ? 'Previous ' : 'Next ') + (option.label || 'choice'));
+      button.disabled = option.choices.size === 0;
+      button.onclick = () => {
+        const choices = [...option.choices.keys()];
+        const index = choices.indexOf(nativeSelection.get(option.id));
+        const next = index < 0 ? (direction < 0 ? choices.length-1 : 0) : (index+direction+choices.length)%choices.length;
+        nativeSelection = selectCustomization(schema,nativeSelection,option.id,choices[next]);
+        applyNativeSelection(body);
+      };
+      return button;
+    };
+    stepper.append(arrow(-1),select,arrow(1));
+    label.append(stepper);
     container.append(label);
   }
   $('native-status').textContent = 'Only exported combinations can currently be rendered.';
@@ -326,6 +344,30 @@ Promise.resolve().then(() => parseManifest(initialManifest, new URL('./assets/ma
 });
 
 initOutfitLibrary($);
+function switchWorkspace(studio) {
+  document.body.classList.toggle('studio-mode',studio);
+  document.body.classList.remove('studio-controls-open');
+  $('mode-editor').setAttribute('aria-pressed',String(!studio));
+  $('mode-studio').setAttribute('aria-pressed',String(studio));
+  $('studio-actions').hidden = !studio;
+  $('studio-controls').setAttribute('aria-expanded','false');
+}
+$('mode-editor').onclick = () => switchWorkspace(false);
+$('mode-studio').onclick = () => switchWorkspace(true);
+$('studio-controls').onclick = () => {
+  const open = document.body.classList.toggle('studio-controls-open');
+  $('studio-controls').setAttribute('aria-expanded',String(open));
+};
+$('studio-shot').onclick = () => $('shot').click();
+$('studio-record').onclick = () => $('record').click();
+const syncStudioActions = () => {
+  $('studio-shot').disabled = $('shot').disabled;
+  $('studio-record').disabled = $('record').disabled;
+  $('studio-record').textContent = recordingBusy ? 'Stop' : 'Record';
+};
+const studioObserver = new MutationObserver(syncStudioActions);
+for (const id of ['shot','record']) studioObserver.observe($(id),{attributes:true,attributeFilter:['disabled'],childList:true});
+syncStudioActions();
 applySettings();
 syncAnimation();
 $('shot').disabled = true;
