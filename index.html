@@ -57,9 +57,22 @@
 
       </section>
       <section id="equipment-settings" hidden>
+      <section id="item-browser" hidden aria-label="Equipment browser">
+      <h2 id="item-browser-title">Choose equipment</h2>
+      <div class="buttons"><button id="item-close" type="button">Close</button><button id="item-clear" type="button">Unequip</button></div>
+      <label>Game source<select id="item-source"></select></label>
+      <label>Search<input id="item-search" type="search" placeholder="Item name or ID"></label>
+      <label>View<select id="item-view"><option value="gallery">Gallery</option><option value="list">Detailed list</option></select></label>
+      <label>Sort<select id="item-sort"><option value="name">Name</option><option value="newest">Newest year</option><option value="oldest">Oldest year</option><option value="level-high">Item level high</option><option value="level-low">Item level low</option></select></label>
+      <details><summary>Equipment filters</summary><div id="item-filters"></div>
+      <label>Minimum item level<input type="number" min="0" id="minItemLevel"></label><label>Maximum item level<input type="number" min="0" id="maxItemLevel"></label>
+      <label>Minimum required level<input type="number" min="0" id="minRequiredLevel"></label><label>Maximum required level<input type="number" min="0" id="maxRequiredLevel"></label></details>
+      <p class="note" role="status" id="item-browser-status"></p><div id="item-results"></div>
+      <div class="buttons"><button id="item-prev" type="button" disabled>Previous</button><button id="item-next" type="button" disabled>Next</button></div>
+      </section>
       <h2>Transmog library</h2>
       <div class="buttons"><button id="gear-show-all" type="button">Show all</button><button id="gear-hide-all" type="button">Hide all</button></div>
-      <p class="note">Save outfit plans locally. Item rendering and the game item browser are not yet available.</p>
+      <p class="note">Save outfit plans locally. Item visuals require a connected native asset provider.</p>
       <label>Saved outfits<select id="outfit-library"><option value="">Choose an outfit</option></select></label>
       <div class="buttons"><button id="outfit-load" disabled>Load</button><button id="outfit-delete" disabled>Delete</button></div>
       <label>Outfit name<input id="outfit-name" maxlength="100" placeholder="My transmog"></label>

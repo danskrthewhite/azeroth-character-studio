@@ -63,7 +63,7 @@ export function filterItems(items, filters = {}) {
   const matches = items.filter(item => {
     if (search && !String(item.name).toLowerCase().includes(search) &&
         String(item.id) !== search) return false;
-    for (const key of ['expansion', 'year', 'material', 'weaponType', 'handedness', 'quality']) {
+    for (const key of ['expansion', 'expansionId', 'year', 'material', 'weaponType', 'handedness', 'quality']) {
       if (filters[key] != null && item[key] !== filters[key]) return false;
     }
     if (filters.slot && !item.slots?.includes(filters.slot)) return false;
@@ -95,6 +95,12 @@ export function filterItems(items, filters = {}) {
 }
 
 const OUTFIT_KEY = 'acs-outfits-v1';
+export function validateItemReference(item) {
+  if(!item||typeof item!=='object'||Array.isArray(item)||typeof item.source!=='string'||!item.source.trim()||item.source.length>100) throw new Error('Invalid equipment source.');
+  const id=v=>Number.isSafeInteger(v)&&v>0;
+  if(!id(item.itemId)||!id(item.appearanceId)||(item.displayId!=null&&!id(item.displayId))||(item.modifierId!=null&&(!Number.isSafeInteger(item.modifierId)||item.modifierId<0))) throw new Error('Invalid equipment appearance.');
+  return {source:item.source.trim(),itemId:item.itemId,appearanceId:item.appearanceId,...(item.displayId==null?{}:{displayId:item.displayId}),...(item.modifierId==null?{}:{modifierId:item.modifierId})};
+}
 function validateSavedOutfit(entry) {
   if (!entry || typeof entry.name !== 'string' || !entry.name.trim() ||
       !entry.outfit || !WEAPON_POSITIONS.includes(entry.outfit.weaponPosition)) {
@@ -102,6 +108,7 @@ function validateSavedOutfit(entry) {
   }
   const items = Object.fromEntries(EQUIPMENT_SLOTS.map(slot => {
     const id = entry.outfit.items?.[slot] ?? null;
+    if (id && typeof id === 'object') return [slot,validateItemReference(id)];
     if (id !== null && !(typeof id === 'string' && id.length > 0) && !Number.isSafeInteger(id))
       throw new Error('Invalid item ID.');
     return [slot, id];

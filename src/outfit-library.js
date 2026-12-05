@@ -1,3 +1,4 @@
+import { initItemBrowser } from './item-browser.js';
 import { EQUIPMENT_SLOTS, WEAPON_POSITIONS, emptyOutfit, setSlotVisibility, normalizeWeaponPositions, setIndividualWeaponPosition, readOutfits, saveOutfit, deleteOutfit } from './equipment.js';
 
 export function initOutfitLibrary($) {
@@ -5,6 +6,7 @@ export function initOutfitLibrary($) {
   const name = $('outfit-name');
   const weapon = $('outfit-weapon');
   const fields = new Map();
+  const exactReferences=new Map(), itemNames=new Map();
   const slotButtons = new Map();
   const eyeButtons = new Map();
   let hiddenSlots = [];
@@ -41,10 +43,15 @@ export function initOutfitLibrary($) {
     if (!field || !button) return;
     const value = field.value.trim();
     button.dataset.filled = String(!!value);
-    button.querySelector('small').textContent = value || 'Empty';
+    button.querySelector('small').textContent = itemNames.get(slot)||value||'Empty';
     button.title = button.dataset.label + (value ? ': '+value : ': empty');
   };
   const status = text => { $('outfit-status').textContent = text; };
+  const browser=initItemBrowser($,(slot,reference,label)=>{
+    const input=fields.get(slot);input.value=reference?String(reference.itemId):'';
+    if(reference){exactReferences.set(slot,reference);itemNames.set(slot,label);}else{exactReferences.delete(slot);itemNames.delete(slot);}
+    syncSlot(slot);status('Equipment selection stored. Native model rendering is not connected yet.');
+  });
   for (const slot of EQUIPMENT_SLOTS) {
     const label = document.createElement('label');
     label.textContent = slot.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
@@ -60,6 +67,7 @@ export function initOutfitLibrary($) {
     button.dataset.label = label.textContent;
     button.append(document.createTextNode(label.textContent),document.createElement('small'));
     button.onclick = () => {
+      if(browser.available){browser.open(slot,button.dataset.label);return;}
       input.closest('details').open = true;
       input.scrollIntoView({block:'center',behavior:'smooth'});
       input.focus({preventScroll:true});
@@ -92,18 +100,19 @@ export function initOutfitLibrary($) {
     $(weapons.has(slot)?'gear-weapons':left.has(slot)?'gear-left':'gear-right').append(group);
     eyeButtons.set(slot,eye);
     slotButtons.set(slot,button);
-    input.addEventListener('input',()=>syncSlot(slot));
+    input.addEventListener('input',()=>{exactReferences.delete(slot);itemNames.delete(slot);syncSlot(slot);});
     syncSlot(slot);
   }
   for (const position of WEAPON_POSITIONS) weapon.add(new Option(position, position));
   const readDraft = () => ({
-    items: Object.fromEntries([...fields].map(([slot, field]) => [slot, field.value.trim() || null])),
+    items: Object.fromEntries([...fields].map(([slot, field]) => [slot, exactReferences.get(slot)??(field.value.trim() || null)])),
     weaponPosition: weapon.value,
     hiddenSlots: [...hiddenSlots],
     weaponPositions: {...weaponPositions},
   });
   const showDraft = outfit => {
-    for (const [slot, field] of fields) { field.value = outfit.items[slot] ?? ''; syncSlot(slot); }
+    exactReferences.clear();itemNames.clear();
+    for (const [slot, field] of fields) { const item=outfit.items[slot];if(item&&typeof item==='object'){exactReferences.set(slot,item);field.value=String(item.itemId);}else field.value=item??'';syncSlot(slot); }
     weapon.value = outfit.weaponPosition;
     hiddenSlots = [...(outfit.hiddenSlots || [])];
     syncVisibility();

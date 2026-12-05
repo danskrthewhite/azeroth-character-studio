@@ -2,7 +2,7 @@ name: Appearance runtime verification
 on:
   push:
     branches: ['feature/appearance-resolution','feature/character-screen','main']
-    paths: ['src/**','index.html','tools/appearance-*.cjs','tools/character-screen-smoke.cjs','.github/workflows/appearance-runtime.yml']
+    paths: ['src/**','index.html','tools/appearance-*.cjs','tools/character-screen-smoke.cjs','tools/item-browser-smoke.cjs','public/assets/item-sources.json','.github/workflows/appearance-runtime.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,3 +32,17 @@ jobs:
           done
           node tools/appearance-smoke.cjs
           if [ -f tools/character-screen-smoke.cjs ]; then node tools/character-screen-smoke.cjs; fi
+      - name: Build catalog-enabled test fixture
+        if: hashFiles('tools/item-browser-smoke.cjs') != ''
+        run: |
+          ACS_ITEM_FIXTURE=1 node tools/appearance-fixture.cjs
+          npm run build
+      - name: Verify native-reference selection using source-scoped fixture catalogs
+        if: hashFiles('tools/item-browser-smoke.cjs') != ''
+        run: |
+          npx vite preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/item-vite.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4173/ >/dev/null; then break; fi
+            sleep 1
+          done
+          node tools/item-browser-smoke.cjs
