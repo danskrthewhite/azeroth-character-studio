@@ -11,7 +11,7 @@ permissions:
 jobs:
   taunka:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
         with:
@@ -126,6 +126,40 @@ jobs:
       - name: Inspect exported model
         if: always()
         run: python3 tools/asset-probe/inspect_glb.py "$RUNNER_TEMP/probe-output" probe-report.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare temporary automatic model catalog
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, shutil
+          root = pathlib.Path(os.environ['RUNNER_TEMP']) / 'probe-output'
+          candidates = list(root.rglob('FriendlyTaunkaSpirit.glb'))
+          assert len(candidates) == 1, 'Expected one verified Taunka Spirit export'
+          assets = pathlib.Path('public/assets')
+          shutil.copyfile(candidates[0], assets / 'taunka-test.glb')
+          manifest = {"version":1,"races":[{"id":"npc:taunka","name":"Taunka","source":"npc","bodies":[{"id":"spirit","name":"NPC spirit","appearances":[{"id":"107314","name":"Friendly Taunka Spirit","url":"taunka-test.glb"}]}]}]}
+          (assets / 'manifest.json').write_text(json.dumps(manifest))
+          PY
+      - name: Render and animate the exported character in the actual app
+        shell: bash
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: |
+          set -euo pipefail
+          npm install
+          npm install --no-save playwright@1.56.1
+          npx playwright install --with-deps chromium
+          npm run build
+          npx vite preview --host 127.0.0.1 --port 4173 > /tmp/acs-preview.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4173/ > /dev/null; then break; fi
+            sleep 1
+          done
+          node tools/asset-probe/render-smoke.cjs
       # Keep only diagnostic metadata; do not upload game models or textures.
       - uses: actions/upload-artifact@v4
         if: always()
@@ -133,5 +167,6 @@ jobs:
           name: Taunka-extraction-report
           path: |
             probe-report.json
+            render-report.json
             probe-diagnostics/
           if-no-files-found: warn
