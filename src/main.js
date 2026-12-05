@@ -344,16 +344,23 @@ Promise.resolve().then(() => parseManifest(initialManifest, new URL('./assets/ma
 });
 
 initOutfitLibrary($);
-function switchWorkspace(studio) {
+function switchWorkspace(mode) {
+  const studio = mode === 'studio';
+  const appearance = mode === 'appearance';
+  document.body.classList.toggle('appearance-mode',appearance);
+  $('appearance-settings').hidden = !appearance;
+  $('equipment-settings').hidden = mode !== 'equipment';
+  $('mode-appearance').setAttribute('aria-pressed',String(appearance));
   document.body.classList.toggle('studio-mode',studio);
   document.body.classList.remove('studio-controls-open');
-  $('mode-editor').setAttribute('aria-pressed',String(!studio));
+  $('mode-editor').setAttribute('aria-pressed',String(mode === 'equipment'));
   $('mode-studio').setAttribute('aria-pressed',String(studio));
   $('studio-actions').hidden = !studio;
   $('studio-controls').setAttribute('aria-expanded','false');
 }
-$('mode-editor').onclick = () => switchWorkspace(false);
-$('mode-studio').onclick = () => switchWorkspace(true);
+$('mode-editor').onclick = () => switchWorkspace('equipment');
+$('mode-appearance').onclick = () => switchWorkspace('appearance');
+$('mode-studio').onclick = () => switchWorkspace('studio');
 $('studio-controls').onclick = () => {
   const open = document.body.classList.toggle('studio-controls-open');
   $('studio-controls').setAttribute('aria-expanded',String(open));
