@@ -31,11 +31,23 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          binary=$(find "$RUNNER_TEMP/wx" -type f -name wow.export | head -n 1)
-          test -n "$binary"
+          echo "Archive layout:"
+          find "$RUNNER_TEMP/wx" -maxdepth 3 -type f -printf '%p\n' | sed -n '1,100p'
+          binary=$(find "$RUNNER_TEMP/wx" \( -type f -o -type l \) \( -iname 'wow.export' -o -iname 'wow-export' -o -iname 'wowexport' \) -print -quit)
+          if [[ -z "$binary" ]]; then
+            echo "::error::Exporter executable not found; inspect archive layout above."
+            exit 1
+          fi
+          file "$binary"
+          ls -l "$binary"
+          ldd "$binary" || true
+          test -x "$binary"
           export WOWEXPORT_HOME="$(dirname "$binary")"
           export XDG_CACHE_HOME="$RUNNER_TEMP/probe-cache"
-          xvfb-run -a python3 "$RUNNER_TEMP/batch/run_job.py" tools/asset-probe/taunka.json --cdn eu --product wow --export-dir "$RUNNER_TEMP/probe-output" --timeout 1200
+          export PYTHONUNBUFFERED=1
+          # The adapter suppresses child output; expose it for startup diagnosis.
+          python3 -c 'from pathlib import Path; import sys; p=Path(sys.argv[1]); s=p.read_text(); p.write_text(s.replace("stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL", "stdout=None, stderr=None"))' "$RUNNER_TEMP/batch/run_job.py"
+          xvfb-run -a -e /dev/stderr python3 "$RUNNER_TEMP/batch/run_job.py" tools/asset-probe/taunka.json --cdn eu --product wow --export-dir "$RUNNER_TEMP/probe-output" --timeout 1200
       - name: Inspect exported model
         if: always()
         run: python3 tools/asset-probe/inspect_glb.py "$RUNNER_TEMP/probe-output" probe-report.json
