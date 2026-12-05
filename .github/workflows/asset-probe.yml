@@ -101,6 +101,44 @@ jobs:
           """)
           p.write_text(s)
           PY
+          # Patch only the pinned developer-side bundle. Preserve all populated tracks.
+          python3 - "$WOWEXPORT_HOME/src/app.js" <<'PY'
+          from pathlib import Path
+          import sys, re
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          lines = s.splitlines()
+          assert len(lines) > 70837, 'Unexpected exporter bundle'
+          line = lines[70836]
+          print('Original GLTFWriter failure line:', repr(line))
+          # Missing sparse track slots have no keyframes. Normalize only holes
+          # where both timestamps and values are absent; never discard populated data.
+          needle = 'for (var animationIndex = 0; animationIndex < this.animations.length; animationIndex++) {'
+          assert s.count(needle) == 1, 'Unexpected GLTF writer version'
+          patch = """
+          for (const bone of this.bones) {
+            for (const channel of ['translation', 'rotation', 'scale']) {
+              const track = bone[channel];
+              if (!track || !Array.isArray(track.timestamps) || !Array.isArray(track.values)) continue;
+              const n = Math.max(track.timestamps.length, track.values.length);
+              for (let i = 0; i < n; i++) {
+                const t = track.timestamps[i], v = track.values[i];
+                if (t == null && (v == null || v.length === 0)) track.timestamps[i] = [];
+                if (v == null && (t == null || t.length === 0)) track.values[i] = [];
+                if ((track.timestamps[i]?.length || 0) !== (track.values[i]?.length || 0))
+                  throw new Error('Unpaired animation keyframes: ' + channel + ' index ' + i);
+              }
+            }
+          }
+          """
+          s = s.replace(needle, patch + needle)
+          # The upstream race selector hides races sharing a native model ID.
+          # Keep each race ID while preserving its original database mapping.
+          needle = 'if (listed_model_ids.includes(chr_model_id))'
+          assert s.count(needle) == 1, 'Unexpected race discovery implementation'
+          s = s.replace(needle, 'if (listed_model_ids.includes(chr_model_id) && chr_race_id !== 96)')
+          p.write_text(s)
+          PY
           # Taunka is already verified; do not make playable retries depend on its export.
       - name: Extract selected playable race batch
         env:
