@@ -79,3 +79,14 @@ body.appearance-mode .gear-column,body.appearance-mode #gear-weapons{display:non
 #appearance-settings[hidden],#equipment-settings[hidden]{display:none}
 #screen-modes{flex-wrap:wrap;justify-content:flex-end}
 @media(max-width:700px){header strong{max-width:90px;line-height:1.2}#screen-modes{gap:3px}#screen-modes button{font-size:11px;padding:4px 6px}}
+
+.gear-entry{display:flex;align-items:center;gap:3px;position:relative}
+.gear-column{width:100px}
+.gear-entry .gear-slot{flex:1;min-width:0}
+.gear-eye{width:36px;min-width:36px;min-height:44px;margin:0;padding:7px;background:#18202ce8;color:#e5e9ef}
+.gear-eye svg{display:block;width:20px;height:20px}
+.gear-eye[aria-pressed=true]{color:#a7afbc}
+.gear-slot[data-hidden-item=true]{opacity:.55}
+#gear-weapons .gear-entry{width:98px}
+#gear-weapons .gear-eye{width:36px}
+@media(max-width:700px){.gear-column{width:86px}.gear-eye{min-width:32px;width:32px;padding:5px}.gear-entry{gap:2px}#gear-weapons .gear-entry{width:92px}}
