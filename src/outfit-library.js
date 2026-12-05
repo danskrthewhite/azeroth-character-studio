@@ -7,7 +7,7 @@ export function initOutfitLibrary($) {
   const fields = new Map();
   const slotButtons = new Map();
   const left = new Set(['head','shoulders','back','chest','shirt','tabard','wrists']);
-  const weapons = new Set(['mainHand','offHand']);
+  const weapons = new Set(['mainHand','offHand','ranged']);
   const syncSlot = slot => {
     const field = fields.get(slot), button = slotButtons.get(slot);
     if (!field || !button) return;
