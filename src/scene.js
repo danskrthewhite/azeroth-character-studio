@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fitPreviewRect } from './capture-config.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 /** Owns the WebGL context, camera and lighting. No UI dependencies. */
@@ -18,11 +19,16 @@ export function createScene(stage) {
   keyLight.position.set(3, 5, 4);
   scene.add(keyLight);
 
+  let compositionAspect = null;
   function resize() {
     const width = Math.max(1, stage.clientWidth);
     const height = Math.max(1, stage.clientHeight);
-    renderer.setSize(width, height, false);
-    camera.aspect = width / height;
+    const rect = compositionAspect ? fitPreviewRect(width,height,compositionAspect) : {width,height,left:0,top:0};
+    renderer.setSize(Math.max(1,Math.round(rect.width)),Math.max(1,Math.round(rect.height)),false);
+    Object.assign(renderer.domElement.style,{position:'absolute',left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px'});
+    const guide = stage.querySelector('#composition-grid');
+    if (guide) Object.assign(guide.style,{left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px'});
+    camera.aspect = rect.width / rect.height;
     camera.updateProjectionMatrix();
   }
   const observer = new ResizeObserver(resize);
@@ -87,6 +93,7 @@ export function createScene(stage) {
   frame();
   return {
     scene, camera, renderer, controls, frame, zoomBy, moveVertical,
+    setCompositionAspect(aspect) { compositionAspect = aspect; resize(); },
     setDragMode(mode) {
       controls.mouseButtons.LEFT = mode === 'pan' ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
       controls.touches.ONE = mode === 'pan' ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
