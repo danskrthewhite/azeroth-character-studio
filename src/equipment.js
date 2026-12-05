@@ -8,6 +8,8 @@ export const EQUIPMENT_SLOTS = Object.freeze([
   'hands', 'waist', 'legs', 'feet', 'mainHand', 'offHand', 'ranged',
 ]);
 
+export const WEAPON_SLOTS = Object.freeze(['mainHand','offHand','ranged']);
+
 export const WEAPON_POSITIONS = Object.freeze([
   'drawn', 'sheathed', 'back', 'waist', 'resting', 'hidden',
 ]);
@@ -17,6 +19,7 @@ export function emptyOutfit() {
     items: Object.fromEntries(EQUIPMENT_SLOTS.map(slot => [slot, null])),
     weaponPosition: 'sheathed',
     hiddenSlots: [],
+    weaponPositions: normalizeWeaponPositions(),
   };
 }
 
@@ -37,9 +40,18 @@ export function normalizeHiddenSlots(value = []) {
   return EQUIPMENT_SLOTS.filter(slot=>value.includes(slot));
 }
 
+export function normalizeWeaponPositions(positions = {}, fallback = 'sheathed') {
+  if (!positions || typeof positions !== 'object' || Array.isArray(positions) || !WEAPON_POSITIONS.includes(fallback)) throw new Error('Invalid weapon positions.');
+  for (const [slot,position] of Object.entries(positions)) if (!WEAPON_SLOTS.includes(slot) || !WEAPON_POSITIONS.includes(position)) throw new Error('Invalid weapon position.');
+  return Object.fromEntries(WEAPON_SLOTS.map(slot=>[slot,positions[slot]??fallback]));
+}
+export function setIndividualWeaponPosition(outfit, slot, position) {
+  if (!WEAPON_SLOTS.includes(slot)||!WEAPON_POSITIONS.includes(position)) throw new Error('Invalid weapon slot or position.');
+  return {...outfit,weaponPositions:{...normalizeWeaponPositions(outfit.weaponPositions,outfit.weaponPosition??'sheathed'),[slot]:position}};
+}
 export function setWeaponPosition(outfit, position) {
   if (!WEAPON_POSITIONS.includes(position)) throw new Error('Unknown weapon position.');
-  return { ...outfit, weaponPosition: position };
+  return { ...outfit, weaponPosition: position, weaponPositions:normalizeWeaponPositions({},position) };
 }
 
 /**
@@ -95,7 +107,7 @@ function validateSavedOutfit(entry) {
     return [slot, id];
   }));
   return { name: entry.name.trim().slice(0, 100),
-    outfit: { items, weaponPosition: entry.outfit.weaponPosition, hiddenSlots: normalizeHiddenSlots(entry.outfit.hiddenSlots) } };
+    outfit: { items, weaponPosition: entry.outfit.weaponPosition, hiddenSlots: normalizeHiddenSlots(entry.outfit.hiddenSlots), weaponPositions:normalizeWeaponPositions(entry.outfit.weaponPositions,entry.outfit.weaponPosition) } };
 }
 export function readOutfits(storage = localStorage) {
   const raw = storage.getItem(OUTFIT_KEY);
