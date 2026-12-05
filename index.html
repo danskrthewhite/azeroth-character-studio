@@ -9,20 +9,26 @@
 <body>
   <header>
     <strong>AZEROTH <span>CHARACTER STUDIO</span></strong>
-    <small>0.1.1 · Asset preview</small>
+    <small>0.2.0 · Catalog preview</small>
   </header>
   <main>
     <!-- The renderer mounts its canvas here, behind the import prompt. -->
     <section id="stage" aria-label="3D character preview">
-      <div id="empty">Import a character model<br><small>GLB exported from your game assets</small></div>
+      <div id="empty">Choose a character race<br><small>Models load when a supported asset source is available</small></div>
       <div id="status" role="status">No model loaded</div>
     </section>
     <aside aria-label="Character studio controls">
       <h2>Character</h2>
-      <label>Import character (.glb)<input id="file" type="file" accept=".glb"></label>
+      <label>Race<select id="race"></select></label>
+      <label>Body type<select id="body" disabled></select></label>
+      <label>Appearance<select id="appearance" disabled></select></label>
+      <p class="note" id="asset-status" role="status">Checking character assets…</p>
       <label>Character name<input id="name" value="My character"></label>
-      <label>Imported appearances<select id="variants"></select></label>
-      <p class="note">Imported models are not individual WoW customization options.</p>
+      <details>
+        <summary>Advanced: local model preview</summary>
+        <label>Import character (.glb)<input id="file" type="file" accept=".glb"></label>
+        <label>Imported appearances<select id="variants"></select></label>
+      </details>
 
       <h2>Animation</h2>
       <label>Clip<select id="clip"></select></label>
