@@ -4,6 +4,8 @@ import { AnimationPlayer } from './animation.js';
 import { renderPng, savePng, screenshotName, recordShowcase } from './export.js';
 import { saveSettings, restoreSettings } from './settings.js';
 import { mergeCatalog } from './catalog.js';
+import { indexAppearances, resolveAppearance } from './appearance-resolution.js';
+import { restoreCustomization, serializeCustomization, selectCustomization } from './customization.js';
 import { initOutfitLibrary } from './outfit-library.js';
 import { fetchModel, parseManifest } from './assets.js';
 import { BACKDROPS, makeBackdrop } from './studio-background.js';
@@ -227,17 +229,64 @@ function selectRace() {
   selectBody();
 }
 
+let nativeSelection = new Map();
+function showNativeOptions(body, appearance) {
+  const panel = $('native-customization');
+  const container = $('native-options');
+  container.replaceChildren();
+  panel.hidden = !body?.customization;
+  if (!body?.customization) return;
+  const schema = body.customization;
+  nativeSelection = restoreCustomization(schema, appearance?.customization ?? []);
+  for (const option of schema.options.values()) {
+    const label = document.createElement('label');
+    label.textContent = option.label || 'Option ' + option.id;
+    const select = document.createElement('select');
+    select.dataset.optionId = String(option.id);
+    select.add(new Option('Not selected', ''));
+    for (const choice of option.choices.values()) select.add(new Option(choice.label || 'Choice ' + choice.id, String(choice.id)));
+    select.value = String(nativeSelection.get(option.id) ?? '');
+    select.options[0].disabled = true;
+    select.onchange = () => {
+      nativeSelection = selectCustomization(schema,nativeSelection,option.id,Number(select.value));
+      applyNativeSelection(body);
+    };
+    label.append(select);
+    container.append(label);
+  }
+  $('native-status').textContent = 'Only exported combinations can currently be rendered.';
+  $('native-reset').onclick = () => {
+    nativeSelection = new Map(schema.defaults);
+    applyNativeSelection(body);
+  };
+}
+function applyNativeSelection(body) {
+  const result = resolveAppearance(body.customization,indexAppearances(body.customization,body.appearances),serializeCustomization(nativeSelection));
+  for (const select of $('native-options').querySelectorAll('select')) {
+    select.value = String(nativeSelection.get(Number(select.dataset.optionId)) ?? '');
+  }
+  if (!result.appearance) {
+    ++requestId;
+    pendingDownload?.abort();
+    $('appearance').value = '';
+    $('native-status').textContent = 'This combination has not been exported. Previous rendered model retained.';
+    status('Requested customization unavailable — previous model retained.');
+    return;
+  }
+  $('appearance').value = result.appearance.id;
+  selectAppearance();
+}
 function selectBody() {
   const body = selectedRace()?.bodies.find(body => body.id === $('body').value);
   $('appearance').replaceChildren(...(body?.appearances || []).map(appearance => new Option(appearance.name, appearance.id)));
   $('appearance').disabled = !body?.appearances.length;
   selectAppearance();
 }
-
 function selectAppearance() {
   const race = selectedRace();
   const body = race?.bodies.find(body => body.id === $('body').value);
   const appearance = body?.appearances.find(item => item.id === $('appearance').value);
+  showNativeOptions(body, appearance);
   if (!appearance) {
     ++requestId;
     pendingDownload?.abort();
