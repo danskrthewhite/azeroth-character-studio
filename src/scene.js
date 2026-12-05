@@ -29,7 +29,16 @@ export function createScene(stage) {
   observer.observe(stage);
   resize();
 
+  let defaultDistance = 5;
+  function settleControls() {
+    // Flush pending gesture inertia before applying precise framing changes.
+    const damping = controls.enableDamping;
+    controls.enableDamping = false;
+    controls.update();
+    controls.enableDamping = damping;
+  }
   function frame(model) {
+    settleControls();
     if (!model) {
       camera.position.set(0, 1.5, 5);
       controls.target.set(0, 1, 0);
@@ -48,13 +57,37 @@ export function createScene(stage) {
       camera.far = Math.max(100, distance * 100);
       camera.updateProjectionMatrix();
     }
+    defaultDistance = camera.position.distanceTo(controls.target);
+    controls.minDistance = Math.max(0.001, defaultDistance * 0.06);
+    controls.maxDistance = defaultDistance * 8;
+    controls.update();
+    controls.saveState();
+  }
+
+  function zoomBy(factor) {
+    settleControls();
+    const offset = camera.position.clone().sub(controls.target);
+    const distance = THREE.MathUtils.clamp(offset.length() * factor, controls.minDistance, controls.maxDistance);
+    camera.position.copy(controls.target).add(offset.setLength(distance));
+    controls.update();
+  }
+
+  function moveVertical(direction) {
+    settleControls();
+    // Translate the camera and its pivot together, leaving the pose and rotation untouched.
+    const distance = camera.position.distanceTo(controls.target);
+    const visibleHeight = 2 * distance * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const delta = -direction * visibleHeight * 0.1;
+    camera.position.y += delta;
+    controls.target.y += delta;
     controls.update();
   }
 
   let backdropTexture = null;
   frame();
   return {
-    scene, camera, renderer, controls, frame,
+    scene, camera, renderer, controls, frame, zoomBy, moveVertical,
+    resetView() { settleControls(); controls.reset(); },
     setBackground(color, transparent, texture = null) {
       if (backdropTexture !== texture) backdropTexture?.dispose();
       backdropTexture = texture;
