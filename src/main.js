@@ -1,7 +1,7 @@
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createScene, disposeModel } from './scene.js';
 import { AnimationPlayer } from './animation.js';
-import { renderPng, savePng, screenshotName } from './export.js';
+import { renderPng, savePng, screenshotName, recordShowcase } from './export.js';
 import { saveSettings, restoreSettings } from './settings.js';
 import { mergeCatalog } from './catalog.js';
 import { fetchModel, parseManifest } from './assets.js';
@@ -18,6 +18,8 @@ let player = null;
 let current = -1;
 let requestId = 0;
 let exporting = false;
+let stopRecording = null;
+let recordingBusy = false;
 let catalog = mergeCatalog([]);
 let pendingDownload = null;
 
@@ -81,6 +83,7 @@ async function loadModel(name, getBytes, index = -1) {
     selectClip();
     view.frame(model);
     $('shot').disabled = exporting;
+    $('record').disabled = recordingBusy || !view.renderer.domElement.captureStream || !globalThis.MediaRecorder;
     status(name + ' · ' + gltf.animations.length + ' animations');
   } catch (error) {
     if (request !== requestId) return;
@@ -115,8 +118,47 @@ $('grayscale').onchange = applySettings;
 $('bg').oninput = () => { $('backdrop').value = 'custom'; applySettings(); };
 $('transparent').onchange = applySettings;
 $('light').oninput = applySettings;
-$('camera').onclick = () => view.resetView();
-$('view-reset').onclick = () => view.resetView();
+function resetView() {
+  $('spin').value = '0';
+  view.resetView();
+}
+$('camera').onclick = resetView;
+$('view-reset').onclick = resetView;
+$('spin').onchange = () => view.setSpin(Number($('spin').value));
+$('drag-mode').onclick = () => {
+  const pan = $('drag-mode').getAttribute('aria-pressed') !== 'true';
+  $('drag-mode').setAttribute('aria-pressed', String(pan));
+  $('drag-mode').textContent = pan ? 'Pan' : 'Rotate';
+  view.setDragMode(pan ? 'pan' : 'rotate');
+};
+function finishRecording() {
+  stopRecording = null;
+  recordingBusy = false;
+  $('record').textContent = 'Record showcase';
+  $('record').disabled = !model;
+}
+$('record').onclick = () => {
+  if (stopRecording) {
+    stopRecording();
+    stopRecording = null;
+    $('record').disabled = true;
+    return;
+  }
+  if (!model || recordingBusy) return;
+  try {
+    stopRecording = recordShowcase(view.renderer.domElement, Number($('record-duration').value), async (blob, extension) => {
+      try {
+        const name = screenshotName($('name').value, view.renderer.domElement.width, view.renderer.domElement.height).replace(/\.png$/, '.' + extension);
+        await savePng(blob, name);
+        status('Showcase video saved.');
+      } catch (error) { status('Video export failed: ' + error.message); }
+      finally { finishRecording(); }
+    }, error => { finishRecording(); status(error.message); });
+    recordingBusy = true;
+    $('record').textContent = 'Stop recording';
+    status('Recording showcase...');
+  } catch (error) { finishRecording(); status(error.message); }
+};
 $('zoom-in').onclick = () => view.zoomBy(0.8);
 $('zoom-out').onclick = () => view.zoomBy(1.25);
 $('move-up').onclick = () => view.moveVertical(1);
@@ -230,6 +272,6 @@ view.renderer.setAnimationLoop(time => {
   previous = time;
   player?.update(delta, Number($('speed').value));
   if (player?.playing) $('time').value = player.time;
-  view.controls.update();
+  view.controls.update(delta);
   view.renderer.render(view.scene, view.camera);
 });
