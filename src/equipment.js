@@ -16,6 +16,7 @@ export function emptyOutfit() {
   return {
     items: Object.fromEntries(EQUIPMENT_SLOTS.map(slot => [slot, null])),
     weaponPosition: 'sheathed',
+    hiddenSlots: [],
   };
 }
 
@@ -23,6 +24,17 @@ export function equip(outfit, slot, item) {
   if (!EQUIPMENT_SLOTS.includes(slot)) throw new Error('Unknown appearance slot.');
   if (item && !item.slots?.includes(slot)) throw new Error('Incompatible appearance slot.');
   return { ...outfit, items: { ...outfit.items, [slot]: item?.id ?? null } };
+}
+
+export function setSlotVisibility(outfit, slot, visible) {
+  if (!EQUIPMENT_SLOTS.includes(slot) || typeof visible !== 'boolean') throw new Error('Invalid slot visibility.');
+  const hidden = new Set(outfit.hiddenSlots || []);
+  if (visible) hidden.delete(slot); else hidden.add(slot);
+  return {...outfit, hiddenSlots:EQUIPMENT_SLOTS.filter(s=>hidden.has(s))};
+}
+export function normalizeHiddenSlots(value = []) {
+  if (!Array.isArray(value) || value.some(slot=>!EQUIPMENT_SLOTS.includes(slot))) throw new Error('Invalid hidden equipment slots.');
+  return EQUIPMENT_SLOTS.filter(slot=>value.includes(slot));
 }
 
 export function setWeaponPosition(outfit, position) {
@@ -83,7 +95,7 @@ function validateSavedOutfit(entry) {
     return [slot, id];
   }));
   return { name: entry.name.trim().slice(0, 100),
-    outfit: { items, weaponPosition: entry.outfit.weaponPosition } };
+    outfit: { items, weaponPosition: entry.outfit.weaponPosition, hiddenSlots: normalizeHiddenSlots(entry.outfit.hiddenSlots) } };
 }
 export function readOutfits(storage = localStorage) {
   const raw = storage.getItem(OUTFIT_KEY);
