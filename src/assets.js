@@ -1,3 +1,5 @@
+import { parseCustomization } from './customization.js';
+import { indexAppearances } from './appearance-resolution.js';
 import { verifyGlb, assetCacheKey } from './asset-integrity.js';
 // A provider publishes a versioned manifest of permitted, self-contained GLBs.
 // No third-party endpoint or proprietary file ID is guessed by this client.
@@ -50,15 +52,17 @@ export function parseManifest(data, base) {
           throw new Error('Body has no exported appearances.');
         }
         const appearanceIds = new Set();
-        return {
-          id, name: label(body.name),
-          appearances: body.appearances.map(appearance => ({
+        const customization = body.customization == null ? null : parseCustomization(body.customization);
+        const appearances = body.appearances.map(appearance => ({
             id: uniqueId(appearance.id, appearanceIds),
             name: label(appearance.name),
             url: assetUrl(label(appearance.url), base),
             ...(appearance.sha256 == null ? {} : { sha256: digestLabel(appearance.sha256) }),
-          })),
-        };
+            ...(customization ? { customization: appearance.customization ?? [] } : {}),
+          }));
+        if (customization) indexAppearances(customization, appearances);
+        return { id, name: label(body.name), appearances, customization };
+
       }),
     };
   });

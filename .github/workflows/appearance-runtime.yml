@@ -1,0 +1,33 @@
+name: Appearance runtime verification
+on:
+  push:
+    branches: ['feature/appearance-resolution']
+    paths: ['src/**','index.html','tools/appearance-*.cjs','.github/workflows/appearance-runtime.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser-appearance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npm install --no-save playwright@1.56.1
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npx playwright install --with-deps chromium
+      - run: node tools/appearance-fixture.cjs
+      - run: npm run build
+      - run: |
+          npx vite preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/appearance-vite.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4173/ >/dev/null; then break; fi
+            sleep 1
+          done
+          node tools/appearance-smoke.cjs
