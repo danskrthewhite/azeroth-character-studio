@@ -12,8 +12,11 @@ def inspect_glb(path):
         if magic != b"glTF" or version != 2 or size != path.stat().st_size:
             raise ValueError(f"Invalid GLB header: {path.name}")
         length, chunk_type = struct.unpack("<II", stream.read(8))
-        if chunk_type != 0x4E4F534A or length > min(size - 20, 32 * 1024 * 1024):
-            raise ValueError("Invalid GLB JSON chunk")
+        if chunk_type != 0x4E4F534A or length > size - 20 or length % 4:
+            raise ValueError(f"Invalid GLB JSON chunk: type={chunk_type:#x}, length={length}, file={size}")
+        if size > 512 * 1024 * 1024:
+            raise ValueError(f"GLB exceeds diagnostic size limit: {size} bytes")
+        print(f"GLB {path.name}: {size} bytes, JSON chunk {length} bytes")
         model = json.loads(stream.read(length))
     external = [
         entry["uri"] for group in ("buffers", "images")
@@ -27,6 +30,9 @@ def inspect_glb(path):
         raise ValueError("GLB contains no mesh")
     return {
         "bytes": size,
+        "file": path.name,
+        "json_bytes": length,
+        "within_app_size_limit": size <= 100 * 1024 * 1024,
         "mesh_count": meshes,
         "skin_count": len(model.get("skins", [])),
         "animation_count": len(model.get("animations", [])),
