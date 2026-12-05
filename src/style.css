@@ -74,3 +74,8 @@ body.studio-mode.studio-controls-open main{grid-template-columns:1fr 340px}
  body.studio-mode.studio-controls-open #stage{height:65dvh}
  body.studio-mode #status{bottom:62px}
 }
+
+body.appearance-mode .gear-column,body.appearance-mode #gear-weapons{display:none}
+#appearance-settings[hidden],#equipment-settings[hidden]{display:none}
+#screen-modes{flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:700px){header strong{max-width:90px;line-height:1.2}#screen-modes{gap:3px}#screen-modes button{font-size:11px;padding:4px 6px}}
