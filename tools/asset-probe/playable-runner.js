@@ -13,14 +13,18 @@ const export_playable = async (job, result) => {
     state.chrCustRacesPlayable?.length && state.chrModelViewerContext?.getActiveRenderer?.() &&
     !state.chrModelLoading && !state.isBusy, 600000, 500);
   log('Playable races:', JSON.stringify(state.chrCustRacesPlayable));
-  const race = state.chrCustRacesPlayable.find(r => /^human$/i.test(r.label));
-  if (!race) throw new Error('Human race not found');
+  const targets = [{ id: 1, name: 'Human' }, { id: 10, name: 'Blood Elf' }, { id: 4, name: 'Night Elf' }, { id: 86, name: 'Haranir' }];
+  const metadata = [];
+  for (const targetRace of targets) {
+  const race = state.chrCustRacesPlayable.find(r => r.id === targetRace.id);
+  if (!race) throw new Error(targetRace.name + ' race not found');
+  const stem = targetRace.name.replace(/ /g, '-');
   state.chrCustRaceSelection = [race];
   await sleep(1000);
-  await wait_for('Human body list', () => state.chrCustModels?.length >= 2 &&
+  await wait_for(targetRace.name + ' body list', () => state.chrCustModels?.length >= 2 &&
     !state.chrModelLoading, 180000);
   const bodies = [...state.chrCustModels];
-  log('Human bodies:', JSON.stringify(bodies));
+  log(targetRace.name + ' bodies:', JSON.stringify(bodies));
   const ctx = make_ctx(modules.tab_characters);
   for (const body of bodies) {
     state.chrEquippedItems = {};
@@ -31,14 +35,17 @@ const export_playable = async (job, result) => {
       !state.isBusy && state.chrCustModelSelection[0]?.id === body.id &&
       state.chrModelViewerContext?.getActiveRenderer?.(), 180000);
     await sleep(2000);
-    log('Customization metadata:', JSON.stringify({
+    const customization = {
       race: race.id, body: body.id, label: body.label,
       options: state.chrCustOptions.map(o => ({
         id: o.id, label: o.label ?? o.name,
         choices: (state.optionToChoices?.get(o.id) || []).map(c => ({ id: c.id, label: c.label ?? c.name }))
       })),
-      defaults: state.chrCustActiveChoices
-    }));
+      defaults: state.chrCustActiveChoices.map(c => ({optionID:c.optionID, choiceID:c.choiceID}))
+    };
+    metadata.push(customization);
+    fs.writeFileSync(path.join(job.export_dir, 'customization-metadata.json'), JSON.stringify(metadata, null, 2));
+    log('Customization metadata:', JSON.stringify(customization));
     const before = Date.now() - 500;
     // The pinned tab method starts an async export but does not return its promise.
     ctx.export_character();
@@ -48,10 +55,11 @@ const export_playable = async (job, result) => {
     const outputs = files_since(job.export_dir, before).filter(f => f.endsWith('.glb'));
     if (outputs.length !== 1) throw new Error('Expected one GLB for ' + body.label + ', got ' + outputs.length);
     const sexLabel = ({ 'Type 1': 'Male', 'Type 2': 'Female' })[body.label];
-    if (!sexLabel) throw new Error('Unrecognized Human body label: ' + body.label);
-    const target = path.join(job.export_dir, 'Human-' + sexLabel + '.glb');
+    if (!sexLabel) throw new Error('Unrecognized body label: ' + body.label);
+    const target = path.join(job.export_dir, stem + '-' + sexLabel + '.glb');
     if (outputs[0] !== target) fs.renameSync(outputs[0], target);
-    result.assets.push({ key: 'playable:human:' + body.id, file: path.basename(target), bodyName: sexLabel, modelId: body.id });
-    log('Exported playable body:', sexLabel, body.id, path.basename(target));
+    result.assets.push({ key: 'playable:' + race.id + ':' + body.id, file: path.basename(target), bodyName: sexLabel, modelId: body.id });
+    log('Exported playable body:', targetRace.name, sexLabel, body.id, path.basename(target));
+  }
   }
 };
