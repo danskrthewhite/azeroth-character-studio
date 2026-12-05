@@ -21,8 +21,26 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/wx" "$RUNNER_TEMP/probe-output"
-          curl --fail --location --retry 3 'https://github.com/Kruithne/wow.export/releases/download/0.2.21/wow-export-linux-x64-0.2.21.tar.gz' -o "$RUNNER_TEMP/wx.tar.gz"
-          echo "ef8993de3edc406628978b9f572844972055110311ecac1f1a80762d2126d85a  $RUNNER_TEMP/wx.tar.gz" | sha256sum -c -
+          # Use the portable release rather than the graphical installer.
+          curl --fail --location --retry 3 'https://api.github.com/repos/Kruithne/wow.export/releases/tags/0.2.21' -o "$RUNNER_TEMP/wx-release.json"
+          python3 - "$RUNNER_TEMP/wx-release.json" "$RUNNER_TEMP" <<'PY'
+          import json, pathlib, re, sys
+          release = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          name = 'portable-wow-export-linux-x64-0.2.21.tar.gz'
+          asset = next(a for a in release['assets'] if a['name'] == name)
+          digest = asset.get('digest') or ''
+          if not re.fullmatch(r'sha256:[a-f0-9]{64}', digest):
+              raise SystemExit('No valid publisher digest for portable archive')
+          expected = 'https://github.com/Kruithne/wow.export/releases/download/0.2.21/' + name
+          if asset['browser_download_url'] != expected:
+              raise SystemExit('Unexpected portable release URL')
+          root = pathlib.Path(sys.argv[2])
+          (root / 'wx-url.txt').write_text(expected)
+          (root / 'wx.sha256').write_text(digest[7:] + '  ' + str(root / 'wx.tar.gz') + '\n')
+          print('Portable asset:', name, digest)
+          PY
+          curl --fail --location --retry 3 "$(cat "$RUNNER_TEMP/wx-url.txt")" -o "$RUNNER_TEMP/wx.tar.gz"
+          sha256sum -c "$RUNNER_TEMP/wx.sha256"
           tar -xzf "$RUNNER_TEMP/wx.tar.gz" -C "$RUNNER_TEMP/wx"
           git clone https://github.com/Ravgus/wowexport-batch.git "$RUNNER_TEMP/batch"
           git -C "$RUNNER_TEMP/batch" checkout --detach ea6f768984ee062ca3a5c8cbb0d0fb7a80e6a6fc
