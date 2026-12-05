@@ -31,6 +31,7 @@
         <button id="studio-shot" type="button" disabled>PNG</button>
         <button id="studio-record" type="button" disabled>Record</button>
       </div>
+      <div id="composition-grid" aria-hidden="true" hidden></div>
       <div id="status" role="status">No model loaded</div>
     </section>
     <aside aria-label="Character studio controls">
@@ -98,7 +99,7 @@
       </label>
       <p class="note">Drag to rotate, switch to Pan to move the character freely. Pinch or scroll to zoom; two fingers pan and zoom.</p>
       <label>Showcase duration<select id="record-duration"><option value="10">10 seconds</option><option value="30">30 seconds</option><option value="60">60 seconds</option></select></label>
-      <label>Video resolution<select id="video-res"><option value="1920,1080">Full HD · 1920 × 1080</option><option value="1080,1920">Full HD portrait</option><option value="2560,1440">QHD · 2560 × 1440</option><option value="3840,2160">4K · 3840 × 2160</option></select></label>
+      <label>Video quality<select id="video-res"><option value="1920">Standard · 1920 px long edge</option><option value="2560">High · 2560 px long edge</option><option value="3840">Ultra · 3840 px long edge</option></select></label><p class="note" id="video-dimensions"></p>
       <button id="record" disabled>Record showcase</button>
       <p class="note" id="record-note">Records at the selected native output size, up to 30 FPS. Device encoder and GPU limits apply. Video uses an opaque backdrop.</p>
       <h2>Photography</h2>
@@ -118,14 +119,12 @@
       <label><input id="grayscale" type="checkbox"> Black and white photography</label>
       <label><input id="transparent" type="checkbox"> Transparent PNG</label>
       <label>Light intensity<input id="light" type="range" min="0.2" max="4" step="0.1" value="2"></label>
-      <label>Resolution
-        <select id="res">
-          <option value="1920,1080">Full HD · 1920 × 1080</option>
-          <option value="1080,1920">Full HD portrait</option>
-          <option value="2560,1440">QHD · 2560 × 1440</option>
-          <option value="3840,2160">4K · 3840 × 2160</option>
-        </select>
-      </label>
+      <label>Photo and video aspect ratio<select id="capture-aspect"></select></label>
+      <label id="custom-aspect-row" hidden>Custom ratio<input id="custom-aspect" value="3:4" placeholder="3:4" maxlength="7"></label>
+      <button id="flip-aspect" type="button">Switch portrait / landscape</button>
+      <label><input id="thirds" type="checkbox"> Rule-of-thirds guide</label>
+      <label>Photo quality<select id="res"><option value="1920">Standard · 1920 px long edge</option><option value="2560">High · 2560 px long edge</option><option value="3840">Ultra · 3840 px long edge</option></select></label>
+      <p class="note" id="photo-dimensions"></p>
       <button id="shot" class="primary" disabled>Export PNG</button>
       <button id="camera">Restore default view</button>
       <div class="buttons">
