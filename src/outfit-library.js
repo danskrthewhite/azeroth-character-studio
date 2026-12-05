@@ -1,4 +1,4 @@
-import { EQUIPMENT_SLOTS, WEAPON_POSITIONS, emptyOutfit, setSlotVisibility, readOutfits, saveOutfit, deleteOutfit } from './equipment.js';
+import { EQUIPMENT_SLOTS, WEAPON_POSITIONS, emptyOutfit, setSlotVisibility, normalizeWeaponPositions, setIndividualWeaponPosition, readOutfits, saveOutfit, deleteOutfit } from './equipment.js';
 
 export function initOutfitLibrary($) {
   const selector = $('outfit-library');
@@ -8,6 +8,22 @@ export function initOutfitLibrary($) {
   const slotButtons = new Map();
   const eyeButtons = new Map();
   let hiddenSlots = [];
+  let weaponPositions = normalizeWeaponPositions();
+  const positionButtons = new Map(), positionFields = new Map();
+  const syncPositions = () => {
+    for (const [slot,button] of positionButtons) {
+      const position = weaponPositions[slot];
+      button.textContent = position === 'drawn' ? 'Drawn' : position === 'sheathed' ? 'Sheathed' : position;
+      button.setAttribute('aria-pressed',String(position==='drawn'));
+      button.setAttribute('aria-label',slotButtons.get(slot).dataset.label+' weapon position: '+position+'. Click to toggle drawn or sheathed.');
+      positionFields.get(slot).value=position;
+    }
+  };
+  const changePosition = (slot,position) => {
+    weaponPositions=setIndividualWeaponPosition({weaponPositions},slot,position).weaponPositions;
+    syncPositions();
+    status('Weapon position saved in draft. Native weapon attachments are not connected yet.');
+  };
   const syncVisibility = () => {
     for (const [slot, eye] of eyeButtons) {
       const hidden = hiddenSlots.includes(slot);
@@ -60,6 +76,19 @@ export function initOutfitLibrary($) {
       status('Visibility preference changed. Native equipment rendering is not connected yet.');
     };
     group.append(button,eye);
+    if(weapons.has(slot)){
+      const toggle=document.createElement('button');
+      toggle.type='button';toggle.className='weapon-toggle';toggle.dataset.slot=slot;
+      toggle.onclick=()=>changePosition(slot,weaponPositions[slot]==='drawn'?'sheathed':'drawn');
+      group.append(toggle);positionButtons.set(slot,toggle);
+      const positionLabel=document.createElement('label');
+      positionLabel.textContent=button.dataset.label+' position';
+      const select=document.createElement('select');select.dataset.weaponSlot=slot;
+      for(const position of WEAPON_POSITIONS)select.add(new Option(position,position));
+      select.onchange=()=>changePosition(slot,select.value);
+      positionLabel.append(select);$('weapon-positions').append(positionLabel);
+      positionFields.set(slot,select);
+    }
     $(weapons.has(slot)?'gear-weapons':left.has(slot)?'gear-left':'gear-right').append(group);
     eyeButtons.set(slot,eye);
     slotButtons.set(slot,button);
@@ -71,12 +100,15 @@ export function initOutfitLibrary($) {
     items: Object.fromEntries([...fields].map(([slot, field]) => [slot, field.value.trim() || null])),
     weaponPosition: weapon.value,
     hiddenSlots: [...hiddenSlots],
+    weaponPositions: {...weaponPositions},
   });
   const showDraft = outfit => {
     for (const [slot, field] of fields) { field.value = outfit.items[slot] ?? ''; syncSlot(slot); }
     weapon.value = outfit.weaponPosition;
     hiddenSlots = [...(outfit.hiddenSlots || [])];
     syncVisibility();
+    weaponPositions=normalizeWeaponPositions(outfit.weaponPositions,outfit.weaponPosition);
+    syncPositions();
   };
   const selected = () => readOutfits().find(entry => entry.name === selector.value);
   const refreshButtons = () => {
@@ -133,6 +165,9 @@ export function initOutfitLibrary($) {
     refresh();
     status('New outfit draft.');
   });
+  weapon.onchange=()=>{weaponPositions=normalizeWeaponPositions({},weapon.value);syncPositions();};
+  $('draw-all').onclick=()=>{weapon.value='drawn';weapon.onchange();};
+  $('sheathe-all').onclick=()=>{weapon.value='sheathed';weapon.onchange();};
   $('gear-show-all').onclick = () => {hiddenSlots=[];syncVisibility();status('All slots marked visible.');};
   $('gear-hide-all').onclick = () => {hiddenSlots=[...EQUIPMENT_SLOTS];syncVisibility();status('All slots marked hidden.');};
   showDraft(emptyOutfit());
