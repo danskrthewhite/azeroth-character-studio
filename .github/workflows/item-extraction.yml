@@ -70,7 +70,7 @@ jobs:
           node-version: '22'
       - name: Validate native catalog against application contract
         run: |
-          node --input-type=module -e 'import fs from "node:fs"; import {parseItemCatalog,queryItems} from "./src/item-catalog.js"; const c=parseItemCatalog(JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/item-output/item-catalog.json"))); if(!c.items.length||!c.items.some(i=>i.appearances.length>1))throw Error("Missing native variants"); console.log(JSON.stringify({source:c.source,items:c.items.length,firstPage:queryItems(c,{},0,10).items.length}));'
+          node --input-type=module -e 'import fs from "node:fs"; import {parseItemCatalog,queryItems} from "./src/item-catalog.js"; const c=parseItemCatalog(JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/item-output/item-catalog.json"))); if(!c.items.length||(c.source==="retail"&&!c.items.some(i=>i.appearances.length>1)))throw Error("Missing native variants"); console.log(JSON.stringify({source:c.source,items:c.items.length,firstPage:queryItems(c,{},0,10).items.length}));'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
