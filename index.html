@@ -15,6 +15,13 @@
     <!-- The renderer mounts its canvas here, behind the import prompt. -->
     <section id="stage" aria-label="3D character preview">
       <div id="empty">Choose a character race<br><small>Models load when a supported asset source is available</small></div>
+      <div class="view-tools" role="group" aria-label="Camera framing">
+        <button id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in">+</button>
+        <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out">−</button>
+        <button id="move-up" type="button" aria-label="Move character up" title="Move character up">↑</button>
+        <button id="move-down" type="button" aria-label="Move character down" title="Move character down">↓</button>
+        <button id="view-reset" type="button" aria-label="Restore default view" title="Restore default view">Reset view</button>
+      </div>
       <div id="status" role="status">No model loaded</div>
     </section>
     <aside aria-label="Character studio controls">
@@ -73,7 +80,7 @@
         </select>
       </label>
       <button id="shot" class="primary" disabled>Export PNG</button>
-      <button id="camera">Reset camera</button>
+      <button id="camera">Restore default view</button>
       <div class="buttons">
         <button id="save">Save settings</button>
         <button id="restore">Restore settings</button>
