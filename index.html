@@ -9,7 +9,7 @@
 <body>
   <header>
     <strong>AZEROTH <span>CHARACTER STUDIO</span></strong>
-    <small>0.2.0 · Catalog preview</small>
+    <small>0.2.1 · Studio preview</small>
   </header>
   <main>
     <!-- The renderer mounts its canvas here, behind the import prompt. -->
@@ -48,7 +48,20 @@
       <label><input id="loop" type="checkbox" checked> Loop animation</label>
 
       <h2>Photography</h2>
-      <label>Background<input id="bg" type="color" value="#171e29"></label>
+      <label>Studio backdrop
+        <select id="backdrop">
+          <option value="graphite">Graphite</option>
+          <option value="black">Pure black</option>
+          <option value="white">Pure white</option>
+          <option value="dusk">Twilight studio</option>
+          <option value="forest">Forest atmosphere</option>
+          <option value="frost">Frost atmosphere</option>
+          <option value="ember">Ember atmosphere</option>
+          <option value="custom">Custom color</option>
+        </select>
+      </label>
+      <label>Custom color<input id="bg" type="color" value="#171e29"></label>
+      <label><input id="grayscale" type="checkbox"> Black and white photography</label>
       <label><input id="transparent" type="checkbox"> Transparent PNG</label>
       <label>Light intensity<input id="light" type="range" min="0.2" max="4" step="0.1" value="2"></label>
       <label>Resolution
