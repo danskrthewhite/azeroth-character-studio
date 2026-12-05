@@ -28,6 +28,7 @@ const fs = require('node:fs/promises');
           item.animationCount = await page.locator('#clip option').count();
           if (item.animationCount < 1 || await page.locator('#play').isDisabled()) throw new Error('No playable animation clips');
           const canvas = page.locator('#stage canvas');
+          await page.addStyleTag({content:'#status, #stage .view-tools { visibility:hidden !important; }'});
           // Select a moving clip explicitly; the first exported sequence may be static.
           const clips = await page.locator('#clip option').evaluateAll(options =>
             options.map(o => ({ value: o.value, name: o.textContent })));
@@ -45,6 +46,37 @@ const fs = require('node:fs/promises');
             }, fraction);
             await settle();
           };
+          if (body.customization && body.appearances.length > 1) {
+            // Compare the same camera and animation pose, excluding UI overlays.
+            await page.locator('#native-customization summary').click();
+            await page.locator('#clip').selectOption(clips[0].value);
+            await seek(0);
+            const defaultImage = await canvas.screenshot();
+            const variant = body.appearances.find(a => a.id === 'variant');
+            const change = body.customization.variant;
+            if (!variant || !change) throw new Error('Missing native variant test metadata');
+            const choice = page.locator('#native-options select[data-option-id="' + change.optionID + '"]');
+            // Native dependencies may require multiple selections; set their actual exported choices.
+            for (const selected of variant.customization) {
+              const input = page.locator('#native-options select[data-option-id="' + selected.optionID + '"]');
+              if (await input.inputValue() !== String(selected.choiceID)) await input.selectOption(String(selected.choiceID));
+            }
+            const variantName = race.name + ' · ' + body.name + ' · ' + variant.name;
+            await page.waitForFunction(name => document.querySelector('#status').textContent.startsWith(name + ' · ') ||
+              document.querySelector('#status').textContent.startsWith('Model load failed:'), variantName, {timeout:180000});
+            if (!(await page.locator('#status').textContent()).startsWith(variantName + ' · ')) throw new Error('Native variant failed to load');
+            if (await choice.inputValue() !== String(change.choiceID)) throw new Error('Native choice was not retained');
+            await page.locator('#clip').selectOption(clips[0].value);
+            await seek(0);
+            item.nativeVariantChanged = !defaultImage.equals(await canvas.screenshot());
+            if (!item.nativeVariantChanged) throw new Error('Native customization did not visibly change rendered model');
+            await page.locator('#native-reset').click();
+            await page.waitForFunction(name => document.querySelector('#status').textContent.startsWith(name + ' · '), expected, {timeout:180000});
+            await page.locator('#clip').selectOption(clips[0].value);
+            await seek(0);
+            item.nativeDefaultRestored = defaultImage.equals(await canvas.screenshot());
+            if (!item.nativeDefaultRestored) throw new Error('Native default appearance did not restore exactly');
+          }
           for (const clip of candidates) {
             await page.locator('#clip').selectOption(clip.value);
             await settle();
