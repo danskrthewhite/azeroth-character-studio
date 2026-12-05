@@ -1,4 +1,4 @@
-import { EQUIPMENT_SLOTS, WEAPON_POSITIONS } from './equipment.js';
+import { EQUIPMENT_SLOTS, WEAPON_POSITIONS, normalizeHiddenSlots } from './equipment.js';
 const KEY = 'acs-character-presets-v1';
 function text(value, field) {
   if (typeof value !== 'string' || !value.trim() || value.length > 200) throw new Error('Invalid '+field);
@@ -25,7 +25,7 @@ export function validatePreset(preset) {
   }));
   return {id:text(preset.id,'preset ID'),name:text(preset.name,'name'),source:text(preset.source,'source'),
     race:nativeID(preset.race),body:nativeID(preset.body),customization,
-    outfit:{items,weaponPosition:preset.outfit.weaponPosition}};
+    outfit:{items,weaponPosition:preset.outfit.weaponPosition,hiddenSlots:normalizeHiddenSlots(preset.outfit.hiddenSlots)}};
 }
 export function readPresets(storage=localStorage) {
   const raw=storage.getItem(KEY);
