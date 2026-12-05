@@ -1,18 +1,19 @@
 {
   "name": "azeroth-character-studio",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "main": "desktop.cjs",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
-    "desktop": "electron ."
+    "desktop": "electron .",
+    "check": "node --check src/main.js && node --check src/scene.js && node --check src/animation.js && node --check src/export.js && node --check src/settings.js && node --check desktop.cjs",
+    "package:windows": "electron-packager . \"Azeroth Character Studio\" --platform=win32 --arch=x64 --out=release --overwrite --ignore=\"^/android\" --ignore=\"^/release\" --ignore=\"^/src\" --ignore=\"^/\\.github\""
   },
   "dependencies": {
     "three": "0.180.0",
     "@capacitor/core": "7.4.3",
-    "@capacitor/android": "7.4.3",
     "@capacitor/filesystem": "7.1.4",
     "@capacitor/share": "7.0.2"
   },
@@ -20,6 +21,7 @@
     "vite": "^7.0.0",
     "@capacitor/cli": "7.4.3",
     "electron": "^39.0.0",
-    "@electron/packager": "^18.3.6"
+    "@electron/packager": "^18.3.6",
+    "@capacitor/android": "7.4.3"
   }
 }
