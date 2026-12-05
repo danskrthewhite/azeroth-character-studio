@@ -28,15 +28,61 @@ const fs = require('node:fs/promises');
           item.animationCount = await page.locator('#clip option').count();
           if (item.animationCount < 1 || await page.locator('#play').isDisabled()) throw new Error('No playable animation clips');
           const canvas = page.locator('#stage canvas');
-          const before = await canvas.screenshot();
+          // Select a moving clip explicitly; the first exported sequence may be static.
+          const clips = await page.locator('#clip option').evaluateAll(options =>
+            options.map(o => ({ value: o.value, name: o.textContent })));
+          const moving = clips.filter(c => /walk|run|dance|attack|swim|jump/i.test(c.name));
+          const candidates = [...moving.slice(0, 6), ...clips.slice(0, 6)]
+            .filter((c, i, all) => all.findIndex(x => x.value === c.value) === i);
+          item.motionAttempts = [];
+          item.renderChanged = false;
+          const settle = () => page.evaluate(() => new Promise(resolve =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve))));
+          const seek = async fraction => {
+            await page.locator('#time').evaluate((input, f) => {
+              input.value = String(Number(input.max) * f);
+              input.dispatchEvent(new Event('input', { bubbles: true }));
+            }, fraction);
+            await settle();
+          };
+          for (const clip of candidates) {
+            await page.locator('#clip').selectOption(clip.value);
+            await settle();
+            const duration = Number(await page.locator('#time').getAttribute('max'));
+            if (!Number.isFinite(duration) || duration <= 0.05) continue;
+            const attempt = { clip: clip.name, duration, changed: false };
+            item.motionAttempts.push(attempt);
+            await seek(0);
+            const before = await canvas.screenshot();
+            for (const fraction of [0.2, 0.45, 0.7, 0.9]) {
+              await seek(fraction);
+              if (!before.equals(await canvas.screenshot())) {
+                attempt.changed = true;
+                attempt.motionFraction = fraction;
+                break;
+              }
+            }
+            if (attempt.changed) {
+              item.renderChanged = true;
+              item.motionClip = clip.name;
+              break;
+            }
+          }
+          if (!item.renderChanged) throw new Error('No visible pose change across sampled native animation clips');
+          // Independently verify that real-time playback advances and that pausing
+          // holds both the timeline and the rendered pose, not just the input value.
+          await seek(0);
           await page.locator('#play').click();
           await page.waitForFunction(() => Number(document.querySelector('#time').value) > 0, {}, {timeout: 10000});
           await page.locator('#play').click();
+          await settle();
           item.pausedTime = Number(await page.locator('#time').inputValue());
-          await page.waitForTimeout(300);
-          item.freezeVerified = Number(await page.locator('#time').inputValue()) === item.pausedTime;
-          item.renderChanged = !before.equals(await canvas.screenshot());
-          if (!item.freezeVerified || !item.renderChanged) throw new Error('Playback or freeze check failed');
+          const frozen = await canvas.screenshot();
+          await page.waitForTimeout(500);
+          await settle();
+          item.freezeVerified = Number(await page.locator('#time').inputValue()) === item.pausedTime &&
+            frozen.equals(await canvas.screenshot());
+          if (!item.freezeVerified) throw new Error('Animation timeline or visible pose did not freeze');
         } catch (e) {
           item.error = e.message;
           report.errors.push(race.id + '/' + body.id + ': ' + e.message);
