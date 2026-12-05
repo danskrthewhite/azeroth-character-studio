@@ -15,18 +15,24 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - batch: verified
-            races: '1,10,4,86'
-          - batch: core
-            races: '2,5,11,3,7,8'
-          - batch: remaining-core
-            races: '6,9,22,24'
           - batch: allied-alliance
-            races: '29,30,32,34,37'
-          - batch: allied-horde
-            races: '27,28,31,35,36'
-          - batch: modern-forms
-            races: '84,52,75,23'
+            races: '29,30,32,34'
+            body: all
+          - batch: mechagnome-male
+            races: '37'
+            body: 'Type 1'
+          - batch: mechagnome-female
+            races: '37'
+            body: 'Type 2'
+          - batch: earthen
+            races: '84'
+            body: all
+          - batch: dracthyr-dragon
+            races: '52'
+            body: all
+          - batch: visage-gilnean
+            races: '75,23'
+            body: all
     runs-on: ubuntu-24.04
     timeout-minutes: 110
     steps:
@@ -45,7 +51,7 @@ jobs:
           git clone https://github.com/Ravgus/wowexport-batch.git "$RUNNER_TEMP/batch"
           git -C "$RUNNER_TEMP/batch" checkout --detach ea6f768984ee062ca3a5c8cbb0d0fb7a80e6a6fc
           command -v xvfb-run
-      - name: Export a Taunka NPC from the game CDN
+      - name: Prepare exporter adapter
         shell: bash
         run: |
           set -euo pipefail
@@ -101,22 +107,11 @@ jobs:
           """)
           p.write_text(s)
           PY
-          # Retry only failures before an export exists; keep the same cache.
-          for attempt in 1 2 3; do
-            echo "Extraction attempt $attempt"
-            if xvfb-run -a -e /dev/stderr python3 "$RUNNER_TEMP/batch/run_job.py" tools/asset-probe/taunka.json --cdn eu --product wow --export-dir "$RUNNER_TEMP/probe-output" --timeout 600; then
-              exit 0
-            fi
-            if find "$RUNNER_TEMP/probe-output" -type f -iname '*.glb' -print -quit | grep -q .; then
-              echo "An export exists; inspect it rather than overwrite it."
-              exit 0
-            fi
-            if [[ "$attempt" != 3 ]]; then sleep 15; fi
-          done
-          exit 1
+          # Taunka is already verified; do not make playable retries depend on its export.
       - name: Extract selected playable race batch
         env:
           ACS_RACE_BATCH: ${{ matrix.races }}
+          ACS_BODY: ${{ matrix.body }}
         shell: bash
         run: |
           set -euo pipefail
@@ -152,9 +147,6 @@ jobs:
           if [[ -d "$RUNNER_TEMP/probe-output" ]]; then
             find "$RUNNER_TEMP/probe-output" -type f -printf '%P %s bytes\n' > probe-diagnostics/file-inventory.txt
           fi
-      - name: Inspect exported model
-        if: always()
-        run: python3 tools/asset-probe/inspect_glb.py "$RUNNER_TEMP/probe-output" probe-report.json
       - uses: actions/setup-node@v4
         if: always() && !cancelled()
         with:
@@ -164,15 +156,12 @@ jobs:
         shell: bash
         env:
           ACS_RACE_BATCH: ${{ matrix.races }}
+          ACS_BODY: ${{ matrix.body }}
         run: |
           python3 - <<'PY'
           import json, os, pathlib, shutil, re
-          root = pathlib.Path(os.environ['RUNNER_TEMP']) / 'probe-output'
-          candidates = list(root.rglob('FriendlyTaunkaSpirit.glb'))
-          assert len(candidates) == 1, 'Expected one verified Taunka Spirit export'
           assets = pathlib.Path('public/assets')
-          shutil.copyfile(candidates[0], assets / 'taunka-test.glb')
-          manifest = {"version":1,"races":[{"id":"npc:taunka","name":"Taunka","source":"npc","bodies":[{"id":"spirit","name":"NPC spirit","appearances":[{"id":"107314","name":"Friendly Taunka Spirit","url":"taunka-test.glb"}]}]}]}
+          manifest = {"version":1,"races":[]}
           playable = pathlib.Path(os.environ['RUNNER_TEMP']) / 'playable-output'
           report_path = pathlib.Path('playable-report.json')
           if not report_path.exists():
@@ -184,7 +173,9 @@ jobs:
               race_name = names[race_id]
               stem = re.sub(r'[^a-zA-Z0-9]+', '-', race_name)
               bodies = []
-              for label in ('Male', 'Female'):
+              selection = os.environ.get('ACS_BODY', 'all')
+              labels = ('Dragon',) if race_id == 52 else {'Type 1':('Male',), 'Type 2':('Female',), 'all':('Male','Female')}[selection]
+              for label in labels:
                   filename = stem + '-' + label + '.glb'
                   matches = list(playable.rglob(filename))
                   if len(matches) != 1 or filename not in verified:
