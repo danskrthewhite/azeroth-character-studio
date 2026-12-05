@@ -19,6 +19,14 @@ jobs:
             races: '1,10,4,86'
           - batch: core
             races: '2,5,11,3,7,8'
+          - batch: remaining-core
+            races: '6,9,22,24'
+          - batch: allied-alliance
+            races: '29,30,32,34,37'
+          - batch: allied-horde
+            races: '27,28,31,35,36'
+          - batch: modern-forms
+            races: '84,52,75,23'
     runs-on: ubuntu-24.04
     timeout-minutes: 110
     steps:
@@ -173,7 +181,7 @@ jobs:
           ACS_RACE_BATCH: ${{ matrix.races }}
         run: |
           python3 - <<'PY'
-          import json, os, pathlib, shutil
+          import json, os, pathlib, shutil, re
           root = pathlib.Path(os.environ['RUNNER_TEMP']) / 'probe-output'
           candidates = list(root.rglob('FriendlyTaunkaSpirit.glb'))
           assert len(candidates) == 1, 'Expected one verified Taunka Spirit export'
@@ -186,10 +194,10 @@ jobs:
               raise SystemExit('Playable report missing')
           report = json.loads(report_path.read_text())
           verified = {m['file']: m for m in report['models'] if m['within_app_size_limit'] and m['skin_count'] and m['image_count'] and m['animation_count']}
-          names = {1:'Human',10:'Blood Elf',4:'Night Elf',86:'Haranir',2:'Orc',5:'Undead',11:'Draenei',3:'Dwarf',7:'Gnome',8:'Troll'}
+          names = {1:'Human',10:'Blood Elf',4:'Night Elf',86:'Haranir',2:'Orc',5:'Undead',11:'Draenei',3:'Dwarf',7:'Gnome',8:'Troll',6:'Tauren',9:'Goblin',22:'Worgen',24:'Pandaren',27:'Nightborne',28:'Highmountain Tauren',29:'Void Elf',30:'Lightforged Draenei',31:'Zandalari Troll',32:'Kul Tiran',34:'Dark Iron Dwarf',35:'Vulpera',36:"Mag'har Orc",37:'Mechagnome',84:'Earthen',52:'Dracthyr',75:'Visage',23:'Gilnean'}
           for race_id in map(int, os.environ['ACS_RACE_BATCH'].split(',')):
               race_name = names[race_id]
-              stem = race_name.replace(' ', '-')
+              stem = re.sub(r'[^a-zA-Z0-9]+', '-', race_name)
               bodies = []
               for label in ('Male', 'Female'):
                   filename = stem + '-' + label + '.glb'
