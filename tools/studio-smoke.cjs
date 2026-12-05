@@ -7,7 +7,8 @@ const assert = require('node:assert/strict');
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto('http://127.0.0.1:5173');
-  const results=await page.evaluate(async()=>{
+  const resolution=process.env.ACS_VIDEO_RES || '1920,1080';
+  const results=await page.evaluate(async(resolution)=>{
    const T=await import('/node_modules/three/build/three.module.js');
    const {createVideoSurface,recordShowcase,renderPng}=await import('/src/export.js');
    const {videoPreset}=await import('/src/capture-config.js');
@@ -20,11 +21,12 @@ const assert = require('node:assert/strict');
    const png=await renderPng(scene,camera,3840,2160);
    const bitmap=await createImageBitmap(png);
    const pngSize=[bitmap.width,bitmap.height];bitmap.close();
-   const surface=createVideoSurface(scene,camera,videoPreset('1920,1080'));
+   const preset=videoPreset(resolution);
+   const surface=createVideoSurface(scene,camera,preset);
    let interval;
    try {
     const blob=await new Promise((resolve,reject)=>{
-     const stop=recordShowcase(surface.canvas,10,resolve,reject,12000000);
+     const stop=recordShowcase(surface.canvas,10,resolve,reject,preset.bitrate);
      interval=setInterval(()=>{cube.rotation.y+=0.1;surface.render();},50);
      setTimeout(stop,1800);
     });
@@ -35,9 +37,9 @@ const assert = require('node:assert/strict');
      return {pngSize,videoSize:[video.videoWidth,video.videoHeight],videoBytes:blob.size,type:blob.type};
     } finally {URL.revokeObjectURL(url);}
    } finally {clearInterval(interval);surface.dispose();cube.geometry.dispose();cube.material.dispose();}
-  });
+  },resolution);
   assert.deepEqual(results.pngSize,[3840,2160]);
-  assert.deepEqual(results.videoSize,[1920,1080]);
+  assert.deepEqual(results.videoSize,resolution.split(',').map(Number));
   assert.ok(results.videoBytes>1000);
   assert.deepEqual(errors,[]);
   console.log(JSON.stringify(results));
