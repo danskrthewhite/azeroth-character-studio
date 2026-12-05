@@ -1,7 +1,7 @@
 name: Asset extraction compatibility
 on:
   push:
-    branches: [main]
+    branches: [main, feature/authentic-variants]
     paths:
       - 'tools/asset-probe/**'
       - '.github/workflows/asset-probe.yml'
@@ -15,14 +15,16 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - batch: mechagnome-female
-            races: '37'
-            body: 'Type 2'
+          - batch: human-skin
+            races: '1'
+            body: 'Type 1'
             product: wow
-          - batch: skyborne-windshaper
+            option: 'Skin Color'
+          - batch: skyborne-hair
             races: '96'
-            body: all
+            body: 'Type 2'
             product: wowf
+            option: 'Hair Style'
     runs-on: ubuntu-24.04
     timeout-minutes: 110
     steps:
@@ -146,6 +148,7 @@ jobs:
           ACS_RACE_BATCH: ${{ matrix.races }}
           ACS_BODY: ${{ matrix.body }}
           ACS_PRODUCT: ${{ matrix.product }}
+          ACS_VARIANT_OPTION: ${{ matrix.option }}
         shell: bash
         run: |
           set -euo pipefail
@@ -229,6 +232,7 @@ jobs:
           report = json.loads(report_path.read_text())
           verified = {m['file']: m for m in report['models'] if m['within_app_size_limit'] and m['skin_count'] and m['image_count'] and m['animation_count']}
           names = {1:'Human',10:'Blood Elf',4:'Night Elf',86:'Haranir',2:'Orc',5:'Undead',11:'Draenei',3:'Dwarf',7:'Gnome',8:'Troll',6:'Tauren',9:'Goblin',22:'Worgen',24:'Pandaren',27:'Nightborne',28:'Highmountain Tauren',29:'Void Elf',30:'Lightforged Draenei',31:'Zandalari Troll',32:'Kul Tiran',34:'Dark Iron Dwarf',35:'Vulpera',36:"Mag'har Orc",37:'Mechagnome',84:'Earthen',52:'Dracthyr',75:'Visage',23:'Gilnean',95:'High Order Skyborne',96:'Windshaper Skyborne'}
+          metadata = json.loads(pathlib.Path('customization-metadata.json').read_text())
           for race_id in map(int, os.environ['ACS_RACE_BATCH'].split(',')):
               race_name = names[race_id]
               stem = re.sub(r'[^a-zA-Z0-9]+', '-', race_name)
@@ -241,7 +245,15 @@ jobs:
                   if len(matches) != 1 or filename not in verified:
                       raise SystemExit('Missing verified body: ' + filename)
                   shutil.copyfile(matches[0], assets / filename)
-                  bodies.append({"id":label.lower(),"name":label,"appearances":[{"id":"default","name":"Default","url":filename}]})
+                  native_label = {'Male':'Type 1','Female':'Type 2','Dragon':'Type 1'}[label]
+                  matches_meta = [m for m in metadata if m['race'] == race_id and m['label'] == native_label]
+                  if len(matches_meta) != 1: raise SystemExit('Missing native metadata: ' + filename)
+                  native = matches_meta[0]
+                  variant_file = stem + '-' + label + '-Variant.glb'
+                  matches_variant = list(playable.rglob(variant_file))
+                  if len(matches_variant) != 1 or variant_file not in verified: raise SystemExit('Missing verified variant: ' + variant_file)
+                  shutil.copyfile(matches_variant[0], assets / variant_file)
+                  bodies.append({"id":label.lower(),"name":label,"customization":native,"appearances":[{"id":"default","name":"Default","url":filename,"customization":native['defaults']},{"id":"variant","name":"Native variant","url":variant_file,"customization":native['variant']['choices']}]})
               source = "forever" if race_id in (95,96) else "retail"
               key = "forever:skyborne" if race_id == 95 else "forever:skyborne-windshaper" if race_id == 96 else "retail:" + stem.lower()
               manifest['races'].append({"id":key,"name":race_name,"source":source,"group":"Forever" if source == "forever" else None,"bodies":bodies})
