@@ -10,6 +10,9 @@ import { restoreCustomization, serializeCustomization, selectCustomization } fro
 import { initOutfitLibrary } from './outfit-library.js';
 import { fetchModel, parseManifest } from './assets.js';
 import { BACKDROPS, makeBackdrop } from './studio-background.js';
+import {EquipmentRenderer} from './equipment-renderer.js';
+import {parseEquipmentAssets} from './equipment-assets.js';
+import equipmentManifest from '../public/assets/equipment-assets.json';
 import initialManifest from '../public/assets/manifest.json';
 
 const $ = id => document.getElementById(id);
@@ -28,6 +31,12 @@ let videoSurface = null;
 let recordingRenderError = null;
 let catalog = mergeCatalog([]);
 let pendingDownload = null;
+const equipment = new EquipmentRenderer({
+ index:parseEquipmentAssets(equipmentManifest,new URL('./assets/equipment-assets.json',location.href).href),
+ load:async(asset,signal)=>(await loader.parseAsync(await fetchModel(asset.url,{signal,sha256:asset.sha256}),'')).scene,
+ dispose:disposeModel,
+ onStatus:({requested,ready,errors,available})=>{$('equipment-render-status').textContent=requested?ready+' / '+requested+' equipment assets ready'+(errors?' · '+errors+' attachment errors':'')+(available<requested?' · some provider assets unavailable':''):'No equipment selected';}
+});
 
 function syncAnimation() {
   $('play').textContent = player?.playing ? 'Pause' : 'Play';
@@ -58,7 +67,7 @@ function applySettings() {
 }
 
 // Keep the current character visible if a replacement fails to load.
-async function loadModel(name, getBytes, index = -1) {
+async function loadModel(name, getBytes, index = -1, bodyKey = null) {
   const request = ++requestId;
   pendingDownload?.abort();
   const controller = new AbortController();
@@ -71,6 +80,7 @@ async function loadModel(name, getBytes, index = -1) {
       disposeModel(gltf.scene);
       return;
     }
+    equipment.clear();
     player?.dispose();
     if (model) {
       view.scene.remove(model);
@@ -88,6 +98,7 @@ async function loadModel(name, getBytes, index = -1) {
     $('empty').hidden = true;
     selectClip();
     view.frame(model);
+    equipment.setCharacter(model,bodyKey);
     $('shot').disabled = exporting;
     $('record').disabled = recordingBusy || !view.renderer.domElement.captureStream || !globalThis.MediaRecorder;
     status(name + ' · ' + gltf.animations.length + ' animations');
@@ -331,7 +342,7 @@ function selectAppearance() {
   }
   $('asset-status').textContent = 'Automatic model loading enabled.';
   loadModel(race.name + ' · ' + body.name + ' · ' + appearance.name,
-    signal => fetchModel(appearance.url, { signal, sha256: appearance.sha256 }));
+    signal => fetchModel(appearance.url, { signal, sha256: appearance.sha256 }), -1, race.id+':'+body.id);
 }
 
 $('race').onchange = selectRace;
@@ -346,7 +357,8 @@ Promise.resolve().then(() => parseManifest(initialManifest, new URL('./assets/ma
   $('asset-status').textContent = error.message;
 });
 
-initOutfitLibrary($);
+initOutfitLibrary($,outfit=>equipment.setOutfit(outfit));
+$('preview-hide-equipment').onchange=()=>equipment.setSuppressed($('preview-hide-equipment').checked);
 const aspectSelect=$('capture-aspect');
 for(const ratio of ASPECT_RATIOS) aspectSelect.add(new Option(ratio,ratio));
 aspectSelect.add(new Option('Custom','custom'));

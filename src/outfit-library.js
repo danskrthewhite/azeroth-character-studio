@@ -1,7 +1,7 @@
 import { initItemBrowser } from './item-browser.js';
 import { EQUIPMENT_SLOTS, WEAPON_POSITIONS, emptyOutfit, setSlotVisibility, normalizeWeaponPositions, setIndividualWeaponPosition, readOutfits, saveOutfit, deleteOutfit } from './equipment.js';
 
-export function initOutfitLibrary($) {
+export function initOutfitLibrary($, onChange = ()=>{}) {
   const selector = $('outfit-library');
   const name = $('outfit-name');
   const weapon = $('outfit-weapon');
@@ -24,7 +24,7 @@ export function initOutfitLibrary($) {
   const changePosition = (slot,position) => {
     weaponPositions=setIndividualWeaponPosition({weaponPositions},slot,position).weaponPositions;
     syncPositions();
-    status('Weapon position saved in draft. Native weapon attachments are not connected yet.');
+    status('Weapon position updated.');onChange(readDraft());
   };
   const syncVisibility = () => {
     for (const [slot, eye] of eyeButtons) {
@@ -50,7 +50,7 @@ export function initOutfitLibrary($) {
   const browser=initItemBrowser($,(slot,reference,label)=>{
     const input=fields.get(slot);input.value=reference?String(reference.itemId):'';
     if(reference){exactReferences.set(slot,reference);itemNames.set(slot,label);}else{exactReferences.delete(slot);itemNames.delete(slot);}
-    syncSlot(slot);status('Equipment selection stored. Native model rendering is not connected yet.');
+    syncSlot(slot);status('Equipment selection updated.');onChange(readDraft());
   });
   for (const slot of EQUIPMENT_SLOTS) {
     const label = document.createElement('label');
@@ -81,7 +81,7 @@ export function initOutfitLibrary($) {
     eye.onclick = () => {
       hiddenSlots = setSlotVisibility({hiddenSlots},slot,hiddenSlots.includes(slot)).hiddenSlots;
       syncVisibility();
-      status('Visibility preference changed. Native equipment rendering is not connected yet.');
+      status('Visibility preference changed.');onChange(readDraft());
     };
     group.append(button,eye);
     if(weapons.has(slot)){
@@ -100,7 +100,7 @@ export function initOutfitLibrary($) {
     $(weapons.has(slot)?'gear-weapons':left.has(slot)?'gear-left':'gear-right').append(group);
     eyeButtons.set(slot,eye);
     slotButtons.set(slot,button);
-    input.addEventListener('input',()=>{exactReferences.delete(slot);itemNames.delete(slot);syncSlot(slot);});
+    input.addEventListener('input',()=>{exactReferences.delete(slot);itemNames.delete(slot);syncSlot(slot);onChange(readDraft());});
     syncSlot(slot);
   }
   for (const position of WEAPON_POSITIONS) weapon.add(new Option(position, position));
@@ -117,7 +117,7 @@ export function initOutfitLibrary($) {
     hiddenSlots = [...(outfit.hiddenSlots || [])];
     syncVisibility();
     weaponPositions=normalizeWeaponPositions(outfit.weaponPositions,outfit.weaponPosition);
-    syncPositions();
+    syncPositions();onChange(readDraft());
   };
   const selected = () => readOutfits().find(entry => entry.name === selector.value);
   const refreshButtons = () => {
@@ -147,7 +147,7 @@ export function initOutfitLibrary($) {
     if (!entry) return;
     name.value = entry.name;
     showDraft(entry.outfit);
-    status('Outfit plan loaded. Item visuals are not yet available.');
+    status('Outfit loaded.');
   });
   $('outfit-copy').onclick = safely(() => {
     const entry = selected();
@@ -174,11 +174,11 @@ export function initOutfitLibrary($) {
     refresh();
     status('New outfit draft.');
   });
-  weapon.onchange=()=>{weaponPositions=normalizeWeaponPositions({},weapon.value);syncPositions();};
+  weapon.onchange=()=>{weaponPositions=normalizeWeaponPositions({},weapon.value);syncPositions();onChange(readDraft());};
   $('draw-all').onclick=()=>{weapon.value='drawn';weapon.onchange();};
   $('sheathe-all').onclick=()=>{weapon.value='sheathed';weapon.onchange();};
-  $('gear-show-all').onclick = () => {hiddenSlots=[];syncVisibility();status('All slots marked visible.');};
-  $('gear-hide-all').onclick = () => {hiddenSlots=[...EQUIPMENT_SLOTS];syncVisibility();status('All slots marked hidden.');};
+  $('gear-show-all').onclick = () => {hiddenSlots=[];syncVisibility();status('All slots marked visible.');onChange(readDraft());};
+  $('gear-hide-all').onclick = () => {hiddenSlots=[...EQUIPMENT_SLOTS];syncVisibility();status('All slots marked hidden.');onChange(readDraft());};
   showDraft(emptyOutfit());
   safely(() => refresh())();
 }

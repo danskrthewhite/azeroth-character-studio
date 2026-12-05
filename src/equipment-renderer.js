@@ -1,0 +1,67 @@
+import {EQUIPMENT_SLOTS,WEAPON_SLOTS,normalizeWeaponPositions} from './equipment.js';
+import {equipmentKey,resolveEquipmentAsset} from './equipment-assets.js';
+// Provider-supplied named nodes and transforms only. Never guess a game's attachment offsets.
+export class EquipmentRenderer{
+ constructor({index,load,dispose,onStatus=()=>{}}){Object.assign(this,{index,load,dispose,onStatus});this.active=new Map();this.root=null;this.body=null;this.outfit=null;this.suppressed=false;this.nodes=new Map();}
+ clear(){
+  for(const slot of [...this.active.keys()])this.remove(slot);
+  this.root=null;this.nodes.clear();
+ }
+ remove(slot){
+  const record=this.active.get(slot);if(!record)return;
+  this.active.delete(slot);record.controller.abort();
+  if(record.object){record.object.removeFromParent();this.dispose(record.object);}
+ }
+ setCharacter(root,body){this.clear();this.root=root;this.body=body;root?.traverse(node=>{const list=this.nodes.get(node.name)??[];list.push(node);this.nodes.set(node.name,list);});this.apply();}
+ setOutfit(outfit){this.outfit=outfit;this.apply();}
+ setSuppressed(value){this.suppressed=!!value;this.apply();}
+ apply(){
+  if(!this.root||!this.outfit)return;
+  const positions=normalizeWeaponPositions(this.outfit.weaponPositions,this.outfit.weaponPosition);
+  for(const slot of EQUIPMENT_SLOTS){
+   const ref=this.outfit.items?.[slot];
+   if(!ref||typeof ref!=='object'){this.remove(slot);continue;}
+   const key=equipmentKey(ref),asset=resolveEquipmentAsset(this.index,this.body,slot,ref);
+   if(!asset){this.remove(slot);continue;}
+   const pose=WEAPON_SLOTS.includes(slot)?positions[slot]:'default';
+   const hidden=this.suppressed||this.outfit.hiddenSlots?.includes(slot)||pose==='hidden';
+   let record=this.active.get(slot);
+   if(record?.key!==key){this.remove(slot);record=null;}
+   if(!record){
+    record={key,asset,controller:new AbortController(),object:null,pose,hidden};
+    this.active.set(slot,record);this.start(slot,record);
+   }else{record.pose=pose;record.hidden=hidden;this.place(record);}
+  }
+  this.report();
+ }
+ async start(slot,record){
+  try{
+   const object=await this.load(record.asset,record.controller.signal);
+   if(this.active.get(slot)!==record){this.dispose(object);return;}
+   record.object=object;this.place(record);
+  }catch(error){if(this.active.get(slot)===record){record.error=error.message;}}
+  this.report();
+ }
+ place(record){
+  if(!record.object)return;
+  const transform=record.asset.poses[record.pose];
+  const matches=transform?this.nodes.get(transform.node)??[]:[];
+  if(matches.length!==1){
+   record.object.visible=false;
+   record.error=record.pose==='hidden'?null:'Missing or ambiguous attachment node for '+record.pose;
+   return;
+  }
+  const node=matches[0];
+  if(record.object.parent!==node)node.add(record.object);
+  record.object.position.fromArray(transform.translation);
+  record.object.quaternion.fromArray(transform.rotation);
+  record.object.scale.fromArray(transform.scale);
+  record.object.visible=!record.hidden;record.error=null;
+ }
+ report(){
+  const requested=EQUIPMENT_SLOTS.filter(s=>typeof this.outfit?.items?.[s]==='object'&&this.outfit.items[s]!==null).length;
+  const ready=[...this.active.values()].filter(r=>r.object&&!r.error).length;
+  const errors=[...this.active.values()].filter(r=>r.error).length;
+  this.onStatus({requested,ready,errors,available:this.active.size});
+ }
+}
