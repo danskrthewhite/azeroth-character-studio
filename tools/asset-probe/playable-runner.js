@@ -13,7 +13,7 @@ const export_playable = async (job, result) => {
     state.chrCustRacesPlayable?.length && state.chrModelViewerContext?.getActiveRenderer?.() &&
     !state.chrModelLoading && !state.isBusy, 600000, 500);
   log('Playable races:', JSON.stringify(state.chrCustRacesPlayable));
-  const availableTargets = [{ id: 1, name: 'Human' }, { id: 10, name: 'Blood Elf' }, { id: 4, name: 'Night Elf' }, { id: 86, name: 'Haranir' }, { id: 2, name: 'Orc' }, { id: 5, name: 'Undead' }, { id: 11, name: 'Draenei' }, { id: 3, name: 'Dwarf' }, { id: 7, name: 'Gnome' }, { id: 8, name: 'Troll' }];
+  const availableTargets = [{ id: 1, name: 'Human' }, { id: 10, name: 'Blood Elf' }, { id: 4, name: 'Night Elf' }, { id: 86, name: 'Haranir' }, { id: 2, name: 'Orc' }, { id: 5, name: 'Undead' }, { id: 11, name: 'Draenei' }, { id: 3, name: 'Dwarf' }, { id: 7, name: 'Gnome' }, { id: 8, name: 'Troll' }, { id: 6, name: "Tauren" }, { id: 9, name: "Goblin" }, { id: 22, name: "Worgen" }, { id: 24, name: "Pandaren" }, { id: 27, name: "Nightborne" }, { id: 28, name: "Highmountain Tauren" }, { id: 29, name: "Void Elf" }, { id: 30, name: "Lightforged Draenei" }, { id: 31, name: "Zandalari Troll" }, { id: 32, name: "Kul Tiran" }, { id: 34, name: "Dark Iron Dwarf" }, { id: 35, name: "Vulpera" }, { id: 36, name: "Mag'har Orc" }, { id: 37, name: "Mechagnome" }, { id: 84, name: "Earthen" }, { id: 52, name: "Dracthyr" }, { id: 75, name: "Visage" }, { id: 23, name: "Gilnean" }];
   const ids = (process.env.ACS_RACE_BATCH || '1,10,4,86').split(',').map(Number);
   const targets = ids.map(id => {
     const target = availableTargets.find(r => r.id === id);
@@ -25,7 +25,7 @@ const export_playable = async (job, result) => {
   for (const targetRace of targets) {
   const race = state.chrCustRacesPlayable.find(r => r.id === targetRace.id);
   if (!race) throw new Error(targetRace.name + ' race not found');
-  const stem = targetRace.name.replace(/ /g, '-');
+  const stem = targetRace.name.replace(/[^a-zA-Z0-9]+/g, '-');
   state.chrCustRaceSelection = [race];
   await sleep(1000);
   await wait_for(targetRace.name + ' body list', () => state.chrCustModels?.length >= 2 &&
