@@ -98,3 +98,9 @@ body.studio-mode #stage{background:#090d12}
 body.studio-mode #status{max-width:calc(100% - 24px);bottom:62px}
 body:not(.studio-mode):not(.appearance-mode) .view-tools{right:116px;top:10px;bottom:auto}
 @media(max-width:700px){body:not(.studio-mode):not(.appearance-mode) .view-tools{right:5px;top:auto;bottom:105px;flex-direction:row;flex-wrap:wrap;max-width:85px;gap:3px}body:not(.studio-mode):not(.appearance-mode) .view-tools button{min-width:40px;flex:1}}
+
+#gear-weapons .gear-entry{display:grid;grid-template-columns:minmax(0,1fr) 36px;gap:3px}
+#gear-weapons .weapon-toggle{grid-column:1/-1;width:100%;margin:0;min-height:36px;font-size:10px;padding:4px;text-transform:capitalize}
+.weapon-toggle[aria-pressed=true]{border-color:#c6a36a;background:#403323}
+#gear-weapons{bottom:42px}
+@media(max-width:700px){#gear-weapons .gear-entry{grid-template-columns:minmax(0,1fr) 32px}.weapon-toggle{min-height:44px}}
