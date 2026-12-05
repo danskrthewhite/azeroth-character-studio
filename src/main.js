@@ -4,7 +4,8 @@ import { AnimationPlayer } from './animation.js';
 import { renderPng, savePng, screenshotName } from './export.js';
 import { saveSettings, restoreSettings } from './settings.js';
 import { mergeCatalog } from './catalog.js';
-import { fetchManifest, fetchModel } from './assets.js';
+import { fetchModel, parseManifest } from './assets.js';
+import initialManifest from '../public/assets/manifest.json';
 
 const $ = id => document.getElementById(id);
 const status = message => { $('status').textContent = message; };
@@ -192,7 +193,8 @@ $('race').onchange = selectRace;
 $('body').onchange = selectBody;
 $('appearance').onchange = selectAppearance;
 populateRaces();
-fetchManifest('./assets/manifest.json').then(entries => {
+// Vite embeds the initial manifest so Electron file:// does not require fetch.
+Promise.resolve().then(() => parseManifest(initialManifest, new URL('./assets/manifest.json', window.location.href).href)).then(entries => {
   catalog = mergeCatalog(entries);
   populateRaces();
 }).catch(error => {
