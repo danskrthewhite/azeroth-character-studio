@@ -2,7 +2,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createScene, disposeModel } from './scene.js';
 import { AnimationPlayer } from './animation.js';
 import { renderPng, savePng, screenshotName, recordShowcase, createVideoSurface } from './export.js';
-import { videoPreset } from './capture-config.js';
+import { ASPECT_RATIOS, captureDimensions } from './capture-config.js';
 import { saveSettings, restoreSettings } from './settings.js';
 import { mergeCatalog } from './catalog.js';
 import { indexAppearances, resolveAppearance } from './appearance-resolution.js';
@@ -142,6 +142,7 @@ function finishRecording() {
   videoSurface = null;
   recordingRenderError = null;
   $('video-res').disabled = $('record-duration').disabled = false;
+  for(const id of ['capture-aspect','custom-aspect','flip-aspect','mode-editor','mode-appearance']) $(id).disabled=false;
   stopRecording = null;
   recordingBusy = false;
   $('record').textContent = 'Record showcase';
@@ -156,7 +157,7 @@ $('record').onclick = () => {
   }
   if (!model || recordingBusy) return;
   try {
-    const preset = videoPreset($('video-res').value);
+    const preset = captureDimensions(captureRatio(),Number($('video-res').value));
     videoSurface = createVideoSurface(view.scene, view.camera, preset, $('grayscale').checked);
     recordingRenderError = null;
     stopRecording = recordShowcase(videoSurface.canvas, Number($('record-duration').value), async (blob, extension) => {
@@ -171,6 +172,7 @@ $('record').onclick = () => {
       finally { finishRecording(); }
     }, error => { finishRecording(); status(error.message); }, preset.bitrate);
     $('video-res').disabled = $('record-duration').disabled = true;
+    for(const id of ['capture-aspect','custom-aspect','flip-aspect','mode-editor','mode-appearance']) $(id).disabled=true;
     recordingBusy = true;
     $('record').textContent = 'Stop recording';
     status('Recording showcase...');
@@ -186,7 +188,7 @@ $('shot').onclick = async () => {
   exporting = true;
   $('shot').disabled = true;
   try {
-    const [width, height] = $('res').value.split(',').map(Number);
+    const {width,height} = captureDimensions(captureRatio(),Number($('res').value));
     const blob = await renderPng(view.scene, view.camera, width, height, $('grayscale').checked);
     await savePng(blob, screenshotName($('name').value, width, height));
     status('PNG generated: ' + width + ' × ' + height);
@@ -208,6 +210,7 @@ $('restore').onclick = () => {
   try {
     if (!restoreSettings($)) return status('No saved preferences.');
     applySettings();
+    updateComposition();
     status('Preferences restored.');
   } catch (error) { status(error.message); }
 };
@@ -265,7 +268,25 @@ function showNativeOptions(body, appearance) {
       nativeSelection = selectCustomization(schema,nativeSelection,option.id,Number(select.value));
       applyNativeSelection(body);
     };
-    label.append(select);
+    const stepper = document.createElement('div');
+    stepper.className = 'native-stepper';
+    const arrow = (direction) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = direction < 0 ? '‹' : '›';
+      button.setAttribute('aria-label',(direction < 0 ? 'Previous ' : 'Next ') + (option.label || 'choice'));
+      button.disabled = option.choices.size === 0;
+      button.onclick = () => {
+        const choices = [...option.choices.keys()];
+        const index = choices.indexOf(nativeSelection.get(option.id));
+        const next = index < 0 ? (direction < 0 ? choices.length-1 : 0) : (index+direction+choices.length)%choices.length;
+        nativeSelection = selectCustomization(schema,nativeSelection,option.id,choices[next]);
+        applyNativeSelection(body);
+      };
+      return button;
+    };
+    stepper.append(arrow(-1),select,arrow(1));
+    label.append(stepper);
     container.append(label);
   }
   $('native-status').textContent = 'Only exported combinations can currently be rendered.';
@@ -326,6 +347,66 @@ Promise.resolve().then(() => parseManifest(initialManifest, new URL('./assets/ma
 });
 
 initOutfitLibrary($);
+const aspectSelect=$('capture-aspect');
+for(const ratio of ASPECT_RATIOS) aspectSelect.add(new Option(ratio,ratio));
+aspectSelect.add(new Option('Custom','custom'));
+aspectSelect.value='16:9';
+function captureRatio(){return aspectSelect.value==='custom'?$('custom-aspect').value.trim():aspectSelect.value;}
+function updateComposition(){
+  $('custom-aspect-row').hidden=aspectSelect.value!=='custom';
+  try {
+    const photo=captureDimensions(captureRatio(),Number($('res').value));
+    const video=captureDimensions(captureRatio(),Number($('video-res').value));
+    $('photo-dimensions').textContent=photo.width+' × '+photo.height+' pixels';
+    $('video-dimensions').textContent=video.width+' × '+video.height+' pixels';
+    $('custom-aspect').setCustomValidity('');
+    view.setCompositionAspect(document.body.classList.contains('studio-mode')?photo.width/photo.height:null);
+  }catch(error){
+    $('custom-aspect').setCustomValidity(error.message);
+    $('photo-dimensions').textContent=$('video-dimensions').textContent=error.message;
+  }
+  $('composition-grid').hidden=!document.body.classList.contains('studio-mode')||!$('thirds').checked;
+}
+for(const id of ['capture-aspect','custom-aspect','res','video-res','thirds']) $(id).addEventListener('change',updateComposition);
+$('flip-aspect').onclick=()=>{
+  const ratio=captureRatio().split(':').reverse().join(':');
+  if(ASPECT_RATIOS.includes(ratio)) aspectSelect.value=ratio;
+  else{aspectSelect.value='custom';$('custom-aspect').value=ratio;}
+  updateComposition();
+};
+function switchWorkspace(mode) {
+  const studio = mode === 'studio';
+  const appearance = mode === 'appearance';
+  document.body.classList.toggle('appearance-mode',appearance);
+  $('appearance-settings').hidden = !appearance;
+  $('equipment-settings').hidden = mode !== 'equipment';
+  $('mode-appearance').setAttribute('aria-pressed',String(appearance));
+  document.body.classList.toggle('studio-mode',studio);
+  document.body.classList.remove('studio-controls-open');
+  $('mode-editor').setAttribute('aria-pressed',String(mode === 'equipment'));
+  $('mode-studio').setAttribute('aria-pressed',String(studio));
+  $('studio-actions').hidden = !studio;
+  $('studio-controls').setAttribute('aria-expanded','false');
+  updateComposition();
+}
+$('mode-editor').onclick = () => switchWorkspace('equipment');
+$('mode-appearance').onclick = () => switchWorkspace('appearance');
+$('mode-studio').onclick = () => switchWorkspace('studio');
+$('studio-controls').onclick = () => {
+  const open = document.body.classList.toggle('studio-controls-open');
+  $('studio-controls').setAttribute('aria-expanded',String(open));
+};
+$('studio-shot').onclick = () => $('shot').click();
+$('studio-record').onclick = () => $('record').click();
+const syncStudioActions = () => {
+  $('studio-shot').disabled = $('shot').disabled;
+  $('studio-record').disabled = $('record').disabled;
+  $('studio-record').textContent = recordingBusy ? 'Stop' : 'Record';
+};
+const studioObserver = new MutationObserver(syncStudioActions);
+for (const id of ['shot','record']) studioObserver.observe($(id),{attributes:true,attributeFilter:['disabled'],childList:true});
+syncStudioActions();
+updateComposition();
 applySettings();
 syncAnimation();
 $('shot').disabled = true;

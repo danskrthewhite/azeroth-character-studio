@@ -23,9 +23,9 @@ jobs:
           - track: asset-and-catalog
             tests: test/catalog.test.js
           - track: equipment-and-library
-            tests: test/equipment.test.js
+            tests: test/equipment.test.js test/item-catalog.test.js test/item-reference.test.js test/character-presets.test.js
           - track: studio
-            tests: test/studio-background.test.js
+            tests: test/studio-background.test.js test/capture-config.test.js
     name: ${{ matrix.track }}
     steps:
       - uses: actions/checkout@v4

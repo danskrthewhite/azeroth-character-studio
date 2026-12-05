@@ -11,10 +11,10 @@ export function parseItemCatalog(data) {
     if (!nativeID(item.id) || ids.has(item.id) || !optionalText(item.name)) throw new Error('Invalid or duplicate item');
     ids.add(item.id);
     if (!Array.isArray(item.slots) || !item.slots.length || item.slots.some(slot => !EQUIPMENT_SLOTS.includes(slot))) throw new Error('Invalid item slot');
-    if (!Array.isArray(item.appearances) || item.appearances.some(a => !nativeID(a.displayId) || !nativeID(a.appearanceId))) throw new Error('Invalid native appearance');
+    if (!Array.isArray(item.appearances) || !item.appearances.length || item.appearances.some(a => !nativeID(a.displayId) || !nativeID(a.appearanceId))) throw new Error('Invalid native appearance');
     return { id:item.id, name:item.name.trim(), slots:[...new Set(item.slots)],
-      appearances:item.appearances.map(a=>({displayId:a.displayId,appearanceId:a.appearanceId,modifierId:nativeID(a.modifierId)?a.modifierId:null})),
-      expansion:optionalText(item.expansion), patch:optionalText(item.patch), year:optionalNumber(item.year),
+      appearances:item.appearances.map(a=>({displayId:a.displayId,appearanceId:a.appearanceId,modifierId:Number.isSafeInteger(a.modifierId)&&a.modifierId>=0?a.modifierId:null})),
+      expansionId:optionalNumber(item.expansionId),iconFileDataId:nativeID(item.iconFileDataId)?item.iconFileDataId:null,iconUrl:optionalText(item.iconUrl), expansion:optionalText(item.expansion), patch:optionalText(item.patch), year:optionalNumber(item.year),
       itemLevel:optionalNumber(item.itemLevel), requiredLevel:optionalNumber(item.requiredLevel),
       material:optionalText(item.material), weaponType:optionalText(item.weaponType), handedness:optionalText(item.handedness),
       quality:typeof item.quality==='string'?optionalText(item.quality):optionalNumber(item.quality) };
@@ -26,4 +26,9 @@ export function queryItems(catalog, filters={}, offset=0, limit=100) {
   const candidates = filters.patch == null ? catalog.items : catalog.items.filter(item=>item.patch===filters.patch);
   const matches = filterItems(candidates,filters);
   return {total:matches.length,items:matches.slice(offset,offset+limit)};
+}
+
+export function itemReference(catalog,item,appearance) {
+  if(catalog.byId.get(item.id)!==item || !item.appearances.includes(appearance)) throw new Error('Appearance is not part of this catalog item.');
+  return {source:catalog.source,itemId:item.id,appearanceId:appearance.appearanceId,displayId:appearance.displayId,modifierId:appearance.modifierId};
 }

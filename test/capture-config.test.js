@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {videoPreset,fitFov} from '../src/capture-config.js';
+import {videoPreset,fitFov,captureDimensions,ASPECT_RATIOS,fitPreviewRect} from '../src/capture-config.js';
 test('video presets are native dimensions with increasing bitrate targets',()=>{
  assert.deepEqual(videoPreset('3840,2160'),{width:3840,height:2160,bitrate:48000000});
  assert.equal(videoPreset('1080,1920').height,1920);
@@ -13,4 +13,16 @@ test('narrow exports preserve horizontal framing',()=>{
  assert.ok(Math.abs(Math.tan(fitted*Math.PI/360)*target-Math.tan(fov*Math.PI/360)*source)<1e-10);
  assert.equal(fitFov(35,source,source),35);
  assert.throws(()=>fitFov(35,0,1));
+});
+
+test('all aspect ratios preserve exact proportions and even native encoder dimensions',()=>{
+ for(const ratio of ASPECT_RATIOS)for(const quality of [1920,2560,3840]){
+  const [a,b]=ratio.split(':').map(Number),{width,height}=captureDimensions(ratio,quality);
+  assert.equal(width*b,height*a);assert.equal(width%2,0);assert.equal(height%2,0);
+  assert.ok(Math.max(width,height)<=quality);assert.ok(width>0&&height>0);
+ }
+ assert.equal(captureDimensions('3:4',3840).width,2880);
+ assert.equal(captureDimensions('8:16',1920).height,1920);
+ assert.throws(()=>captureDimensions('0:1',1920));assert.throws(()=>captureDimensions('5:1',1920));
+ assert.deepEqual(fitPreviewRect(1200,800,0.5),{width:400,height:800,left:400,top:0});
 });

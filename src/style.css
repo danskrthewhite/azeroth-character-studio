@@ -36,3 +36,82 @@ aside{overflow:visible;border-left:0;border-top:1px solid #38404c}
 .view-tools #view-reset{font-size:12px;font-weight:600}
 .view-tools button:focus-visible{outline:2px solid #c6a36a;outline-offset:2px}
 @media(max-height:500px) and (min-width:701px){.view-tools{flex-direction:row;max-width:none}}
+
+/* Character equipment surrounds the viewport; studio removes the equipment chrome. */
+#screen-modes{display:flex;gap:6px;flex-shrink:0}
+#screen-modes button{width:auto;margin:0;padding:7px 12px;font-size:13px}
+#screen-modes [aria-pressed=true]{border-color:#c6a36a;background:#403323}
+.gear-column{position:absolute;top:10px;display:grid;gap:5px;width:62px;z-index:3}
+#gear-left{left:10px}#gear-right{right:10px}
+.gear-slot{margin:0;min-height:44px;padding:4px;font-size:10px;background:#1a222eeb;border-color:#85704c;overflow-wrap:anywhere}
+.gear-slot[data-filled=true]{border-color:#c6a36a;background:#393226}
+.gear-slot small{display:block;font-size:9px}
+#gear-weapons{position:absolute;left:50%;bottom:46px;transform:translateX(-50%);display:flex;gap:6px;z-index:3}
+#gear-weapons button{width:62px}
+body:not(.studio-mode) .view-tools{top:auto;bottom:90px;right:10px;flex-direction:column;max-width:62px}
+body:not(.studio-mode) .view-tools button{min-width:44px;min-height:32px;font-size:15px;padding:3px}
+#studio-actions{position:absolute;bottom:12px;right:12px;display:flex;gap:6px;z-index:4}
+#studio-actions[hidden]{display:none}
+#studio-actions button{width:auto;margin:0}
+body.studio-mode main{grid-template-columns:1fr}
+body.studio-mode #stage{height:calc(100dvh - 64px)}
+body.studio-mode .gear-column,body.studio-mode #gear-weapons,body.studio-mode #editor-settings{display:none}
+body.studio-mode aside{display:none}
+body.studio-mode.studio-controls-open aside{display:block}
+body.studio-mode.studio-controls-open main{grid-template-columns:1fr 340px}
+.native-stepper{display:flex;gap:6px;align-items:center;margin-top:6px}
+.native-stepper button{width:44px;flex:0 0 44px;margin:0;font-size:20px}
+.native-stepper select{flex:1;min-width:0;margin:0}
+@media(max-width:700px){
+ header{gap:5px}header strong{font-size:11px;letter-spacing:.5px}
+ #screen-modes button{padding:5px 8px;min-height:44px}
+ body:not(.studio-mode) #stage{height: max(440px,65dvh)}
+ .gear-column{width:49px;gap:3px;top:6px}
+ #gear-left{left:5px}#gear-right{right:5px}
+ .gear-slot{min-height:44px;font-size:9px;padding:2px}
+ body:not(.studio-mode) .view-tools{right:5px;bottom:65px;max-width:49px}
+ body:not(.studio-mode) .view-tools button{min-height:32px;min-width:44px}
+ body.studio-mode.studio-controls-open #stage{height:65dvh}
+ body.studio-mode #status{bottom:62px}
+}
+
+body.appearance-mode .gear-column,body.appearance-mode #gear-weapons{display:none}
+#appearance-settings[hidden],#equipment-settings[hidden]{display:none}
+#screen-modes{flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:700px){header strong{max-width:90px;line-height:1.2}#screen-modes{gap:3px}#screen-modes button{font-size:11px;padding:4px 6px}}
+
+.gear-entry{display:flex;align-items:center;gap:3px;position:relative}
+.gear-column{width:100px}
+.gear-entry .gear-slot{flex:1;min-width:0}
+.gear-eye{width:36px;min-width:36px;min-height:44px;margin:0;padding:7px;background:#18202ce8;color:#e5e9ef}
+.gear-eye svg{display:block;width:20px;height:20px}
+.gear-eye[aria-pressed=true]{color:#a7afbc}
+.gear-slot[data-hidden-item=true]{opacity:.55}
+#gear-weapons .gear-entry{width:98px}
+#gear-weapons .gear-eye{width:36px}
+@media(max-width:700px){.gear-column{width:86px}.gear-eye{min-width:32px;width:32px;padding:5px}.gear-entry{gap:2px}#gear-weapons .gear-entry{width:92px}}
+
+/* Composition guides are preview-only and never enter the export renderer. */
+#composition-grid{position:absolute;pointer-events:none;z-index:1;border:1px solid #ffffff66;background-image:linear-gradient(to right,transparent calc(33.333% - .5px),#ffffff66 33.333%,transparent calc(33.333% + .5px),transparent calc(66.667% - .5px),#ffffff66 66.667%,transparent calc(66.667% + .5px)),linear-gradient(to bottom,transparent calc(33.333% - .5px),#ffffff66 33.333%,transparent calc(33.333% + .5px),transparent calc(66.667% - .5px),#ffffff66 66.667%,transparent calc(66.667% + .5px))}
+#composition-grid[hidden],#custom-aspect-row[hidden]{display:none}
+body.studio-mode #stage{background:#090d12}
+body.studio-mode #status{max-width:calc(100% - 24px);bottom:62px}
+body:not(.studio-mode):not(.appearance-mode) .view-tools{right:116px;top:10px;bottom:auto}
+@media(max-width:700px){body:not(.studio-mode):not(.appearance-mode) .view-tools{right:5px;top:auto;bottom:105px;flex-direction:row;flex-wrap:wrap;max-width:85px;gap:3px}body:not(.studio-mode):not(.appearance-mode) .view-tools button{min-width:40px;flex:1}}
+
+#gear-weapons .gear-entry{display:grid;grid-template-columns:minmax(0,1fr) 36px;gap:3px}
+#gear-weapons .weapon-toggle{grid-column:1/-1;width:100%;margin:0;min-height:36px;font-size:10px;padding:4px;text-transform:capitalize}
+.weapon-toggle[aria-pressed=true]{border-color:#c6a36a;background:#403323}
+#gear-weapons{bottom:42px}
+@media(max-width:700px){#gear-weapons .gear-entry{grid-template-columns:minmax(0,1fr) 32px}.weapon-toggle{min-height:44px}}
+
+#item-browser[hidden]{display:none}
+#item-browser{border-bottom:1px solid #465160;padding-bottom:14px}
+#item-results{display:grid;gap:8px;grid-template-columns:1fr}
+#item-results.item-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}
+.item-result{display:flex;flex-direction:column;gap:5px;border:1px solid #465160;border-radius:6px;padding:8px;min-width:0;background:#111822;overflow-wrap:anywhere}
+.item-result strong{font-size:12px}
+.item-result img{height:56px;width:56px;object-fit:contain;align-self:center}
+.item-result select{font-size:11px;min-width:0}
+.item-result button{margin-top:auto}
+@media(min-width:701px){body:not(.studio-mode):not(.appearance-mode) main{grid-template-columns:minmax(0,1fr) 390px}}

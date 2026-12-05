@@ -14,3 +14,10 @@ function model(name,color) {
 }
 model('fixture-red.glb',[1,0,0,1]);model('fixture-blue.glb',[0,0,1,1]);
 fs.writeFileSync(path.join(dir,'manifest.json'),JSON.stringify({version:1,races:[{id:'retail:human',name:'Human',source:'fixture',bodies:[{id:'male',name:'Male',customization:{race:1,body:2,options:[{id:10,label:'Color',choices:[{id:20,label:'Red'},{id:21,label:'Blue'},{id:22,label:'Unavailable'}]}],defaults:[{optionID:10,choiceID:20}]},appearances:[{id:'default',name:'Red',url:'fixture-red.glb',customization:[]},{id:'blue',name:'Blue',url:'fixture-blue.glb',customization:[{optionID:10,choiceID:21}]}]}]}]}));
+
+if(process.env.ACS_ITEM_FIXTURE==='1'){
+ fs.writeFileSync(path.join(dir,'item-sources.json'),JSON.stringify({version:1,sources:[{source:'retail',url:'fixture-retail.json'},{source:'forever',url:'fixture-forever.json'}]}));
+ const make=(source,items)=>fs.writeFileSync(path.join(dir,'fixture-'+source+'.json'),JSON.stringify({version:1,source,items}));
+ make('retail',[{id:42,name:'Fixture bow',slots:['mainHand','ranged'],weaponType:'bow',itemLevel:50,requiredLevel:20,expansionId:0,appearances:[{appearanceId:100,displayId:200,modifierId:0},{appearanceId:101,displayId:201,modifierId:1}]},{id:43,name:'Fixture helmet',slots:['head'],appearances:[{appearanceId:102,displayId:202}]}]);
+ make('forever',[{id:42,name:'Forever bow',slots:['ranged'],appearances:[{appearanceId:300,displayId:400,modifierId:0}]}]);
+}

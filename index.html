@@ -6,10 +6,10 @@
   <title>Azeroth Character Studio</title>
   <link rel="stylesheet" href="/src/style.css">
 </head>
-<body>
+<body class="appearance-mode">
   <header>
     <strong>AZEROTH <span>CHARACTER STUDIO</span></strong>
-    <small>0.2.1 · Studio preview</small>
+    <nav id="screen-modes" aria-label="Workspace"><button id="mode-editor" aria-pressed="false" type="button">Equipment</button><button id="mode-appearance" aria-pressed="true" type="button">Appearance</button><button id="mode-studio" aria-pressed="false" type="button">Studio</button></nav>
   </header>
   <main>
     <!-- The renderer mounts its canvas here, behind the import prompt. -->
@@ -23,9 +23,20 @@
         <button id="drag-mode" type="button" aria-pressed="false" title="Switch between rotate and pan">Rotate</button>
         <button id="view-reset" type="button" aria-label="Restore default view" title="Restore default view">Reset view</button>
       </div>
+      <div id="gear-left" class="gear-column" aria-label="Upper body equipment"></div>
+      <div id="gear-right" class="gear-column" aria-label="Lower body equipment"></div>
+      <div id="gear-weapons" aria-label="Weapons"></div>
+      <div id="studio-actions" hidden>
+        <button id="studio-controls" type="button" aria-expanded="false">Controls</button>
+        <button id="studio-shot" type="button" disabled>PNG</button>
+        <button id="studio-record" type="button" disabled>Record</button>
+      </div>
+      <div id="composition-grid" aria-hidden="true" hidden></div>
       <div id="status" role="status">No model loaded</div>
     </section>
     <aside aria-label="Character studio controls">
+      <section id="editor-settings">
+      <section id="appearance-settings">
       <h2>Character</h2>
       <label>Race<select id="race"></select></label>
       <label>Body type<select id="body" disabled></select></label>
@@ -44,8 +55,24 @@
         <label>Imported appearances<select id="variants"></select></label>
       </details>
 
+      </section>
+      <section id="equipment-settings" hidden>
+      <section id="item-browser" hidden aria-label="Equipment browser">
+      <h2 id="item-browser-title">Choose equipment</h2>
+      <div class="buttons"><button id="item-close" type="button">Close</button><button id="item-clear" type="button">Unequip</button></div>
+      <label>Game source<select id="item-source"></select></label>
+      <label>Search<input id="item-search" type="search" placeholder="Item name or ID"></label>
+      <label>View<select id="item-view"><option value="gallery">Gallery</option><option value="list">Detailed list</option></select></label>
+      <label>Sort<select id="item-sort"><option value="name">Name</option><option value="newest">Newest year</option><option value="oldest">Oldest year</option><option value="level-high">Item level high</option><option value="level-low">Item level low</option></select></label>
+      <details><summary>Equipment filters</summary><div id="item-filters"></div>
+      <label>Minimum item level<input type="number" min="0" id="minItemLevel"></label><label>Maximum item level<input type="number" min="0" id="maxItemLevel"></label>
+      <label>Minimum required level<input type="number" min="0" id="minRequiredLevel"></label><label>Maximum required level<input type="number" min="0" id="maxRequiredLevel"></label></details>
+      <p class="note" role="status" id="item-browser-status"></p><div id="item-results"></div>
+      <div class="buttons"><button id="item-prev" type="button" disabled>Previous</button><button id="item-next" type="button" disabled>Next</button></div>
+      </section>
       <h2>Transmog library</h2>
-      <p class="note">Save outfit plans locally. Item rendering and the game item browser are not yet available.</p>
+      <div class="buttons"><button id="gear-show-all" type="button">Show all</button><button id="gear-hide-all" type="button">Hide all</button></div>
+      <p class="note">Save outfit plans locally. Item visuals require a connected native asset provider.</p>
       <label>Saved outfits<select id="outfit-library"><option value="">Choose an outfit</option></select></label>
       <div class="buttons"><button id="outfit-load" disabled>Load</button><button id="outfit-delete" disabled>Delete</button></div>
       <label>Outfit name<input id="outfit-name" maxlength="100" placeholder="My transmog"></label>
@@ -53,12 +80,15 @@
         <summary>Edit outfit item references</summary>
         <p class="note">Optional item IDs for planning only; no visual changes until item assets are connected.</p>
         <div id="outfit-slots"></div>
-        <label>Weapon position<select id="outfit-weapon"></select></label>
+        <label>Set all weapon positions<select id="outfit-weapon"></select></label><div class="buttons"><button id="draw-all" type="button">Draw all</button><button id="sheathe-all" type="button">Sheathe all</button></div><div id="weapon-positions"></div>
       </details>
       <div class="buttons"><button id="outfit-save">Save outfit</button><button id="outfit-new">New outfit</button></div>
       <button id="outfit-copy" disabled>Duplicate saved outfit</button>
       <p class="note" id="outfit-status" role="status"></p>
 
+      </section>
+      </section>
+      <section id="studio-settings">
       <h2>Animation</h2>
       <label>Clip<select id="clip"></select></label>
       <div class="buttons">
@@ -82,7 +112,7 @@
       </label>
       <p class="note">Drag to rotate, switch to Pan to move the character freely. Pinch or scroll to zoom; two fingers pan and zoom.</p>
       <label>Showcase duration<select id="record-duration"><option value="10">10 seconds</option><option value="30">30 seconds</option><option value="60">60 seconds</option></select></label>
-      <label>Video resolution<select id="video-res"><option value="1920,1080">Full HD · 1920 × 1080</option><option value="1080,1920">Full HD portrait</option><option value="2560,1440">QHD · 2560 × 1440</option><option value="3840,2160">4K · 3840 × 2160</option></select></label>
+      <label>Video quality<select id="video-res"><option value="1920">Standard · 1920 px long edge</option><option value="2560">High · 2560 px long edge</option><option value="3840">Ultra · 3840 px long edge</option></select></label><p class="note" id="video-dimensions"></p>
       <button id="record" disabled>Record showcase</button>
       <p class="note" id="record-note">Records at the selected native output size, up to 30 FPS. Device encoder and GPU limits apply. Video uses an opaque backdrop.</p>
       <h2>Photography</h2>
@@ -102,20 +132,19 @@
       <label><input id="grayscale" type="checkbox"> Black and white photography</label>
       <label><input id="transparent" type="checkbox"> Transparent PNG</label>
       <label>Light intensity<input id="light" type="range" min="0.2" max="4" step="0.1" value="2"></label>
-      <label>Resolution
-        <select id="res">
-          <option value="1920,1080">Full HD · 1920 × 1080</option>
-          <option value="1080,1920">Full HD portrait</option>
-          <option value="2560,1440">QHD · 2560 × 1440</option>
-          <option value="3840,2160">4K · 3840 × 2160</option>
-        </select>
-      </label>
+      <label>Photo and video aspect ratio<select id="capture-aspect"></select></label>
+      <label id="custom-aspect-row" hidden>Custom ratio<input id="custom-aspect" value="3:4" placeholder="3:4" maxlength="7"></label>
+      <button id="flip-aspect" type="button">Switch portrait / landscape</button>
+      <label><input id="thirds" type="checkbox"> Rule-of-thirds guide</label>
+      <label>Photo quality<select id="res"><option value="1920">Standard · 1920 px long edge</option><option value="2560">High · 2560 px long edge</option><option value="3840">Ultra · 3840 px long edge</option></select></label>
+      <p class="note" id="photo-dimensions"></p>
       <button id="shot" class="primary" disabled>Export PNG</button>
       <button id="camera">Restore default view</button>
       <div class="buttons">
         <button id="save">Save settings</button>
         <button id="restore">Restore settings</button>
       </div>
+      </section>
     </aside>
   </main>
   <script type="module" src="/src/main.js"></script>

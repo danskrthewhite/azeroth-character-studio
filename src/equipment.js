@@ -5,8 +5,10 @@
  */
 export const EQUIPMENT_SLOTS = Object.freeze([
   'head', 'shoulders', 'back', 'chest', 'shirt', 'tabard', 'wrists',
-  'hands', 'waist', 'legs', 'feet', 'mainHand', 'offHand',
+  'hands', 'waist', 'legs', 'feet', 'mainHand', 'offHand', 'ranged',
 ]);
+
+export const WEAPON_SLOTS = Object.freeze(['mainHand','offHand','ranged']);
 
 export const WEAPON_POSITIONS = Object.freeze([
   'drawn', 'sheathed', 'back', 'waist', 'resting', 'hidden',
@@ -16,6 +18,8 @@ export function emptyOutfit() {
   return {
     items: Object.fromEntries(EQUIPMENT_SLOTS.map(slot => [slot, null])),
     weaponPosition: 'sheathed',
+    hiddenSlots: [],
+    weaponPositions: normalizeWeaponPositions(),
   };
 }
 
@@ -25,9 +29,29 @@ export function equip(outfit, slot, item) {
   return { ...outfit, items: { ...outfit.items, [slot]: item?.id ?? null } };
 }
 
+export function setSlotVisibility(outfit, slot, visible) {
+  if (!EQUIPMENT_SLOTS.includes(slot) || typeof visible !== 'boolean') throw new Error('Invalid slot visibility.');
+  const hidden = new Set(outfit.hiddenSlots || []);
+  if (visible) hidden.delete(slot); else hidden.add(slot);
+  return {...outfit, hiddenSlots:EQUIPMENT_SLOTS.filter(s=>hidden.has(s))};
+}
+export function normalizeHiddenSlots(value = []) {
+  if (!Array.isArray(value) || value.some(slot=>!EQUIPMENT_SLOTS.includes(slot))) throw new Error('Invalid hidden equipment slots.');
+  return EQUIPMENT_SLOTS.filter(slot=>value.includes(slot));
+}
+
+export function normalizeWeaponPositions(positions = {}, fallback = 'sheathed') {
+  if (!positions || typeof positions !== 'object' || Array.isArray(positions) || !WEAPON_POSITIONS.includes(fallback)) throw new Error('Invalid weapon positions.');
+  for (const [slot,position] of Object.entries(positions)) if (!WEAPON_SLOTS.includes(slot) || !WEAPON_POSITIONS.includes(position)) throw new Error('Invalid weapon position.');
+  return Object.fromEntries(WEAPON_SLOTS.map(slot=>[slot,positions[slot]??fallback]));
+}
+export function setIndividualWeaponPosition(outfit, slot, position) {
+  if (!WEAPON_SLOTS.includes(slot)||!WEAPON_POSITIONS.includes(position)) throw new Error('Invalid weapon slot or position.');
+  return {...outfit,weaponPositions:{...normalizeWeaponPositions(outfit.weaponPositions,outfit.weaponPosition??'sheathed'),[slot]:position}};
+}
 export function setWeaponPosition(outfit, position) {
   if (!WEAPON_POSITIONS.includes(position)) throw new Error('Unknown weapon position.');
-  return { ...outfit, weaponPosition: position };
+  return { ...outfit, weaponPosition: position, weaponPositions:normalizeWeaponPositions({},position) };
 }
 
 /**
@@ -39,7 +63,7 @@ export function filterItems(items, filters = {}) {
   const matches = items.filter(item => {
     if (search && !String(item.name).toLowerCase().includes(search) &&
         String(item.id) !== search) return false;
-    for (const key of ['expansion', 'year', 'material', 'weaponType', 'handedness', 'quality']) {
+    for (const key of ['expansion', 'expansionId', 'year', 'material', 'weaponType', 'handedness', 'quality']) {
       if (filters[key] != null && item[key] !== filters[key]) return false;
     }
     if (filters.slot && !item.slots?.includes(filters.slot)) return false;
@@ -71,6 +95,12 @@ export function filterItems(items, filters = {}) {
 }
 
 const OUTFIT_KEY = 'acs-outfits-v1';
+export function validateItemReference(item) {
+  if(!item||typeof item!=='object'||Array.isArray(item)||typeof item.source!=='string'||!item.source.trim()||item.source.length>100) throw new Error('Invalid equipment source.');
+  const id=v=>Number.isSafeInteger(v)&&v>0;
+  if(!id(item.itemId)||!id(item.appearanceId)||(item.displayId!=null&&!id(item.displayId))||(item.modifierId!=null&&(!Number.isSafeInteger(item.modifierId)||item.modifierId<0))) throw new Error('Invalid equipment appearance.');
+  return {source:item.source.trim(),itemId:item.itemId,appearanceId:item.appearanceId,...(item.displayId==null?{}:{displayId:item.displayId}),...(item.modifierId==null?{}:{modifierId:item.modifierId})};
+}
 function validateSavedOutfit(entry) {
   if (!entry || typeof entry.name !== 'string' || !entry.name.trim() ||
       !entry.outfit || !WEAPON_POSITIONS.includes(entry.outfit.weaponPosition)) {
@@ -78,12 +108,13 @@ function validateSavedOutfit(entry) {
   }
   const items = Object.fromEntries(EQUIPMENT_SLOTS.map(slot => {
     const id = entry.outfit.items?.[slot] ?? null;
+    if (id && typeof id === 'object') return [slot,validateItemReference(id)];
     if (id !== null && !(typeof id === 'string' && id.length > 0) && !Number.isSafeInteger(id))
       throw new Error('Invalid item ID.');
     return [slot, id];
   }));
   return { name: entry.name.trim().slice(0, 100),
-    outfit: { items, weaponPosition: entry.outfit.weaponPosition } };
+    outfit: { items, weaponPosition: entry.outfit.weaponPosition, hiddenSlots: normalizeHiddenSlots(entry.outfit.hiddenSlots), weaponPositions:normalizeWeaponPositions(entry.outfit.weaponPositions,entry.outfit.weaponPosition) } };
 }
 export function readOutfits(storage = localStorage) {
   const raw = storage.getItem(OUTFIT_KEY);
