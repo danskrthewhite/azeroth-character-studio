@@ -115,7 +115,12 @@ $('grayscale').onchange = applySettings;
 $('bg').oninput = () => { $('backdrop').value = 'custom'; applySettings(); };
 $('transparent').onchange = applySettings;
 $('light').oninput = applySettings;
-$('camera').onclick = () => view.frame(model);
+$('camera').onclick = () => view.resetView();
+$('view-reset').onclick = () => view.resetView();
+$('zoom-in').onclick = () => view.zoomBy(0.8);
+$('zoom-out').onclick = () => view.zoomBy(1.25);
+$('move-up').onclick = () => view.moveVertical(1);
+$('move-down').onclick = () => view.moveVertical(-1);
 
 $('shot').onclick = async () => {
   if (!model || exporting) return;
