@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCustomization, selectCustomization, serializeCustomization } from '../src/customization.js';
+import { parseCustomization, selectCustomization, serializeCustomization, indexCustomizationMetadata, restoreCustomization } from '../src/customization.js';
 const fixture = { race: 1, body: 2, options: [{id: 10,label:'Hair',choices:[{id:20,label:'Short'},{id:21,label:'Long'}]}], defaults:[{optionID:10,choiceID:20}] };
 test('native choices and defaults survive selection without mutation', () => {
  const schema = parseCustomization(fixture);
@@ -12,4 +12,13 @@ test('native choices and defaults survive selection without mutation', () => {
 test('invalid defaults and duplicate choices fail',()=>{
  assert.throws(()=>parseCustomization({...fixture,defaults:[{optionID:10,choiceID:99}]}));
  assert.throws(()=>parseCustomization({...fixture,options:[fixture.options[0],fixture.options[0]]}));
+});
+
+test('shared geometry retains distinct race customization records',()=>{
+ const index=indexCustomizationMetadata('wowf',[{...fixture,race:95,body:218},{...fixture,race:96,body:218}]);
+ assert.equal(index.size,2);
+ const schema=index.get(JSON.stringify(['wowf',96,218]));
+ assert.equal(restoreCustomization(schema,[{optionID:10,choiceID:21}]).get(10),21);
+ assert.throws(()=>restoreCustomization(schema,[{optionID:10,choiceID:99}]));
+ assert.throws(()=>indexCustomizationMetadata('wowf',[fixture,fixture]));
 });
