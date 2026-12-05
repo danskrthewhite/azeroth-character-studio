@@ -13,7 +13,14 @@ const export_playable = async (job, result) => {
     state.chrCustRacesPlayable?.length && state.chrModelViewerContext?.getActiveRenderer?.() &&
     !state.chrModelLoading && !state.isBusy, 600000, 500);
   log('Playable races:', JSON.stringify(state.chrCustRacesPlayable));
-  const targets = [{ id: 1, name: 'Human' }, { id: 10, name: 'Blood Elf' }, { id: 4, name: 'Night Elf' }, { id: 86, name: 'Haranir' }];
+  const availableTargets = [{ id: 1, name: 'Human' }, { id: 10, name: 'Blood Elf' }, { id: 4, name: 'Night Elf' }, { id: 86, name: 'Haranir' }, { id: 2, name: 'Orc' }, { id: 5, name: 'Undead' }, { id: 11, name: 'Draenei' }, { id: 3, name: 'Dwarf' }, { id: 7, name: 'Gnome' }, { id: 8, name: 'Troll' }];
+  const ids = (process.env.ACS_RACE_BATCH || '1,10,4,86').split(',').map(Number);
+  const targets = ids.map(id => {
+    const target = availableTargets.find(r => r.id === id);
+    if (!target) throw new Error('Unsupported requested race ID: ' + id);
+    return target;
+  });
+  if (new Set(ids).size !== ids.length) throw new Error('Duplicate requested race ID');
   const metadata = [];
   for (const targetRace of targets) {
   const race = state.chrCustRacesPlayable.find(r => r.id === targetRace.id);
