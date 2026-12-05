@@ -64,12 +64,44 @@ export function parseManifest(data, base) {
   });
 }
 
+// Read incrementally: reject oversized transfers even when Content-Length is absent.
+export async function readBounded(response, limit, signal) {
+  const declared = Number(response.headers.get('content-length') || 0);
+  if (declared > limit) throw new Error('Asset exceeds size limit.');
+  if (!response.body?.getReader) {
+    const bytes = await response.arrayBuffer();
+    if (bytes.byteLength > limit) throw new Error('Asset exceeds size limit.');
+    signal?.throwIfAborted();
+    return bytes;
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let length = 0;
+  try {
+    while (true) {
+      signal?.throwIfAborted();
+      const {done,value} = await reader.read();
+      signal?.throwIfAborted();
+      if (done) break;
+      length += value.byteLength;
+      if (length > limit) throw new Error('Asset exceeds size limit.');
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(length);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk,offset); offset += chunk.byteLength; }
+    return bytes.buffer;
+  } catch (error) {
+    try { await reader.cancel(); } catch { /* Preserve original failure. */ }
+    throw error;
+  } finally { reader.releaseLock(); }
+}
+
 export async function fetchManifest(url, fetcher = fetch) {
   const absolute = new URL(url, globalThis.location.href).href;
   const response = await fetcher(absolute, { signal: AbortSignal.timeout(15000), credentials: 'omit' });
   if (!response.ok) throw new Error('Asset manifest unavailable: HTTP ' + response.status);
-  const buffer = await response.arrayBuffer();
-  if (buffer.byteLength > MAX_MANIFEST_BYTES) throw new Error('Asset manifest too large.');
+  const buffer = await readBounded(response, MAX_MANIFEST_BYTES);
   return parseManifest(JSON.parse(new TextDecoder().decode(buffer)), response.url || absolute);
 }
 
@@ -82,7 +114,7 @@ export async function fetchModel(url, { signal, sha256, fetcher = fetch, cacheSt
     if (!response.ok) throw new Error('Model unavailable: HTTP ' + response.status);
     const declared = Number(response.headers.get('content-length') || 0);
     if (declared > MAX_BYTES) throw new Error('Model exceeds 512 MiB safety limit.');
-    const bytes = await response.arrayBuffer();
+    const bytes = await readBounded(response, MAX_BYTES, signal);
     signal?.throwIfAborted();
     return verifyGlb(bytes, sha256, MAX_BYTES);
   }
