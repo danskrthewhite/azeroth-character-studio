@@ -2,10 +2,11 @@ const fs=require('node:fs');
 const path=require('node:path');
 const dir=path.join(process.cwd(),'public/assets');
 fs.mkdirSync(dir,{recursive:true});
-function model(name,color) {
+function model(name,color,attachment=false) {
  const vertices=new Float32Array([-0.8,-0.8,0,0.8,-0.8,0,0,0.8,0]);
  const binary=Buffer.from(vertices.buffer);
  const json={asset:{version:'2.0'},scene:0,scenes:[{nodes:[0]}],nodes:[{mesh:0}],meshes:[{primitives:[{attributes:{POSITION:0},material:0}]}],materials:[{doubleSided:true,pbrMetallicRoughness:{baseColorFactor:color,metallicFactor:0,roughnessFactor:1}}],accessors:[{bufferView:0,componentType:5126,count:3,type:'VEC3',min:[-0.8,-0.8,0],max:[0.8,0.8,0]}],bufferViews:[{buffer:0,byteOffset:0,byteLength:binary.length,target:34962}],buffers:[{byteLength:binary.length}]};
+ if(!attachment){json.nodes.push({name:'fixture-hand',translation:[.65,.2,.1]},{name:'fixture-back',translation:[-.65,.2,.1]});json.scenes[0].nodes.push(1,2);}
  const raw=Buffer.from(JSON.stringify(json));
  const padded=Buffer.concat([raw,Buffer.alloc((4-raw.length%4)%4,32)]);
  const header=Buffer.alloc(20);header.writeUInt32LE(0x46546c67,0);header.writeUInt32LE(2,4);header.writeUInt32LE(20+padded.length+8+binary.length,8);header.writeUInt32LE(padded.length,12);header.writeUInt32LE(0x4e4f534a,16);
@@ -20,4 +21,10 @@ if(process.env.ACS_ITEM_FIXTURE==='1'){
  const make=(source,items)=>fs.writeFileSync(path.join(dir,'fixture-'+source+'.json'),JSON.stringify({version:1,source,items}));
  make('retail',[{id:42,name:'Fixture bow',slots:['mainHand','ranged'],weaponType:'bow',itemLevel:50,requiredLevel:20,expansionId:0,appearances:[{appearanceId:100,displayId:200,modifierId:0},{appearanceId:101,displayId:201,modifierId:1}]},{id:43,name:'Fixture helmet',slots:['head'],appearances:[{appearanceId:102,displayId:202}]}]);
  make('forever',[{id:42,name:'Forever bow',slots:['ranged'],appearances:[{appearanceId:300,displayId:400,modifierId:0}]}]);
+}
+
+if(process.env.ACS_ITEM_FIXTURE==='1'){
+ model('fixture-weapon.glb',[0,1,0,1],true);
+ const poses={drawn:{node:'fixture-hand',scale:[.25,.25,.25]},sheathed:{node:'fixture-back',scale:[.25,.25,.25]}};
+ fs.writeFileSync(path.join(dir,'equipment-assets.json'),JSON.stringify({version:1,entries:[{body:'retail:human:male',slot:'ranged',item:{source:'retail',itemId:42,appearanceId:101,displayId:201,modifierId:1},url:'fixture-weapon.glb',poses}]}));
 }
