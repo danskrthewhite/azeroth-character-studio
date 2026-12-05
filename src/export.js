@@ -75,3 +75,38 @@ export async function savePng(blob, name) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
+
+/** Record the live WebGL canvas without capturing the app UI or microphone. */
+export function recordShowcase(canvas, duration, onComplete, onError) {
+  if (!canvas.captureStream || !globalThis.MediaRecorder) throw new Error('Video capture is unavailable on this device.');
+  if (![10, 30, 60].includes(duration)) throw new Error('Invalid video duration.');
+  const stream = canvas.captureStream(30);
+  const formats = ['video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
+  const mimeType = formats.find(type => MediaRecorder.isTypeSupported(type));
+  let recorder;
+  try {
+    recorder = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), videoBitsPerSecond: 8000000 });
+  } catch (error) {
+    stream.getTracks().forEach(track => track.stop());
+    throw error;
+  }
+  const chunks = [];
+  let timer, failed = false;
+  function cleanup() {
+    clearTimeout(timer);
+    stream.getTracks().forEach(track => track.stop());
+  }
+  recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+  recorder.onerror = event => { failed = true; cleanup(); onError(event.error || new Error('Recording failed.')); };
+  recorder.onstop = () => {
+    cleanup();
+    if (failed) return;
+    const type = recorder.mimeType || chunks[0]?.type || 'video/webm';
+    if (!chunks.length) return onError(new Error('Recording produced no video.'));
+    onComplete(new Blob(chunks, { type }), type.includes('mp4') ? 'mp4' : 'webm');
+  };
+  try { recorder.start(1000); } catch (error) { cleanup(); throw error; }
+  const stop = () => { if (recorder.state === 'recording') recorder.stop(); };
+  timer = setTimeout(stop, duration * 1000);
+  return stop;
+}
