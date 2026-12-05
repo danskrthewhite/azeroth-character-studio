@@ -19,3 +19,21 @@ test('content identity deduplicates URLs',()=>{
  assert.equal(assetCacheKey('https://a.example/a',hash),assetCacheKey('https://b.example/b',hash));
  assert.throws(()=>assetCacheKey('x','bad'));
 });
+
+test('model loader verifies downloads, recovers corrupt cache and shares valid content', async () => {
+ const { fetchModel } = await import('../src/assets.js');
+ const bytes=fixture(), hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
+ const entries=new Map([[assetCacheKey('https://one.example/model',hash),new Response(new Uint8Array(24))]]);
+ let downloads=0;
+ const cacheStorage={open:async()=>({
+   match:async key=>entries.get(key)?.clone(),
+   delete:async key=>entries.delete(key),
+   put:async(key,response)=>entries.set(key,response.clone())
+ })};
+ const fetcher=async()=>{downloads++;return new Response(bytes);};
+ await fetchModel('https://one.example/model',{sha256:hash,cacheStorage,fetcher});
+ await fetchModel('https://two.example/model',{sha256:hash,cacheStorage,fetcher});
+ assert.equal(downloads,1);
+ await assert.rejects(fetchModel('https://one.example/invalid',{sha256:'0'.repeat(64),cacheStorage,fetcher}),/mismatch/);
+ assert.equal(entries.size,1);
+});
