@@ -1,3 +1,4 @@
+import {parseLiveCustomization} from './live-customization.js';
 import { parseCustomization } from './customization.js';
 import { indexAppearances } from './appearance-resolution.js';
 import { verifyGlb, assetCacheKey } from './asset-integrity.js';
@@ -61,7 +62,8 @@ export function parseManifest(data, base) {
             ...(customization ? { customization: appearance.customization ?? [] } : {}),
           }));
         if (customization) indexAppearances(customization, appearances);
-        return { id, name: label(body.name), appearances, customization };
+        const liveCustomization=parseLiveCustomization(body.liveCustomization,customization,appearances);
+        return { id, name: label(body.name), appearances, customization, liveCustomization };
 
       }),
     };

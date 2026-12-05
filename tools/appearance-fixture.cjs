@@ -2,11 +2,18 @@ const fs=require('node:fs');
 const path=require('node:path');
 const dir=path.join(process.cwd(),'public/assets');
 fs.mkdirSync(dir,{recursive:true});
-function model(name,color,attachment=false) {
+function model(name,color,attachment=false,dynamic=false) {
  const vertices=new Float32Array([-0.8,-0.8,0,0.8,-0.8,0,0,0.8,0]);
  const binary=Buffer.from(vertices.buffer);
  const json={asset:{version:'2.0'},scene:0,scenes:[{nodes:[0]}],nodes:[{mesh:0}],meshes:[{primitives:[{attributes:{POSITION:0},material:0}]}],materials:[{doubleSided:true,pbrMetallicRoughness:{baseColorFactor:color,metallicFactor:0,roughnessFactor:1}}],accessors:[{bufferView:0,componentType:5126,count:3,type:'VEC3',min:[-0.8,-0.8,0],max:[0.8,0.8,0]}],bufferViews:[{buffer:0,byteOffset:0,byteLength:binary.length,target:34962}],buffers:[{byteLength:binary.length}]};
  if(!attachment){json.nodes.push({name:'fixture-hand',translation:[.65,.2,.1]},{name:'fixture-back',translation:[-.65,.2,.1]});json.scenes[0].nodes.push(1,2);}
+ if(dynamic){
+ json.nodes[0].name='fixture-skin';
+ json.materials.push({doubleSided:true,pbrMetallicRoughness:{baseColorFactor:[0,0,1,1],metallicFactor:0,roughnessFactor:1}});
+ json.meshes.push({primitives:[{attributes:{POSITION:0},material:1}]});
+ json.nodes.push({name:'fixture-blue-donor',mesh:1,scale:[0,0,0]},{name:'fixture-earring',mesh:1,translation:[.65,.3,.1],scale:[.15,.15,.15]});
+ json.scenes[0].nodes.push(3,4);
+ }
  const raw=Buffer.from(JSON.stringify(json));
  const padded=Buffer.concat([raw,Buffer.alloc((4-raw.length%4)%4,32)]);
  const header=Buffer.alloc(20);header.writeUInt32LE(0x46546c67,0);header.writeUInt32LE(2,4);header.writeUInt32LE(20+padded.length+8+binary.length,8);header.writeUInt32LE(padded.length,12);header.writeUInt32LE(0x4e4f534a,16);
@@ -27,4 +34,13 @@ if(process.env.ACS_ITEM_FIXTURE==='1'){
  model('fixture-weapon.glb',[0,1,0,1],true);
  const poses={drawn:{node:'fixture-hand',scale:[.25,.25,.25]},sheathed:{node:'fixture-back',scale:[.25,.25,.25]}};
  fs.writeFileSync(path.join(dir,'equipment-assets.json'),JSON.stringify({version:1,entries:[{body:'retail:human:male',slot:'ranged',item:{source:'retail',itemId:42,appearanceId:101,displayId:201,modifierId:1},url:'fixture-weapon.glb',poses}]}));
+}
+
+if(process.env.ACS_LIVE_FIXTURE==='1'){
+ model('fixture-live.glb',[1,0,0,1],false,true);
+ const manifest=JSON.parse(fs.readFileSync(path.join(dir,'manifest.json'),'utf8'));
+ const body=manifest.races[0].bodies[0];
+ body.appearances=[{id:'default',name:'Live',url:'fixture-live.glb',customization:[]}];
+ body.liveCustomization={version:1,baseAppearance:'default',options:[{optionID:10,choices:[{choiceID:20,operations:[]},{choiceID:21,operations:[{kind:'material',node:'fixture-skin',donor:'fixture-blue-donor'}]}]},{optionID:11,choices:[{choiceID:30,operations:[{kind:'visibility',node:'fixture-earring',visible:false}]},{choiceID:31,operations:[{kind:'visibility',node:'fixture-earring',visible:true}]}]}]};
+ fs.writeFileSync(path.join(dir,'manifest.json'),JSON.stringify(manifest));
 }

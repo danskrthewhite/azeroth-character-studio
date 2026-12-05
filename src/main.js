@@ -13,6 +13,7 @@ import { BACKDROPS, makeBackdrop } from './studio-background.js';
 import {EquipmentRenderer} from './equipment-renderer.js';
 import {parseEquipmentAssets} from './equipment-assets.js';
 import equipmentManifest from '../public/assets/equipment-assets.json';
+import {LiveCustomization} from './live-customization.js';
 import {categoryIcon} from './customization-icons.js';
 import {loadProvider} from './provider-bootstrap.js';
 import providerConfig from '../public/assets/provider.json';
@@ -34,6 +35,7 @@ let videoSurface = null;
 let recordingRenderError = null;
 let catalog = mergeCatalog([]);
 let pendingDownload = null;
+let liveAppearance=null,liveBody=null;
 const equipment = new EquipmentRenderer({
  index:parseEquipmentAssets(equipmentManifest,new URL('./assets/equipment-assets.json',location.href).href),
  load:async(asset,signal)=>(await loader.parseAsync(await fetchModel(asset.url,{signal,sha256:asset.sha256}),'')).scene,
@@ -70,7 +72,7 @@ function applySettings() {
 }
 
 // Keep the current character visible if a replacement fails to load.
-async function loadModel(name, getBytes, index = -1, bodyKey = null) {
+async function loadModel(name, getBytes, index = -1, bodyKey = null, dynamic = null) {
   const request = ++requestId;
   pendingDownload?.abort();
   const controller = new AbortController();
@@ -83,11 +85,17 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null) {
       disposeModel(gltf.scene);
       return;
     }
+    let candidate=null;
+    if(dynamic){
+      try{candidate=new LiveCustomization(gltf.scene,dynamic.body.customization,dynamic.body.liveCustomization);if(!candidate.apply(dynamic.selection))throw Error('Default live choices unavailable');}
+      catch(error){candidate?.dispose();disposeModel(gltf.scene);throw error;}
+    }
     const preserve=!!model&&bodyKey!=null&&bodyKey===renderedBodyKey;
     const previousClip=preserve?player?.action?.getClip().name:null;
     const previousTime=preserve?player?.time??0:0;
     const previousPlaying=preserve&&player?.playing;
     equipment.clear();
+    liveAppearance?.dispose();liveAppearance=candidate;liveBody=candidate?dynamic.body:null;
     player?.dispose();
     if (model) {
       view.scene.remove(model);
@@ -113,6 +121,7 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null) {
     $('shot').disabled = exporting;
     $('record').disabled = recordingBusy || !view.renderer.domElement.captureStream || !globalThis.MediaRecorder;
     status(name + ' · ' + gltf.animations.length + ' animations');
+    if(candidate)$('native-status').textContent='Live customization ready · base character loaded once.';
   } catch (error) {
     if (request !== requestId) return;
     $('variants').value = String(current);
@@ -305,7 +314,7 @@ function showNativeOptions(body, appearance) {
       nativeSelection = selectCustomization(schema,nativeSelection,option.id,Number(select.value));
       applyNativeSelection(body);
     };
-    const slider=document.createElement('input');slider.type='range';slider.className='native-choice-range';slider.min='0';slider.max=String(option.choices.size-1);slider.step='1';slider.dataset.rangeOptionId=String(option.id);slider.setAttribute('aria-label',(option.label||'Choice')+' slider');const values=[...option.choices.keys()];slider.value=String(Math.max(0,values.indexOf(nativeSelection.get(option.id))));slider.disabled=values.length<2;slider.oninput=()=>{nativeSelection=selectCustomization(schema,nativeSelection,option.id,values[Number(slider.value)]);select.value=String(nativeSelection.get(option.id));};slider.onchange=()=>applyNativeSelection(body);
+    const slider=document.createElement('input');slider.type='range';slider.className='native-choice-range';slider.min='0';slider.max=String(option.choices.size-1);slider.step='1';slider.dataset.rangeOptionId=String(option.id);slider.setAttribute('aria-label',(option.label||'Choice')+' slider');const values=[...option.choices.keys()];slider.value=String(Math.max(0,values.indexOf(nativeSelection.get(option.id))));slider.disabled=values.length<2;slider.oninput=()=>{nativeSelection=selectCustomization(schema,nativeSelection,option.id,values[Number(slider.value)]);select.value=String(nativeSelection.get(option.id));if(liveAppearance&&liveBody===body)applyNativeSelection(body);};slider.onchange=()=>applyNativeSelection(body);
     const stepper = document.createElement('div');
     stepper.className = 'native-stepper';
     const arrow = (direction) => {
@@ -329,7 +338,7 @@ function showNativeOptions(body, appearance) {
     if(!rows.has(category))rows.set(category,[]);rows.get(category).push(label);
   }
   activate(nativeCategory);
-  $('native-status').textContent = 'Only exported combinations can currently be rendered.';
+  $('native-status').textContent = body.liveCustomization?'Loading live customization base…':'Only exported combinations can currently be rendered.';
   $('native-reset').onclick = () => {
     nativeSelection = new Map(schema.defaults);
     applyNativeSelection(body);
@@ -341,6 +350,18 @@ function applyNativeSelection(body) {
     select.value = String(nativeSelection.get(Number(select.dataset.optionId)) ?? '');
   }
   for(const slider of $('native-options').querySelectorAll('[data-range-option-id]')){const id=Number(slider.dataset.rangeOptionId);const choices=[...body.customization.options.get(id).choices.keys()];slider.value=String(Math.max(0,choices.indexOf(nativeSelection.get(id))));}
+  if(body.liveCustomization&&liveAppearance&&liveBody===body){
+    if(liveAppearance.apply(nativeSelection)){
+      $('native-status').textContent='Live customization applied · no model reload.';
+      return;
+    }
+    $('native-status').textContent='This live combination is unavailable. Previous rendered appearance retained.';
+    return;
+  }
+  if(body.liveCustomization){
+    $('native-status').textContent='Live character base is not ready yet.';
+    return;
+  }
   if (!result.appearance) {
     ++requestId;
     pendingDownload?.abort();
@@ -356,6 +377,8 @@ function selectBody() {
   const body = selectedRace()?.bodies.find(body => body.id === $('body').value);
   $('appearance').replaceChildren(...(body?.appearances || []).map(appearance => new Option(appearance.name, appearance.id)));
   $('appearance').disabled = !body?.appearances.length;
+  $('exported-appearance-row').hidden=!!body?.liveCustomization;
+  if(body?.liveCustomization)$('appearance').value=body.liveCustomization.baseAppearance;
   selectAppearance();
 }
 function selectAppearance() {
@@ -372,7 +395,7 @@ function selectAppearance() {
   }
   $('asset-status').textContent = 'Automatic model loading enabled.';
   loadModel(race.name + ' · ' + body.name + ' · ' + appearance.name,
-    signal => fetchModel(appearance.url, { signal, sha256: appearance.sha256 }), -1, race.id+':'+body.id);
+    signal => fetchModel(appearance.url, { signal, sha256: appearance.sha256 }), -1, race.id+':'+body.id, body.liveCustomization?{body,selection:new Map(nativeSelection)}:null);
 }
 
 $('race').onchange = selectRace;

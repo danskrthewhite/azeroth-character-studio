@@ -1,0 +1,5 @@
+# Single-base live customization
+
+A body may declare liveCustomization version 1 with baseAppearance (existing appearance ID) and options [{optionID, choices:[{choiceID, operations:[]}]}]. Supported operations: {kind:"visibility",node,visible} and {kind:"material",node,donor}. Names identify unique nodes in the same self-contained GLB. Donors retain original materials and textures; hidden donor geometry must not be visible. Targets cannot be owned by multiple independent options. Every supported option includes its native default. Missing choices or unsupported combinations retain the previous render atomically. The renderer restores baseline references before disposal to avoid losing GPU resources.
+
+The existing character root, animation mixer, attachments and camera remain unchanged during supported live edits. This contract does not yet implement native dependent options, texture compositing, conditional model swaps, or asset extraction into modular geometry. Authentic provider mappings must be derived from native data; fixture meshes are synthetic. Exported variant fallback remains for bodies without a live contract.
