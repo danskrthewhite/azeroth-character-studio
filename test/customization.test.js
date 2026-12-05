@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCustomization, selectCustomization, serializeCustomization, indexCustomizationMetadata, restoreCustomization } from '../src/customization.js';
+import { parseCustomization, selectCustomization, serializeCustomization, indexCustomizationMetadata, restoreCustomization, customizationGroups } from '../src/customization.js';
 const fixture = { race: 1, body: 2, options: [{id: 10,label:'Hair',choices:[{id:20,label:'Short'},{id:21,label:'Long'}]}], defaults:[{optionID:10,choiceID:20}] };
 test('native choices and defaults survive selection without mutation', () => {
  const schema = parseCustomization(fixture);
@@ -21,4 +21,12 @@ test('shared geometry retains distinct race customization records',()=>{
  assert.equal(restoreCustomization(schema,[{optionID:10,choiceID:21}]).get(10),21);
  assert.throws(()=>restoreCustomization(schema,[{optionID:10,choiceID:99}]));
  assert.throws(()=>indexCustomizationMetadata('wowf',[fixture,fixture]));
+});
+
+test('native category wins, legacy labels group without changing IDs',()=>{
+ const schema=parseCustomization({...fixture,options:[fixture.options[0],{id:11,label:'Hair ornament',category:'Jewelry',choices:[{id:30,label:'Gold'}]},{id:12,label:'Tattoo',choices:[{id:40,label:'None'}]}]});
+ const groups=customizationGroups(schema);
+ assert.deepEqual([...groups.keys()],['Hair','Jewelry','Markings']);
+ assert.equal(groups.get('Jewelry')[0].id,11);
+ assert.equal(groups.get('Markings')[0].choices.get(40).label,'None');
 });

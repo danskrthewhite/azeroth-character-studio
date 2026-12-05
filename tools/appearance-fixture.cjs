@@ -14,7 +14,7 @@ function model(name,color,attachment=false) {
  fs.writeFileSync(path.join(dir,name),Buffer.concat([header,padded,binHeader,binary]));
 }
 model('fixture-red.glb',[1,0,0,1]);model('fixture-blue.glb',[0,0,1,1]);
-fs.writeFileSync(path.join(dir,'manifest.json'),JSON.stringify({version:1,races:[{id:'retail:human',name:'Human',source:'fixture',bodies:[{id:'male',name:'Male',customization:{race:1,body:2,options:[{id:10,label:'Color',choices:[{id:20,label:'Red'},{id:21,label:'Blue'},{id:22,label:'Unavailable'}]}],defaults:[{optionID:10,choiceID:20}]},appearances:[{id:'default',name:'Red',url:'fixture-red.glb',customization:[]},{id:'blue',name:'Blue',url:'fixture-blue.glb',customization:[{optionID:10,choiceID:21}]}]}]}]}));
+fs.writeFileSync(path.join(dir,'manifest.json'),JSON.stringify({version:1,races:[{id:'retail:human',name:'Human',source:'fixture',bodies:[{id:'male',name:'Male',customization:{race:1,body:2,options:[{id:10,label:'Color',category:'Face & body',choices:[{id:20,label:'Red'},{id:21,label:'Blue'},{id:22,label:'Unavailable'}]},{id:11,label:'Fixture earrings',category:'Jewelry',choices:[{id:30,label:'None'},{id:31,label:'Gold'}]}],defaults:[{optionID:10,choiceID:20},{optionID:11,choiceID:30}]},appearances:[{id:'default',name:'Red',url:'fixture-red.glb',customization:[]},{id:'blue',name:'Blue',url:'fixture-blue.glb',customization:[{optionID:10,choiceID:21}]}]}]}]}));
 
 if(process.env.ACS_ITEM_FIXTURE==='1'){
  fs.writeFileSync(path.join(dir,'item-sources.json'),JSON.stringify({version:1,sources:[{source:'retail',url:'fixture-retail.json'},{source:'forever',url:'fixture-forever.json'}]}));

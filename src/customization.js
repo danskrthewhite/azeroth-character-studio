@@ -12,7 +12,7 @@ export function parseCustomization(data) {
       if (choices.has(cid)) throw new Error('Duplicate choice');
       choices.set(cid, { id: cid, label: typeof choice.label === 'string' ? choice.label : null });
     }
-    options.set(key, { id: key, label: typeof option.label === 'string' ? option.label : null, choices });
+    options.set(key, { id: key, label: typeof option.label === 'string' ? option.label : null, category: typeof option.category === 'string' && option.category.trim() ? option.category.trim() : null, choices });
   }
   const defaults = new Map();
   for (const entry of data.defaults) {
@@ -52,4 +52,19 @@ export function restoreCustomization(schema, saved) {
     selection = selectCustomization(schema, selection, optionID, choiceID);
   }
   return selection;
+}
+
+export function customizationGroups(schema){
+ const groups=new Map();
+ for(const option of schema.options.values()){
+  if(!option.choices.size)continue;
+  const label=option.label??'';
+  // Explicit native/provider category always wins. Legacy labels are UI-only
+  // grouping heuristics; never change native option or choice IDs.
+  const category=option.category??(/tattoo|marking|scar|paint|pattern/i.test(label)?'Markings':/jewel|pierc|earring|necklace|ring|bracelet/i.test(label)?'Jewelry':/hair|beard|mustache|moustache|eyebrow|sideburn/i.test(label)?'Hair':/skin|face|eye|body|complexion/i.test(label)?'Face & body':'Other');
+  if(!groups.has(category))groups.set(category,[]);
+  groups.get(category).push(option);
+ }
+ const rank=name=>{const i=['Face & body','Hair','Jewelry','Markings','Other'].indexOf(name);return i<0?4:i;};
+ return new Map([...groups].sort(([a],[b])=>rank(a)-rank(b)));
 }

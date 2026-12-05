@@ -11,7 +11,7 @@ const fs=require('node:fs/promises');
    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Human · Male · Red ·'));
    assert.equal(await page.locator('#appearance-settings').isVisible(),true);
    assert.equal(await page.locator('#equipment-settings').isVisible(),false);
-   await page.locator('#native-customization summary').click();
+   await page.getByRole('tab',{name:'Face & body',exact:true}).click();
    await page.getByRole('button',{name:'Next Color',exact:true}).click();
    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Human · Male · Blue ·'));
    await page.locator('#mode-editor').click();

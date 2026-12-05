@@ -1,7 +1,7 @@
 name: Appearance runtime verification
 on:
   push:
-    branches: ['feature/appearance-resolution','feature/character-screen','feature/equipment-rendering','main']
+    branches: ['feature/appearance-resolution','feature/character-screen','feature/equipment-rendering','feature/provider-bootstrap','main']
     paths: ['src/**','index.html','tools/appearance-*.cjs','tools/character-screen-smoke.cjs','tools/item-browser-smoke.cjs','public/assets/item-sources.json','public/assets/equipment-assets.json','.github/workflows/appearance-runtime.yml']
   workflow_dispatch:
 permissions:

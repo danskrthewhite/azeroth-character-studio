@@ -6,7 +6,7 @@ import { ASPECT_RATIOS, captureDimensions } from './capture-config.js';
 import { saveSettings, restoreSettings } from './settings.js';
 import { mergeCatalog } from './catalog.js';
 import { indexAppearances, resolveAppearance } from './appearance-resolution.js';
-import { restoreCustomization, serializeCustomization, selectCustomization } from './customization.js';
+import { restoreCustomization, serializeCustomization, selectCustomization, customizationGroups } from './customization.js';
 import { initOutfitLibrary } from './outfit-library.js';
 import { fetchModel, parseManifest } from './assets.js';
 import { BACKDROPS, makeBackdrop } from './studio-background.js';
@@ -82,6 +82,10 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null) {
       disposeModel(gltf.scene);
       return;
     }
+    const preserve=!!model&&bodyKey!=null&&bodyKey===renderedBodyKey;
+    const previousClip=preserve?player?.action?.getClip().name:null;
+    const previousTime=preserve?player?.time??0:0;
+    const previousPlaying=preserve&&player?.playing;
     equipment.clear();
     player?.dispose();
     if (model) {
@@ -98,8 +102,12 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null) {
     ));
     if (!gltf.animations.length) $('clip').add(new Option('No animations', '-1'));
     $('empty').hidden = true;
+    const matching=previousClip==null?-1:gltf.animations.findIndex(clip=>clip.name===previousClip);
+    if(matching>=0)$('clip').value=String(matching);
     selectClip();
-    view.frame(model);
+    if(matching>=0){player.seek(previousTime);if(previousPlaying&&player.time<player.duration)player.toggle();syncAnimation();}
+    if(!preserve)view.frame(model);
+    renderedBodyKey=bodyKey;
     equipment.setCharacter(model,bodyKey);
     $('shot').disabled = exporting;
     $('record').disabled = recordingBusy || !view.renderer.domElement.captureStream || !globalThis.MediaRecorder;
@@ -260,15 +268,30 @@ function selectRace() {
 }
 
 let nativeSelection = new Map();
+let nativeBody=null,nativeCategory=null,renderedBodyKey=null;
 function showNativeOptions(body, appearance) {
   const panel = $('native-customization');
-  const container = $('native-options');
-  container.replaceChildren();
+  const container = $('native-options'), tabs=$('native-categories');
+  container.replaceChildren();tabs.replaceChildren();
   panel.hidden = !body?.customization;
-  if (!body?.customization) return;
+  if (!body?.customization){nativeBody=null;nativeCategory=null;return;}
   const schema = body.customization;
+  if(nativeBody!==body){nativeBody=body;nativeCategory=null;}
   nativeSelection = restoreCustomization(schema, appearance?.customization ?? []);
-  for (const option of schema.options.values()) {
+  const groups=customizationGroups(schema);
+  if(!groups.has(nativeCategory))nativeCategory=groups.keys().next().value??null;
+  const rows=new Map();
+  function activate(category,focus=false){
+   nativeCategory=category;
+   for(const tab of tabs.children){const selected=tab.dataset.category===category;tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;if(selected&&focus)tab.focus();}
+   for(const [name,list] of rows)for(const row of list)row.hidden=name!==category;
+  }
+  for(const category of groups.keys()){
+   const tab=document.createElement('button');tab.type='button';tab.textContent=category;tab.dataset.category=category;tab.setAttribute('role','tab');tab.setAttribute('aria-controls','native-options');tab.onclick=()=>activate(category);
+   tab.onkeydown=event=>{const names=[...groups.keys()],i=names.indexOf(category);let next;if(event.key==='ArrowRight')next=(i+1)%names.length;else if(event.key==='ArrowLeft')next=(i-1+names.length)%names.length;else if(event.key==='Home')next=0;else if(event.key==='End')next=names.length-1;else return;event.preventDefault();activate(names[next],true);};
+   tabs.append(tab);
+  }
+  for (const [category,options] of groups) for(const option of options) {
     const label = document.createElement('label');
     label.textContent = option.label || 'Option ' + option.id;
     const select = document.createElement('select');
@@ -300,8 +323,10 @@ function showNativeOptions(body, appearance) {
     };
     stepper.append(arrow(-1),select,arrow(1));
     label.append(stepper);
-    container.append(label);
+    container.append(label);label.className='native-choice';
+    if(!rows.has(category))rows.set(category,[]);rows.get(category).push(label);
   }
+  activate(nativeCategory);
   $('native-status').textContent = 'Only exported combinations can currently be rendered.';
   $('native-reset').onclick = () => {
     nativeSelection = new Map(schema.defaults);

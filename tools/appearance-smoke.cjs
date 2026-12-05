@@ -7,7 +7,11 @@ const assert=require('node:assert/strict');
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto('http://127.0.0.1:4173');
   await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Human · Male · Red ·'));
-  await page.locator('#native-customization summary').click();
+  assert.equal(await page.locator('#native-categories').isVisible(),true);
+  await page.getByRole('tab',{name:'Jewelry',exact:true}).click();
+  assert.equal(await page.locator('[data-option-id="11"]').isVisible(),true);
+  assert.equal(await page.locator('[data-option-id="10"]').isVisible(),false);
+  await page.getByRole('tab',{name:'Face & body',exact:true}).click();
   const choice=page.locator('#native-options select[data-option-id="10"]');
   const canvas=page.locator('#stage canvas');
   // Playwright captures composited page pixels, including overlapping status text.

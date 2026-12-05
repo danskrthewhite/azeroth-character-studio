@@ -39,14 +39,14 @@
       <section id="appearance-settings">
       <h2>Character</h2><p class="note" id="provider-status" role="status">Bundled content configuration</p><label><input id="preview-hide-equipment" type="checkbox"> Temporarily hide all equipment</label>
       <label>Race<select id="race"></select></label>
-      <label>Body type<select id="body" disabled></select></label>
-      <label>Appearance<select id="appearance" disabled></select></label>
-      <details id="native-customization" hidden>
-        <summary>Native customization</summary>
-        <div id="native-options"></div>
+      <label>Sex / form<select id="body" disabled></select></label>
+      <label id="exported-appearance-row">Available appearance<select id="appearance" disabled></select></label>
+      <section id="native-customization" hidden aria-label="Character customization">
+        <div id="native-categories" role="tablist" aria-label="Customization categories"></div>
+        <div id="native-options" role="tabpanel"></div>
         <button id="native-reset" type="button">Reset native choices</button>
         <p class="note" id="native-status" role="status"></p>
-      </details>
+      </section>
       <p class="note" id="asset-status" role="status">Checking character assets…</p>
       <label>Character name<input id="name" value="My character"></label>
       <details>

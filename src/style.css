@@ -115,3 +115,9 @@ body:not(.studio-mode):not(.appearance-mode) .view-tools{right:116px;top:10px;bo
 .item-result select{font-size:11px;min-width:0}
 .item-result button{margin-top:auto}
 @media(min-width:701px){body:not(.studio-mode):not(.appearance-mode) main{grid-template-columns:minmax(0,1fr) 390px}}
+
+#native-customization[hidden],.native-choice[hidden]{display:none}
+#native-categories{display:flex;gap:4px;overflow-x:auto;overscroll-behavior-x:contain;padding:4px 0 8px;scrollbar-width:thin}
+#native-categories button{flex:0 0 auto;width:auto;min-height:44px;padding:8px 10px;margin:0;white-space:nowrap;border-bottom:2px solid transparent}
+#native-categories button[aria-selected=true]{border-bottom-color:#c6a36a;background:#403323;color:#ffe0a6}
+#native-categories button:focus-visible{outline:2px solid #e8c689;outline-offset:-2px}
