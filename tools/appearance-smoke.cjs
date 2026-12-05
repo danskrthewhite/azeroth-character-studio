@@ -10,22 +10,26 @@ const assert=require('node:assert/strict');
   await page.locator('#native-customization summary').click();
   const choice=page.locator('#native-options select[data-option-id="10"]');
   const canvas=page.locator('#stage canvas');
+  // Playwright captures composited page pixels, including overlapping status text.
+  // Hide only the overlay visually; its text remains available for state assertions.
+  await page.addStyleTag({content:'#status, #stage .view-tools { visibility:hidden !important; }'});
+  const capture=()=>canvas.screenshot({animations:'disabled'});
   const settle=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
   await settle();
-  const red=await canvas.screenshot();
+  const red=await capture();
   await choice.selectOption('21');
   await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Human · Male · Blue ·'));
   await settle();
-  const blue=await canvas.screenshot();
+  const blue=await capture();
   assert.ok(!red.equals(blue),'Expected visible appearance change');
   await choice.selectOption('22');
   await page.waitForFunction(()=>document.querySelector('#native-status').textContent.includes('not been exported'));
   await settle();
-  assert.ok(blue.equals(await canvas.screenshot()),'Unavailable choice must not replace the rendered model');
+  assert.ok(blue.equals(await capture()),'Unavailable choice must not replace the rendered model');
   await page.locator('#native-reset').click();
   await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Human · Male · Red ·'));
   await settle();
-  assert.ok(red.equals(await canvas.screenshot()),'Reset must restore exact default appearance');
+  assert.ok(red.equals(await capture()),'Reset must restore exact default appearance');
   assert.deepEqual(errors,[]);
   console.log(JSON.stringify({appearanceChanged:true,unavailableRetained:true,defaultRestored:true,errors}));
  }finally{await browser.close();}
