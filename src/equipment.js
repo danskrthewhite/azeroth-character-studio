@@ -69,3 +69,38 @@ export function filterItems(items, filters = {}) {
       String(a.id).localeCompare(String(b.id));
   });
 }
+
+const OUTFIT_KEY = 'acs-outfits-v1';
+function validateSavedOutfit(entry) {
+  if (!entry || typeof entry.name !== 'string' || !entry.name.trim() ||
+      !entry.outfit || !WEAPON_POSITIONS.includes(entry.outfit.weaponPosition)) {
+    throw new Error('Invalid saved outfit.');
+  }
+  const items = Object.fromEntries(EQUIPMENT_SLOTS.map(slot => {
+    const id = entry.outfit.items?.[slot] ?? null;
+    if (id !== null && !(typeof id === 'string' && id.length > 0) && !Number.isSafeInteger(id))
+      throw new Error('Invalid item ID.');
+    return [slot, id];
+  }));
+  return { name: entry.name.trim().slice(0, 100),
+    outfit: { items, weaponPosition: entry.outfit.weaponPosition } };
+}
+export function readOutfits(storage = localStorage) {
+  const raw = storage.getItem(OUTFIT_KEY);
+  if (!raw) return [];
+  const data = JSON.parse(raw);
+  if (data.version !== 1 || !Array.isArray(data.entries)) throw new Error('Invalid outfit library.');
+  return data.entries.map(validateSavedOutfit);
+}
+export function saveOutfit(name, outfit, storage = localStorage) {
+  const entry = validateSavedOutfit({ name, outfit });
+  const entries = readOutfits(storage).filter(item => item.name !== entry.name);
+  entries.push(entry);
+  storage.setItem(OUTFIT_KEY, JSON.stringify({ version: 1, entries }));
+  return entries;
+}
+export function deleteOutfit(name, storage = localStorage) {
+  const entries = readOutfits(storage).filter(entry => entry.name !== name);
+  storage.setItem(OUTFIT_KEY, JSON.stringify({ version: 1, entries }));
+  return entries;
+}
