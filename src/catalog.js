@@ -10,7 +10,8 @@ export const races = Object.freeze([
   ...Object.entries(groups).flatMap(([group, names]) => names.map(name => ({
     id: 'retail:' + slug(name), name, group, source: 'retail',
   }))),
-  { id: 'forever:skyborne', name: 'Skyborne Elf', group: 'Forever', source: 'forever' },
+  { id: 'forever:skyborne', name: 'High Order Skyborne', group: 'Forever', source: 'forever' },
+  { id: 'forever:skyborne-windshaper', name: 'Windshaper Skyborne', group: 'Forever', source: 'forever' },
   { id: 'npc:taunka', name: 'Taunka', group: 'NPC', source: 'npc' },
 ]);
 
