@@ -18,6 +18,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - track: customization
+            tests: test/customization.test.js
           - track: asset-and-catalog
             tests: test/catalog.test.js
           - track: equipment-and-library
