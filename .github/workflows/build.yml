@@ -5,6 +5,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: prototype-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -17,17 +20,27 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Verify preinstalled Android SDK
+      # Hosted runners already include the SDK. Resolve its actual executable
+      # rather than relying on PATH or the retired SDK "tools" package.
+      - name: Prepare Android SDK
+        shell: bash
         run: |
-          echo "$ANDROID_HOME"
-          ls "$ANDROID_HOME/platforms"
-          sdkmanager --list_installed
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -d "$sdk"
+          manager=$(find "$sdk/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)
+          test -x "$manager"
+          if [[ ! -d "$sdk/platforms/android-35" || ! -d "$sdk/build-tools/35.0.0" ]]; then
+            "$manager" 'platforms;android-35' 'build-tools;35.0.0'
+          fi
       - run: npm install
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npm run check
       - run: npm run build
+      # cap add already copies the built web assets and syncs native plugins.
       - run: npx cap add android
-      - run: npx cap sync android
-      - run: chmod +x gradlew && ./gradlew assembleDebug
+      - run: bash gradlew assembleDebug
         working-directory: android
       - uses: actions/upload-artifact@v4
         with:
@@ -42,8 +55,9 @@ jobs:
         with:
           node-version: '22'
       - run: npm install
+      - run: npm run check
       - run: npm run build
-      - run: npx electron-packager . "Azeroth Character Studio" --platform=win32 --arch=x64 --out=release --overwrite --ignore="^/android" --ignore="^/release"
+      - run: npm run package:windows
       - uses: actions/upload-artifact@v4
         with:
           name: Azeroth-Studio-Windows-portable
