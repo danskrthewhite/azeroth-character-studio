@@ -1,8 +1,8 @@
 name: Appearance runtime verification
 on:
   push:
-    branches: ['feature/appearance-resolution']
-    paths: ['src/**','index.html','tools/appearance-*.cjs','.github/workflows/appearance-runtime.yml']
+    branches: ['feature/appearance-resolution','feature/character-screen','main']
+    paths: ['src/**','index.html','tools/appearance-*.cjs','tools/character-screen-smoke.cjs','.github/workflows/appearance-runtime.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,3 +31,4 @@ jobs:
             sleep 1
           done
           node tools/appearance-smoke.cjs
+          if [ -f tools/character-screen-smoke.cjs ]; then node tools/character-screen-smoke.cjs; fi
