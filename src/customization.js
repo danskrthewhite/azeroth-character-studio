@@ -30,3 +30,26 @@ export function selectCustomization(schema, selection, optionID, choiceID) {
 export function serializeCustomization(selection) {
   return [...selection].sort(([a],[b]) => a-b).map(([optionID,choiceID]) => ({optionID,choiceID}));
 }
+
+export function indexCustomizationMetadata(source, records) {
+  if (typeof source !== 'string' || !source.trim() || !Array.isArray(records)) throw new Error('Invalid customization source');
+  const index = new Map();
+  for (const record of records) {
+    const schema = parseCustomization(record);
+    const key = JSON.stringify([source, schema.race, schema.body]);
+    if (index.has(key)) throw new Error('Duplicate race/body customization metadata');
+    index.set(key, schema);
+  }
+  return index;
+}
+export function restoreCustomization(schema, saved) {
+  if (!Array.isArray(saved)) throw new Error('Invalid saved customization');
+  let selection = new Map(schema.defaults);
+  const seen = new Set();
+  for (const {optionID, choiceID} of saved) {
+    if (seen.has(optionID)) throw new Error('Duplicate saved option');
+    seen.add(optionID);
+    selection = selectCustomization(schema, selection, optionID, choiceID);
+  }
+  return selection;
+}
