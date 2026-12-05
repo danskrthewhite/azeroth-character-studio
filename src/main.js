@@ -1,24 +1,138 @@
-import * as THREE from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {Capacitor} from '@capacitor/core';
-import {Filesystem,Directory} from '@capacitor/filesystem';
-import {Share} from '@capacitor/share';
-const $=id=>document.getElementById(id),stage=$('stage'),scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(35,1,.01,1000);
-const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.outputColorSpace=THREE.SRGBColorSpace;stage.prepend(renderer.domElement);
-const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;
-scene.add(new THREE.HemisphereLight(0xffffff,0x697080,2));const key=new THREE.DirectionalLight(0xffffff,2);key.position.set(3,5,4);scene.add(key);
-let model,mixer,action,clips=[],playing=false,variants=[],current=-1,serial=0;const clock=new THREE.Clock();
-const status=s=>$('status').textContent=s;
-function resize(){const w=stage.clientWidth,h=Math.max(1,stage.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}new ResizeObserver(resize).observe(stage);resize();
-function frameModel(){if(!model){camera.position.set(0,1.5,5);controls.target.set(0,1,0);}else{const b=new THREE.Box3().setFromObject(model),s=b.getSize(new THREE.Vector3()),c=b.getCenter(new THREE.Vector3());const d=Math.max(s.y,s.x/camera.aspect,s.z,.1)/(2*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)))*1.3;controls.target.copy(c);camera.position.copy(c).add(new THREE.Vector3(0,0,d));camera.near=Math.max(.001,d/1000);camera.far=d*100;camera.updateProjectionMatrix();}controls.update();}frameModel();
-function background(){scene.background=$('transparent').checked?null:new THREE.Color($('bg').value);renderer.setClearColor(0,0);}background();$('bg').oninput=background;$('transparent').onchange=background;$('light').oninput=()=>key.intensity=Number($('light').value);
-function dispose(root){const textures=new Set(),materials=new Set(),geometries=new Set();root.traverse(o=>{if(o.geometry)geometries.add(o.geometry);for(const m of(Array.isArray(o.material)?o.material:[o.material]))if(m){materials.add(m);for(const v of Object.values(m))if(v?.isTexture)textures.add(v);}});textures.forEach(t=>t.dispose());materials.forEach(m=>m.dispose());geometries.forEach(g=>g.dispose());}
-function toggle(p){playing=p;$('play').textContent=p?'Pause':'Play';if(action)action.paused=!p;}
-function selectClip(){if(!mixer)return;mixer.stopAllAction();action=null;const clip=clips[Number($('clip').value)];if(clip){action=mixer.clipAction(clip);action.clampWhenFinished=true;action.play();action.setLoop($('loop').checked?THREE.LoopRepeat:THREE.LoopOnce,$('loop').checked?Infinity:1);action.paused=true;$('time').max=clip.duration;$('time').value=0;mixer.update(0);}toggle(false);$('play').disabled=!action;$('time').disabled=!action;}
-async function load(index){const token=++serial;try{status('Loading model...');const f=variants[index];const gltf=await new GLTFLoader().parseAsync(await f.arrayBuffer(),'');if(token!==serial){dispose(gltf.scene);return;}if(model){mixer?.stopAllAction();mixer?.uncacheRoot(model);scene.remove(model);dispose(model);}model=gltf.scene;scene.add(model);mixer=new THREE.AnimationMixer(model);mixer.addEventListener('finished',()=>toggle(false));clips=gltf.animations;current=index;$('variants').value=String(index);$('clip').replaceChildren(...clips.map((c,i)=>new Option(c.name||'Animation '+(i+1),i)));if(!clips.length)$('clip').add(new Option('No animations in this file','-1'));$('empty').style.display='none';selectClip();frameModel();$('shot').disabled=false;status(f.name+' • '+clips.length+' animations');}catch(e){if(token===serial){$('variants').value=String(current);status('Import failed: '+e.message);}}}
-$('file').onchange=()=>{const f=$('file').files[0];if(!f)return;variants.push(f);$('variants').add(new Option(f.name,variants.length-1));load(variants.length-1);$('file').value='';};$('variants').onchange=()=>load(Number($('variants').value));$('clip').onchange=selectClip;$('play').onclick=()=>{if(action){if(!playing&&action.time>=action.getClip().duration)action.reset().play();toggle(!playing);}};$('reset').onclick=selectClip;$('time').oninput=()=>{if(action){toggle(false);action.enabled=true;action.time=Number($('time').value);mixer.update(0);}};$('loop').onchange=()=>action?.setLoop($('loop').checked?THREE.LoopRepeat:THREE.LoopOnce,$('loop').checked?Infinity:1);$('camera').onclick=frameModel;$('play').disabled=$('shot').disabled=$('time').disabled=true;
-renderer.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.1);if(playing&&action){mixer.update(dt*Number($('speed').value));$('time').value=action.time;}controls.update();renderer.render(scene,camera);});
-$('shot').onclick=async()=>{if(!model)return;const [w,h]=$('res').value.split(',').map(Number);let output;$('shot').disabled=true;try{output=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});if(w>output.capabilities.maxTextureSize||h>output.capabilities.maxTextureSize)throw Error('Resolution exceeds device limit');output.setSize(w,h,false);output.setClearColor(0,0);output.outputColorSpace=renderer.outputColorSpace;const cam=camera.clone();cam.aspect=w/h;cam.updateProjectionMatrix();output.render(scene,cam);const blob=await new Promise(resolve=>output.domElement.toBlob(resolve,'image/png'));if(!blob)throw Error('PNG encoding failed');const name=($('name').value.trim()||'character').replace(/[^a-z0-9_-]/gi,'_')+'-'+w+'x'+h+'.png';if(Capacitor.isNativePlatform()){const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(blob);});const file=await Filesystem.writeFile({path:name,data,directory:Directory.Cache});await Share.share({title:name,files:[file.uri]});}else{const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}status('PNG generated: '+w+' × '+h);}catch(e){status('Export failed: '+e.message);}finally{output?.dispose();output?.forceContextLoss();$('shot').disabled=false;}};
-const fields=['name','bg','light','res','speed'];$('save').onclick=()=>{try{localStorage.setItem('acs-settings',JSON.stringify({values:Object.fromEntries(fields.map(k=>[k,$(k).value])),loop:$('loop').checked,transparent:$('transparent').checked}));status('Settings saved; model files are not stored.');}catch(e){status(e.message);}};$('restore').onclick=()=>{try{const s=JSON.parse(localStorage.getItem('acs-settings'));if(!s)return status('No saved settings');for(const k of fields)if(s.values[k]!=null)$(k).value=s.values[k];$('loop').checked=s.loop;$('transparent').checked=s.transparent;background();$('light').oninput();$('loop').onchange();status('Settings restored');}catch(e){status(e.message);}};
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createScene, disposeModel } from './scene.js';
+import { AnimationPlayer } from './animation.js';
+import { renderPng, savePng, screenshotName } from './export.js';
+import { saveSettings, restoreSettings } from './settings.js';
+
+const $ = id => document.getElementById(id);
+const status = message => { $('status').textContent = message; };
+const view = createScene($('stage'));
+const loader = new GLTFLoader();
+const files = [];
+let model = null;
+let player = null;
+let current = -1;
+let requestId = 0;
+let exporting = false;
+
+function syncAnimation() {
+  $('play').textContent = player?.playing ? 'Pause' : 'Play';
+  $('play').disabled = $('reset').disabled = $('time').disabled = !player?.action;
+  $('time').max = player?.duration || 1;
+  $('time').value = player?.time || 0;
+}
+
+function selectClip() {
+  player?.select(Number($('clip').value), $('loop').checked);
+  syncAnimation();
+}
+
+function applySettings() {
+  view.setBackground($('bg').value, $('transparent').checked);
+  view.setLight(Number($('light').value));
+  player?.setLoop($('loop').checked);
+}
+
+// Keep the current character visible if a replacement fails to load.
+async function load(index) {
+  const request = ++requestId;
+  const file = files[index];
+  if (!file) return;
+  status('Loading model...');
+  try {
+    const gltf = await loader.parseAsync(await file.arrayBuffer(), '');
+    // Ignore stale imports when the user selects another model mid-load.
+    if (request !== requestId) {
+      disposeModel(gltf.scene);
+      return;
+    }
+    player?.dispose();
+    if (model) {
+      view.scene.remove(model);
+      disposeModel(model);
+    }
+    model = gltf.scene;
+    view.scene.add(model);
+    player = new AnimationPlayer(model, gltf.animations, syncAnimation);
+    current = index;
+    $('variants').value = String(index);
+    $('clip').replaceChildren(...gltf.animations.map(
+      (clip, i) => new Option(clip.name || 'Animation ' + (i + 1), i)
+    ));
+    if (!gltf.animations.length) $('clip').add(new Option('No animations', '-1'));
+    $('empty').hidden = true;
+    selectClip();
+    view.frame(model);
+    $('shot').disabled = exporting;
+    status(file.name + ' · ' + gltf.animations.length + ' animations');
+  } catch (error) {
+    if (request !== requestId) return;
+    $('variants').value = String(current);
+    status('Import failed: ' + error.message);
+  }
+}
+
+$('file').addEventListener('change', () => {
+  const file = $('file').files[0];
+  if (!file) return;
+  files.push(file);
+  $('variants').add(new Option(file.name, files.length - 1));
+  load(files.length - 1);
+  $('file').value = '';
+});
+$('variants').onchange = () => load(Number($('variants').value));
+$('clip').onchange = selectClip;
+$('reset').onclick = selectClip;
+$('play').onclick = () => { player?.toggle(); syncAnimation(); };
+$('time').oninput = () => { player?.seek(Number($('time').value)); syncAnimation(); };
+$('loop').onchange = applySettings;
+$('bg').oninput = applySettings;
+$('transparent').onchange = applySettings;
+$('light').oninput = applySettings;
+$('camera').onclick = () => view.frame(model);
+
+$('shot').onclick = async () => {
+  if (!model || exporting) return;
+  exporting = true;
+  $('shot').disabled = true;
+  try {
+    const [width, height] = $('res').value.split(',').map(Number);
+    const blob = await renderPng(view.scene, view.camera, width, height);
+    await savePng(blob, screenshotName($('name').value, width, height));
+    status('PNG generated: ' + width + ' × ' + height);
+  } catch (error) {
+    status('Export failed: ' + error.message);
+  } finally {
+    exporting = false;
+    $('shot').disabled = !model;
+  }
+};
+
+$('save').onclick = () => {
+  try {
+    saveSettings($);
+    status('Preferences saved; model files are not stored.');
+  } catch (error) { status(error.message); }
+};
+$('restore').onclick = () => {
+  try {
+    if (!restoreSettings($)) return status('No saved preferences.');
+    applySettings();
+    status('Preferences restored.');
+  } catch (error) { status(error.message); }
+};
+
+applySettings();
+syncAnimation();
+$('shot').disabled = true;
+
+// Clamp time deltas after backgrounding the mobile app.
+let previous = null;
+view.renderer.setAnimationLoop(time => {
+  const delta = previous === null ? 0 : Math.min((time - previous) / 1000, 0.1);
+  previous = time;
+  player?.update(delta, Number($('speed').value));
+  if (player?.playing) $('time').value = player.time;
+  view.controls.update();
+  view.renderer.render(view.scene, view.camera);
+});
