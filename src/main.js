@@ -3,6 +3,8 @@ import { createScene, disposeModel } from './scene.js';
 import { AnimationPlayer } from './animation.js';
 import { renderPng, savePng, screenshotName } from './export.js';
 import { saveSettings, restoreSettings } from './settings.js';
+import { mergeCatalog } from './catalog.js';
+import { fetchManifest, fetchModel } from './assets.js';
 
 const $ = id => document.getElementById(id);
 const status = message => { $('status').textContent = message; };
@@ -14,6 +16,8 @@ let player = null;
 let current = -1;
 let requestId = 0;
 let exporting = false;
+let catalog = mergeCatalog([]);
+let pendingDownload = null;
 
 function syncAnimation() {
   $('play').textContent = player?.playing ? 'Pause' : 'Play';
@@ -34,13 +38,14 @@ function applySettings() {
 }
 
 // Keep the current character visible if a replacement fails to load.
-async function load(index) {
+async function loadModel(name, getBytes, index = -1) {
   const request = ++requestId;
-  const file = files[index];
-  if (!file) return;
+  pendingDownload?.abort();
+  const controller = new AbortController();
+  pendingDownload = controller;
   status('Loading model...');
   try {
-    const gltf = await loader.parseAsync(await file.arrayBuffer(), '');
+    const gltf = await loader.parseAsync(await getBytes(controller.signal), '');
     // Ignore stale imports when the user selects another model mid-load.
     if (request !== requestId) {
       disposeModel(gltf.scene);
@@ -64,12 +69,19 @@ async function load(index) {
     selectClip();
     view.frame(model);
     $('shot').disabled = exporting;
-    status(file.name + ' · ' + gltf.animations.length + ' animations');
+    status(name + ' · ' + gltf.animations.length + ' animations');
   } catch (error) {
     if (request !== requestId) return;
     $('variants').value = String(current);
-    status('Import failed: ' + error.message);
+    status('Model load failed: ' + error.message);
+  } finally {
+    if (pendingDownload === controller) pendingDownload = null;
   }
+}
+
+function load(index) {
+  const file = files[index];
+  if (file) return loadModel(file.name, () => file.arrayBuffer(), index);
 }
 
 $('file').addEventListener('change', () => {
@@ -121,6 +133,71 @@ $('restore').onclick = () => {
     status('Preferences restored.');
   } catch (error) { status(error.message); }
 };
+
+
+/** Catalog entries are visible even when the asset provider has no model yet. */
+function populateRaces() {
+  const selector = $('race');
+  const previous = selector.value;
+  selector.replaceChildren();
+  for (const race of catalog) {
+    let group = [...selector.children].find(node => node.label === race.group);
+    if (!group) {
+      group = document.createElement('optgroup');
+      group.label = race.group;
+      selector.append(group);
+    }
+    group.append(new Option(race.name + (race.bodies.length ? '' : ' — unavailable'), race.id));
+  }
+  selector.value = catalog.some(race => race.id === previous) ? previous :
+    (catalog.find(race => race.bodies.length) || catalog[0]).id;
+  selectRace();
+}
+
+function selectedRace() {
+  return catalog.find(race => race.id === $('race').value);
+}
+
+function selectRace() {
+  const race = selectedRace();
+  $('body').replaceChildren(...(race?.bodies || []).map(body => new Option(body.name, body.id)));
+  $('body').disabled = !race?.bodies.length;
+  selectBody();
+}
+
+function selectBody() {
+  const body = selectedRace()?.bodies.find(body => body.id === $('body').value);
+  $('appearance').replaceChildren(...(body?.appearances || []).map(appearance => new Option(appearance.name, appearance.id)));
+  $('appearance').disabled = !body?.appearances.length;
+  selectAppearance();
+}
+
+function selectAppearance() {
+  const race = selectedRace();
+  const body = race?.bodies.find(body => body.id === $('body').value);
+  const appearance = body?.appearances.find(item => item.id === $('appearance').value);
+  if (!appearance) {
+    ++requestId;
+    pendingDownload?.abort();
+    $('asset-status').textContent = 'No asset available for ' + (race?.name || 'this race') + '.';
+    if (model) status('Previous model shown — selected race unavailable.');
+    return;
+  }
+  $('asset-status').textContent = 'Automatic model loading enabled.';
+  loadModel(race.name + ' · ' + body.name + ' · ' + appearance.name,
+    signal => fetchModel(appearance.url, { signal }));
+}
+
+$('race').onchange = selectRace;
+$('body').onchange = selectBody;
+$('appearance').onchange = selectAppearance;
+populateRaces();
+fetchManifest('./assets/manifest.json').then(entries => {
+  catalog = mergeCatalog(entries);
+  populateRaces();
+}).catch(error => {
+  $('asset-status').textContent = error.message;
+});
 
 applySettings();
 syncAnimation();
