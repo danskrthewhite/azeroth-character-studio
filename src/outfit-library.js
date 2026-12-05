@@ -5,6 +5,17 @@ export function initOutfitLibrary($) {
   const name = $('outfit-name');
   const weapon = $('outfit-weapon');
   const fields = new Map();
+  const slotButtons = new Map();
+  const left = new Set(['head','shoulders','back','chest','shirt','tabard','wrists']);
+  const weapons = new Set(['mainHand','offHand']);
+  const syncSlot = slot => {
+    const field = fields.get(slot), button = slotButtons.get(slot);
+    if (!field || !button) return;
+    const value = field.value.trim();
+    button.dataset.filled = String(!!value);
+    button.querySelector('small').textContent = value || 'Empty';
+    button.title = button.dataset.label + (value ? ': '+value : ': empty');
+  };
   const status = text => { $('outfit-status').textContent = text; };
   for (const slot of EQUIPMENT_SLOTS) {
     const label = document.createElement('label');
@@ -16,6 +27,20 @@ export function initOutfitLibrary($) {
     label.append(input);
     $('outfit-slots').append(label);
     fields.set(slot, input);
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'gear-slot';
+    button.dataset.label = label.textContent;
+    button.append(document.createTextNode(label.textContent),document.createElement('small'));
+    button.onclick = () => {
+      input.closest('details').open = true;
+      input.scrollIntoView({block:'center',behavior:'smooth'});
+      input.focus({preventScroll:true});
+      status('Editing '+button.dataset.label+' item reference. Native item browser is not yet connected.');
+    };
+    $(weapons.has(slot)?'gear-weapons':left.has(slot)?'gear-left':'gear-right').append(button);
+    slotButtons.set(slot,button);
+    input.addEventListener('input',()=>syncSlot(slot));
+    syncSlot(slot);
   }
   for (const position of WEAPON_POSITIONS) weapon.add(new Option(position, position));
   const readDraft = () => ({
@@ -23,7 +48,7 @@ export function initOutfitLibrary($) {
     weaponPosition: weapon.value,
   });
   const showDraft = outfit => {
-    for (const [slot, field] of fields) field.value = outfit.items[slot] ?? '';
+    for (const [slot, field] of fields) { field.value = outfit.items[slot] ?? ''; syncSlot(slot); }
     weapon.value = outfit.weaponPosition;
   };
   const selected = () => readOutfits().find(entry => entry.name === selector.value);
