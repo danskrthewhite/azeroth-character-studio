@@ -4,6 +4,7 @@ import { AnimationPlayer } from './animation.js';
 import { renderPng, savePng, screenshotName, recordShowcase } from './export.js';
 import { saveSettings, restoreSettings } from './settings.js';
 import { mergeCatalog } from './catalog.js';
+import { initOutfitLibrary } from './outfit-library.js';
 import { fetchModel, parseManifest } from './assets.js';
 import { BACKDROPS, makeBackdrop } from './studio-background.js';
 import initialManifest from '../public/assets/manifest.json';
@@ -261,6 +262,7 @@ Promise.resolve().then(() => parseManifest(initialManifest, new URL('./assets/ma
   $('asset-status').textContent = error.message;
 });
 
+initOutfitLibrary($);
 applySettings();
 syncAnimation();
 $('shot').disabled = true;
