@@ -6,10 +6,10 @@
   <title>Azeroth Character Studio</title>
   <link rel="stylesheet" href="/src/style.css">
 </head>
-<body>
+<body class="appearance-mode">
   <header>
     <strong>AZEROTH <span>CHARACTER STUDIO</span></strong>
-    <nav id="screen-modes" aria-label="Workspace"><button id="mode-editor" aria-pressed="true" type="button">Character</button><button id="mode-studio" aria-pressed="false" type="button">Studio</button></nav>
+    <nav id="screen-modes" aria-label="Workspace"><button id="mode-editor" aria-pressed="false" type="button">Equipment</button><button id="mode-appearance" aria-pressed="true" type="button">Appearance</button><button id="mode-studio" aria-pressed="false" type="button">Studio</button></nav>
   </header>
   <main>
     <!-- The renderer mounts its canvas here, behind the import prompt. -->
@@ -35,6 +35,7 @@
     </section>
     <aside aria-label="Character studio controls">
       <section id="editor-settings">
+      <section id="appearance-settings">
       <h2>Character</h2>
       <label>Race<select id="race"></select></label>
       <label>Body type<select id="body" disabled></select></label>
@@ -53,6 +54,8 @@
         <label>Imported appearances<select id="variants"></select></label>
       </details>
 
+      </section>
+      <section id="equipment-settings" hidden>
       <h2>Transmog library</h2>
       <p class="note">Save outfit plans locally. Item rendering and the game item browser are not yet available.</p>
       <label>Saved outfits<select id="outfit-library"><option value="">Choose an outfit</option></select></label>
@@ -68,6 +71,7 @@
       <button id="outfit-copy" disabled>Duplicate saved outfit</button>
       <p class="note" id="outfit-status" role="status"></p>
 
+      </section>
       </section>
       <section id="studio-settings">
       <h2>Animation</h2>
