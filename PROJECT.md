@@ -36,4 +36,4 @@ No proprietary game assets are bundled or published without permission. Review u
 2. Visual fidelity: preserve highest available original game texture resolution and geometry, native material/alpha/emissive effects, and Full HD (1920x1080), QHD and 4K screenshot output. Do not upscale lower-resolution source textures and call them native HD. Verify dimensions, material correctness and export quality.
 3. Performance: target near-instant default cached character display and responsive customization on Android and desktop. Measure cold download, warm cache, decode, GPU upload, first visible frame, and memory separately. Prefer shared geometry/textures, lazy animation loading and lossless optimization before considering optional lower-quality settings. Network-dependent first loads cannot be guaranteed instant.
 
-The temporary 128 MiB model cap supports full-quality integration testing; it is not the final performance target.
+The 512 MiB model container safety ceiling supports full-quality integration testing; actual device memory availability must be measured, and the ceiling is not a performance target.
