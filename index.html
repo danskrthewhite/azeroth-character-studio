@@ -9,7 +9,7 @@
 <body>
   <header>
     <strong>AZEROTH <span>CHARACTER STUDIO</span></strong>
-    <small>0.2.1 · Studio preview</small>
+    <nav id="screen-modes" aria-label="Workspace"><button id="mode-editor" aria-pressed="true" type="button">Character</button><button id="mode-studio" aria-pressed="false" type="button">Studio</button></nav>
   </header>
   <main>
     <!-- The renderer mounts its canvas here, behind the import prompt. -->
@@ -23,9 +23,18 @@
         <button id="drag-mode" type="button" aria-pressed="false" title="Switch between rotate and pan">Rotate</button>
         <button id="view-reset" type="button" aria-label="Restore default view" title="Restore default view">Reset view</button>
       </div>
+      <div id="gear-left" class="gear-column" aria-label="Upper body equipment"></div>
+      <div id="gear-right" class="gear-column" aria-label="Lower body equipment"></div>
+      <div id="gear-weapons" aria-label="Weapons"></div>
+      <div id="studio-actions" hidden>
+        <button id="studio-controls" type="button" aria-expanded="false">Controls</button>
+        <button id="studio-shot" type="button" disabled>PNG</button>
+        <button id="studio-record" type="button" disabled>Record</button>
+      </div>
       <div id="status" role="status">No model loaded</div>
     </section>
     <aside aria-label="Character studio controls">
+      <section id="editor-settings">
       <h2>Character</h2>
       <label>Race<select id="race"></select></label>
       <label>Body type<select id="body" disabled></select></label>
@@ -59,6 +68,8 @@
       <button id="outfit-copy" disabled>Duplicate saved outfit</button>
       <p class="note" id="outfit-status" role="status"></p>
 
+      </section>
+      <section id="studio-settings">
       <h2>Animation</h2>
       <label>Clip<select id="clip"></select></label>
       <div class="buttons">
@@ -116,6 +127,7 @@
         <button id="save">Save settings</button>
         <button id="restore">Restore settings</button>
       </div>
+      </section>
     </aside>
   </main>
   <script type="module" src="/src/main.js"></script>
