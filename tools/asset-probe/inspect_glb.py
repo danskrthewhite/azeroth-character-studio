@@ -32,7 +32,7 @@ def inspect_glb(path):
         "bytes": size,
         "file": path.name,
         "json_bytes": length,
-        "within_app_size_limit": size <= 100 * 1024 * 1024,
+        "within_app_size_limit": size <= 128 * 1024 * 1024,
         "mesh_count": meshes,
         "skin_count": len(model.get("skins", [])),
         "animation_count": len(model.get("animations", [])),
