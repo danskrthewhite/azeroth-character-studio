@@ -20,6 +20,7 @@
         <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out">−</button>
         <button id="move-up" type="button" aria-label="Move character up" title="Move character up">↑</button>
         <button id="move-down" type="button" aria-label="Move character down" title="Move character down">↓</button>
+        <button id="drag-mode" type="button" aria-pressed="false" title="Switch between rotate and pan">Rotate</button>
         <button id="view-reset" type="button" aria-label="Restore default view" title="Restore default view">Reset view</button>
       </div>
       <div id="status" role="status">No model loaded</div>
@@ -54,6 +55,14 @@
       </label>
       <label><input id="loop" type="checkbox" checked> Loop animation</label>
 
+      <h2>Camera & showcase</h2>
+      <label>Auto rotation
+        <select id="spin"><option value="0">Off</option><option value="0.5">Slow · 120 seconds/revolution</option><option value="2">Normal · 30 seconds/revolution</option><option value="6">Fast · 10 seconds/revolution</option></select>
+      </label>
+      <p class="note">Drag to rotate, switch to Pan to move the character freely. Pinch or scroll to zoom; two fingers pan and zoom.</p>
+      <label>Showcase duration<select id="record-duration"><option value="10">10 seconds</option><option value="30">30 seconds</option><option value="60">60 seconds</option></select></label>
+      <button id="record" disabled>Record showcase</button>
+      <p class="note" id="record-note">Records the live preview at up to 30 FPS in a supported video format.</p>
       <h2>Photography</h2>
       <label>Studio backdrop
         <select id="backdrop">
