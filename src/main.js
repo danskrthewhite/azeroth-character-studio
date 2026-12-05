@@ -149,7 +149,7 @@ function populateRaces() {
     }
     group.append(new Option(race.name + (race.bodies.length ? '' : ' — unavailable'), race.id));
   }
-  selector.value = catalog.some(race => race.id === previous) ? previous :
+  selector.value = catalog.some(race => race.id === previous && race.bodies.length) ? previous :
     (catalog.find(race => race.bodies.length) || catalog[0]).id;
   selectRace();
 }
@@ -180,7 +180,7 @@ function selectAppearance() {
     ++requestId;
     pendingDownload?.abort();
     $('asset-status').textContent = 'No asset available for ' + (race?.name || 'this race') + '.';
-    if (model) status('Previous model shown — selected race unavailable.');
+    status(model ? 'Previous model shown — selected race unavailable.' : 'No model available for selected race.');
     return;
   }
   $('asset-status').textContent = 'Automatic model loading enabled.';
