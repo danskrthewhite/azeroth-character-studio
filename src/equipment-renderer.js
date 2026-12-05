@@ -13,6 +13,7 @@ export class EquipmentRenderer{
   if(record.object){record.object.removeFromParent();this.dispose(record.object);}
  }
  setCharacter(root,body){this.clear();this.root=root;this.body=body;root?.traverse(node=>{const list=this.nodes.get(node.name)??[];list.push(node);this.nodes.set(node.name,list);});this.apply();}
+ setIndex(index){for(const slot of [...this.active.keys()])this.remove(slot);this.index=index;this.apply();}
  setOutfit(outfit){this.outfit=outfit;this.apply();}
  setSuppressed(value){this.suppressed=!!value;this.apply();}
  apply(){

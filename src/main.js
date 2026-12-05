@@ -13,6 +13,8 @@ import { BACKDROPS, makeBackdrop } from './studio-background.js';
 import {EquipmentRenderer} from './equipment-renderer.js';
 import {parseEquipmentAssets} from './equipment-assets.js';
 import equipmentManifest from '../public/assets/equipment-assets.json';
+import {loadProvider} from './provider-bootstrap.js';
+import providerConfig from '../public/assets/provider.json';
 import initialManifest from '../public/assets/manifest.json';
 
 const $ = id => document.getElementById(id);
@@ -350,14 +352,27 @@ $('body').onchange = selectBody;
 $('appearance').onchange = selectAppearance;
 populateRaces();
 // Vite embeds the initial manifest so Electron file:// does not require fetch.
-Promise.resolve().then(() => parseManifest(initialManifest, new URL('./assets/manifest.json', window.location.href).href)).then(entries => {
+const bundledReady=Promise.resolve().then(() => parseManifest(initialManifest, new URL('./assets/manifest.json', window.location.href).href)).then(entries => {
   catalog = mergeCatalog(entries);
   populateRaces();
 }).catch(error => {
   $('asset-status').textContent = error.message;
 });
 
-initOutfitLibrary($,outfit=>equipment.setOutfit(outfit));
+const outfitLibrary=initOutfitLibrary($,outfit=>equipment.setOutfit(outfit));
+async function refreshProvider(){
+ if(!providerConfig.url)return;
+ $('provider-status').textContent='Checking content provider…';
+ try{
+  const snapshot=await loadProvider(providerConfig.url,location.href);
+  equipment.setIndex(snapshot.equipment);
+  outfitLibrary.setSources(snapshot.sources);
+  catalog=mergeCatalog(snapshot.races);
+  populateRaces();
+  $('provider-status').textContent='Content revision '+snapshot.revision+(snapshot.offline?' · cached offline':' · connected');
+ }catch(error){$('provider-status').textContent='Content provider unavailable: '+error.message+' · bundled content retained';}
+}
+bundledReady.then(refreshProvider);
 $('preview-hide-equipment').onchange=()=>equipment.setSuppressed($('preview-hide-equipment').checked);
 const aspectSelect=$('capture-aspect');
 for(const ratio of ASPECT_RATIOS) aspectSelect.add(new Option(ratio,ratio));

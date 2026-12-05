@@ -1,6 +1,6 @@
 import { parseItemCatalog } from './item-catalog.js';
 import { readBounded } from './assets.js';
-import config from '../public/assets/item-sources.json';
+
 const LIMIT=128*1024*1024;
 export function parseItemSources(data,base) {
   if(data?.version!==1||!Array.isArray(data.sources))throw new Error('Invalid equipment source index.');
@@ -13,7 +13,7 @@ export function parseItemSources(data,base) {
     return {source:s.source,url:url.href,label:s.source==='retail'?'Retail':s.source==='forever'?'WoW Forever':'Test catalog'};
   });
 }
-export function itemSources(){return parseItemSources(config,new URL('./assets/item-sources.json',location.href).href);}
+export function itemSources(config){return parseItemSources(config,new URL('./assets/item-sources.json',location.href).href);}
 export async function loadItemSource(entry,{signal,fetcher=fetch}={}){
   const response=await fetcher(entry.url,{signal,credentials:'omit'});
   if(!response.ok)throw new Error('Equipment catalog unavailable: HTTP '+response.status);
