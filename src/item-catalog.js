@@ -13,7 +13,7 @@ export function parseItemCatalog(data) {
     if (!Array.isArray(item.slots) || !item.slots.length || item.slots.some(slot => !EQUIPMENT_SLOTS.includes(slot))) throw new Error('Invalid item slot');
     if (!Array.isArray(item.appearances) || item.appearances.some(a => !nativeID(a.displayId) || !nativeID(a.appearanceId))) throw new Error('Invalid native appearance');
     return { id:item.id, name:item.name.trim(), slots:[...new Set(item.slots)],
-      appearances:item.appearances.map(a=>({displayId:a.displayId,appearanceId:a.appearanceId,modifierId:nativeID(a.modifierId)?a.modifierId:null})),
+      appearances:item.appearances.map(a=>({displayId:a.displayId,appearanceId:a.appearanceId,modifierId:Number.isSafeInteger(a.modifierId)&&a.modifierId>=0?a.modifierId:null})),
       expansion:optionalText(item.expansion), patch:optionalText(item.patch), year:optionalNumber(item.year),
       itemLevel:optionalNumber(item.itemLevel), requiredLevel:optionalNumber(item.requiredLevel),
       material:optionalText(item.material), weaponType:optionalText(item.weaponType), handedness:optionalText(item.handedness),
