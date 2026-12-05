@@ -1,0 +1,79 @@
+name: Native item catalog extraction
+on:
+  push:
+    branches: ['feature/native-item-extraction']
+    paths: ['tools/asset-probe/item-runner.js','.github/workflows/item-extraction.yml','src/item-catalog.js']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  extract:
+    strategy:
+      fail-fast: false
+      matrix:
+        product: [wow, wowf]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ACS_PRODUCT: ${{ matrix.product }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch pinned exporter
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/wx" "$RUNNER_TEMP/probe-output"
+          # Pin the publisher SHA-256 recorded by successful CI runs. No release API request.
+          curl --fail --location --retry 5 --retry-all-errors --connect-timeout 30 'https://github.com/Kruithne/wow.export/releases/download/0.2.21/portable-wow-export-linux-x64-0.2.21.tar.gz' -o "$RUNNER_TEMP/wx.tar.gz"
+          printf '%s  %s\n' '13649e97ee66716d695485a99b4719d075a60bfed898ad1a9df02feaff31b9d4' "$RUNNER_TEMP/wx.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/wx.tar.gz" -C "$RUNNER_TEMP/wx"
+          git clone https://github.com/Ravgus/wowexport-batch.git "$RUNNER_TEMP/batch"
+          git -C "$RUNNER_TEMP/batch" checkout --detach ea6f768984ee062ca3a5c8cbb0d0fb7a80e6a6fc
+          command -v xvfb-run
+      - name: Extract native metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          export WOWEXPORT_HOME="$(dirname "$(find "$RUNNER_TEMP/wx" -type f -iname 'wow.export' -print -quit)")"
+          export XDG_CACHE_HOME="$RUNNER_TEMP/probe-cache"
+          export PYTHONUNBUFFERED=1
+          mkdir -p "$RUNNER_TEMP/item-output"
+          python3 - "$RUNNER_TEMP/batch/runner.js" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          needle = 'const PRODUCT_TITLES = {'
+          assert s.count(needle) == 1
+          s = s.replace(needle, needle + "\n\t\twowf: 'World of Warcraft Forever',")
+          needle = 'const run = async () => {'
+          assert s.count(needle) == 1
+          s = s.replace(needle, Path('tools/asset-probe/item-runner.js').read_text() + '\n' + needle)
+          needle = 'if (job.creatures?.length)'
+          assert s.count(needle) == 1
+          s = s.replace(needle, 'await export_item_catalog(job, result);\n\t\t\tif (false && job.creatures?.length)')
+          p.write_text(s)
+          PY
+          python3 - <<'PY'
+          import json, os, pathlib
+          job = json.loads(pathlib.Path('tools/asset-probe/taunka.json').read_text())
+          job['product'] = os.environ['ACS_PRODUCT']
+          for entry in job.get('creatures', []) + job.get('models', []):
+              entry['product'] = job['product']
+          pathlib.Path(os.environ['RUNNER_TEMP'], 'item-job.json').write_text(json.dumps(job))
+          PY
+          xvfb-run -a -e /dev/stderr python3 "$RUNNER_TEMP/batch/run_job.py" "$RUNNER_TEMP/item-job.json" --cdn eu --product "$ACS_PRODUCT" --export-dir "$RUNNER_TEMP/item-output" --timeout 1200
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate native catalog against application contract
+        run: |
+          node --input-type=module -e 'import fs from "node:fs"; import {parseItemCatalog,queryItems} from "./src/item-catalog.js"; const c=parseItemCatalog(JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/item-output/item-catalog.json"))); if(!c.items.length||!c.items.some(i=>i.appearances.length>1))throw Error("Missing native variants"); console.log(JSON.stringify({source:c.source,items:c.items.length,firstPage:queryItems(c,{},0,10).items.length}));'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: item-diagnostics-${{ matrix.product }}
+          path: ${{ runner.temp }}/item-output/item-summary.json
+          if-no-files-found: warn
