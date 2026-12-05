@@ -90,3 +90,11 @@ body.appearance-mode .gear-column,body.appearance-mode #gear-weapons{display:non
 #gear-weapons .gear-entry{width:98px}
 #gear-weapons .gear-eye{width:36px}
 @media(max-width:700px){.gear-column{width:86px}.gear-eye{min-width:32px;width:32px;padding:5px}.gear-entry{gap:2px}#gear-weapons .gear-entry{width:92px}}
+
+/* Composition guides are preview-only and never enter the export renderer. */
+#composition-grid{position:absolute;pointer-events:none;z-index:1;border:1px solid #ffffff66;background-image:linear-gradient(to right,transparent calc(33.333% - .5px),#ffffff66 33.333%,transparent calc(33.333% + .5px),transparent calc(66.667% - .5px),#ffffff66 66.667%,transparent calc(66.667% + .5px)),linear-gradient(to bottom,transparent calc(33.333% - .5px),#ffffff66 33.333%,transparent calc(33.333% + .5px),transparent calc(66.667% - .5px),#ffffff66 66.667%,transparent calc(66.667% + .5px))}
+#composition-grid[hidden],#custom-aspect-row[hidden]{display:none}
+body.studio-mode #stage{background:#090d12}
+body.studio-mode #status{max-width:calc(100% - 24px);bottom:62px}
+body:not(.studio-mode):not(.appearance-mode) .view-tools{right:116px;top:10px;bottom:auto}
+@media(max-width:700px){body:not(.studio-mode):not(.appearance-mode) .view-tools{right:5px;top:auto;bottom:105px;flex-direction:row;flex-wrap:wrap;max-width:85px;gap:3px}body:not(.studio-mode):not(.appearance-mode) .view-tools button{min-width:40px;flex:1}}
