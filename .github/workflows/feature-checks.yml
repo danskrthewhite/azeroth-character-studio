@@ -1,0 +1,45 @@
+name: Independent feature checks
+on:
+  push:
+    branches:
+      - 'feature/**'
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: feature-checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  component:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - track: asset-and-catalog
+            tests: test/catalog.test.js
+          - track: equipment-and-library
+            tests: test/equipment.test.js
+          - track: studio
+            tests: test/studio-background.test.js
+    name: ${{ matrix.track }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test ${{ matrix.tests }}
+  integration-build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npm run check
+      - run: npm run build
