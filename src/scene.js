@@ -87,7 +87,21 @@ export function createScene(stage) {
   frame();
   return {
     scene, camera, renderer, controls, frame, zoomBy, moveVertical,
-    resetView() { settleControls(); controls.reset(); },
+    setDragMode(mode) {
+      controls.mouseButtons.LEFT = mode === 'pan' ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+      controls.touches.ONE = mode === 'pan' ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+      controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
+      controls.screenSpacePanning = true;
+    },
+    setSpin(rpm) {
+      controls.autoRotate = rpm !== 0;
+      controls.autoRotateSpeed = rpm;
+    },
+    resetView() {
+      controls.autoRotate = false;
+      settleControls();
+      controls.reset();
+    },
     setBackground(color, transparent, texture = null) {
       if (backdropTexture !== texture) backdropTexture?.dispose();
       backdropTexture = texture;
