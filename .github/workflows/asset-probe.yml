@@ -136,6 +136,7 @@ jobs:
           p.write_text(s)
           PY
           xvfb-run -a -e /dev/stderr python3 "$RUNNER_TEMP/batch/run_job.py" tools/asset-probe/taunka.json --cdn eu --product wow --export-dir "$RUNNER_TEMP/playable-output" --timeout 1200
+          python3 tools/asset-probe/compact_glb.py "$RUNNER_TEMP/playable-output"
           python3 tools/asset-probe/inspect_glb.py "$RUNNER_TEMP/playable-output" playable-report.json
       - name: Collect diagnostic logs
         if: always()
@@ -177,6 +178,8 @@ jobs:
                   if len(matches) == 1 and filename in verified:
                       shutil.copyfile(matches[0], assets / filename)
                       bodies.append({"id":label.lower(),"name":label,"appearances":[{"id":"default","name":"Default","url":filename}]})
+              if len(bodies) != 2:
+                  raise SystemExit('Both Human bodies must pass validation; refusing a partial success')
               if bodies:
                   manifest['races'].append({"id":"retail:human","name":"Human","source":"retail","bodies":bodies})
           (assets / 'manifest.json').write_text(json.dumps(manifest))
