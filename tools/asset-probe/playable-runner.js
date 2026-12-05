@@ -63,8 +63,14 @@ const export_playable = async (job, result) => {
     // The pinned tab method starts an async export but does not return its promise.
     ctx.export_character();
     await sleep(1500);
-    await wait_for('export ' + body.label, () => !state.isBusy &&
-      files_since(job.export_dir, before).some(f => f.endsWith('.glb')), 600000, 500);
+    await wait_for('export completion ' + body.label, () => !state.isBusy, 600000, 500);
+    if (!files_since(job.export_dir, before).some(f => f.endsWith('.glb'))) {
+      log('Exporter completed without GLB; inspecting native runtime log');
+      try {
+        if (typeof getErrorDump === 'function') log('Native exporter log tail:', String(await getErrorDump()).slice(-18000));
+      } catch (e) { log('Runtime log unavailable:', e.message); }
+      throw new Error('Native exporter returned without creating a GLB for ' + targetRace.name + ' ' + body.label);
+    }
     const outputs = files_since(job.export_dir, before).filter(f => f.endsWith('.glb'));
     if (outputs.length !== 1) throw new Error('Expected one GLB for ' + body.label + ', got ' + outputs.length);
     const sexLabel = race.id === 52 ? 'Dragon' : ({ 'Type 1': 'Male', 'Type 2': 'Female' })[body.label];
