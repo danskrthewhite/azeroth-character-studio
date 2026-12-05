@@ -19,10 +19,6 @@ jobs:
             races: '37'
             body: 'Type 2'
             product: wow
-          - batch: skyborne-high-order
-            races: '95'
-            body: all
-            product: wowf
           - batch: skyborne-windshaper
             races: '96'
             body: all
@@ -113,8 +109,11 @@ jobs:
           print('Original GLTFWriter failure line:', repr(line))
           # Missing sparse track slots have no keyframes. Normalize only holes
           # where both timestamps and values are absent; never discard populated data.
-          needle = 'for (var animationIndex = 0; animationIndex < this.animations.length; animationIndex++) {'
-          assert s.count(needle) == 1, 'Unexpected GLTF writer version'
+          assert 'bone.translation.timestamps[i].length' in line, 'Unexpected GLTF failure location'
+          candidates = [i for i in range(70836-30, 70836) if re.search(r'for\s*\(\s*(?:var|let)\s+animationIndex\s*=\s*0;.*this\.animations\.length', lines[i])]
+          assert len(candidates) == 1, 'Unexpected GLTF writer loop: ' + repr(lines[70820:70837])
+          needle = lines[candidates[0]]
+          assert s.count(needle) == 1, 'Ambiguous GLTF writer loop'
           patch = """
           for (const bone of this.bones) {
             for (const channel of ['translation', 'rotation', 'scale']) {
@@ -131,12 +130,14 @@ jobs:
             }
           }
           """
-          s = s.replace(needle, patch + needle)
+          if '${{ matrix.product }}' == 'wow':
+              s = s.replace(needle, patch + '\n' + needle, 1)
           # The upstream race selector hides races sharing a native model ID.
           # Keep each race ID while preserving its original database mapping.
-          needle = 'if (listed_model_ids.includes(chr_model_id))'
-          assert s.count(needle) == 1, 'Unexpected race discovery implementation'
-          s = s.replace(needle, 'if (listed_model_ids.includes(chr_model_id) && chr_race_id !== 96)')
+          if '${{ matrix.product }}' == 'wowf':
+              pattern = r'if\s*\(listed_model_ids\.includes\(chr_model_id\)\)'
+              s, count = re.subn(pattern, 'if (listed_model_ids.includes(chr_model_id) && chr_race_id !== 96)', s)
+              assert count == 1, 'Unexpected race discovery implementation'
           p.write_text(s)
           PY
           # Taunka is already verified; do not make playable retries depend on its export.
