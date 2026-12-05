@@ -20,6 +20,20 @@ const export_item_catalog = async (job, result) => {
     if (!byItem.has(row.ItemID)) byItem.set(row.ItemID,new Map());
     byItem.get(row.ItemID).set(JSON.stringify(a),a);
   }
+  // Inspect native display records rather than treating a display ID as a mesh file ID.
+  const displayFields = new Set();
+  const fieldCoverage = {};
+  const usedDisplays = new Set();
+  for(const variants of byItem.values())for(const variant of variants.values())usedDisplays.add(variant.displayId);
+  for(const id of usedDisplays){
+    const row=displays.get(id);
+    for(const [field,value] of Object.entries(row??{})){
+      displayFields.add(field);
+      const values=Array.isArray(value)?value:[value];
+      if(values.some(v=>Number.isSafeInteger(v)&&v>0))fieldCoverage[field]=(fieldCoverage[field]||0)+1;
+    }
+  }
+  diagnostics.nativeDisplayCoverage={uniqueDisplays:usedDisplays.size,fields:[...displayFields].sort(),nonzeroIntegerFields:fieldCoverage};
   const catalog=[];
   for(const [id,row] of sparse) {
     const native=items.get(id), variants=byItem.get(id);
