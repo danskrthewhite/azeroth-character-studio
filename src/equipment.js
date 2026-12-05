@@ -1,0 +1,71 @@
+/**
+ * Pure equipment metadata and outfit state. Rendering is deliberately separate:
+ * real game display IDs, mesh layers and skeleton attachments are still needed.
+ * No class, faction or level restriction is applied to an outfit.
+ */
+export const EQUIPMENT_SLOTS = Object.freeze([
+  'head', 'shoulders', 'back', 'chest', 'shirt', 'tabard', 'wrists',
+  'hands', 'waist', 'legs', 'feet', 'mainHand', 'offHand',
+]);
+
+export const WEAPON_POSITIONS = Object.freeze([
+  'drawn', 'sheathed', 'back', 'waist', 'resting', 'hidden',
+]);
+
+export function emptyOutfit() {
+  return {
+    items: Object.fromEntries(EQUIPMENT_SLOTS.map(slot => [slot, null])),
+    weaponPosition: 'sheathed',
+  };
+}
+
+export function equip(outfit, slot, item) {
+  if (!EQUIPMENT_SLOTS.includes(slot)) throw new Error('Unknown appearance slot.');
+  if (item && !item.slots?.includes(slot)) throw new Error('Incompatible appearance slot.');
+  return { ...outfit, items: { ...outfit.items, [slot]: item?.id ?? null } };
+}
+
+export function setWeaponPosition(outfit, position) {
+  if (!WEAPON_POSITIONS.includes(position)) throw new Error('Unknown weapon position.');
+  return { ...outfit, weaponPosition: position };
+}
+
+/**
+ * Filtering describes item metadata, not character eligibility.
+ * Missing level/year metadata stays unknown; it is never fabricated.
+ */
+export function filterItems(items, filters = {}) {
+  const search = String(filters.search || '').trim().toLowerCase();
+  const matches = items.filter(item => {
+    if (search && !String(item.name).toLowerCase().includes(search) &&
+        String(item.id) !== search) return false;
+    for (const key of ['expansion', 'year', 'material', 'weaponType', 'handedness', 'quality']) {
+      if (filters[key] != null && item[key] !== filters[key]) return false;
+    }
+    if (filters.slot && !item.slots?.includes(filters.slot)) return false;
+    for (const [key, field, direction] of [
+      ['minItemLevel', 'itemLevel', 1], ['maxItemLevel', 'itemLevel', -1],
+      ['minRequiredLevel', 'requiredLevel', 1], ['maxRequiredLevel', 'requiredLevel', -1],
+    ]) {
+      if (filters[key] != null && (!Number.isFinite(item[field]) ||
+        (item[field] - filters[key]) * direction < 0)) return false;
+    }
+    return true;
+  });
+  const sort = filters.sort || 'name';
+  const numeric = (a, b, field, direction) => {
+    const av = a[field], bv = b[field];
+    if (!Number.isFinite(av)) return Number.isFinite(bv) ? 1 : 0;
+    if (!Number.isFinite(bv)) return -1;
+    return (av - bv) * direction;
+  };
+  return matches.sort((a, b) => {
+    let result = 0;
+    if (sort === 'newest') result = numeric(a, b, 'year', -1);
+    if (sort === 'oldest') result = numeric(a, b, 'year', 1);
+    if (sort === 'level-high') result = numeric(a, b, 'itemLevel', -1);
+    if (sort === 'level-low') result = numeric(a, b, 'itemLevel', 1);
+    return result || String(a.name).localeCompare(String(b.name)) ||
+      String(a.id).localeCompare(String(b.id));
+  });
+}
