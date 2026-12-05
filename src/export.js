@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { grayscalePixels } from './studio-background.js';
+import { fitFov } from './capture-config.js';
 
 export function screenshotName(name, width, height) {
   const safe = (name.trim() || 'character').replace(/[^a-z0-9_-]/gi, '_');
@@ -77,7 +78,7 @@ export async function savePng(blob, name) {
 }
 
 /** Record the live WebGL canvas without capturing the app UI or microphone. */
-export function recordShowcase(canvas, duration, onComplete, onError) {
+export function recordShowcase(canvas, duration, onComplete, onError, bitrate = 8000000) {
   if (!canvas.captureStream || !globalThis.MediaRecorder) throw new Error('Video capture is unavailable on this device.');
   if (![10, 30, 60].includes(duration)) throw new Error('Invalid video duration.');
   const stream = canvas.captureStream(30);
@@ -85,7 +86,7 @@ export function recordShowcase(canvas, duration, onComplete, onError) {
   const mimeType = formats.find(type => MediaRecorder.isTypeSupported(type));
   let recorder;
   try {
-    recorder = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), videoBitsPerSecond: 8000000 });
+    recorder = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), videoBitsPerSecond: bitrate });
   } catch (error) {
     stream.getTracks().forEach(track => track.stop());
     throw error;
@@ -109,4 +110,46 @@ export function recordShowcase(canvas, duration, onComplete, onError) {
   const stop = () => { if (recorder.state === 'recording') recorder.stop(); };
   timer = setTimeout(stop, duration * 1000);
   return stop;
+}
+
+/** Dedicated native-resolution renderer. Never upscale the preview canvas. */
+export function createVideoSurface(scene, camera, preset, grayscale = false) {
+  const {width,height} = preset;
+  const output = new WebGLRenderer({antialias:true,alpha:false,preserveDrawingBuffer:true});
+  let disposed = false;
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    output.dispose();
+    output.forceContextLoss();
+  }
+  try {
+    const gl = output.getContext();
+    const [maxWidth,maxHeight] = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+    if (width>maxWidth || height>maxHeight || Math.max(width,height)>gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) throw new Error('Requested video resolution exceeds GPU limits.');
+    output.setPixelRatio(1);
+    output.setSize(width,height,false);
+    output.setClearColor(0,1);
+    const exportCamera=camera.clone();
+    const canvas=grayscale ? document.createElement('canvas') : output.domElement;
+    let context;
+    if (grayscale) {
+      canvas.width=width; canvas.height=height;
+      context=canvas.getContext('2d');
+      if (!context || !('filter' in context)) throw new Error('Grayscale video unsupported on this device.');
+      context.filter='grayscale(1)';
+    }
+    function render() {
+      if (disposed) return;
+      if (gl.isContextLost()) throw new Error('Video renderer lost its GPU context.');
+      exportCamera.copy(camera);
+      exportCamera.aspect=width/height;
+      exportCamera.fov=fitFov(camera.fov,camera.aspect,exportCamera.aspect);
+      exportCamera.updateProjectionMatrix();
+      output.render(scene,exportCamera);
+      if (context) context.drawImage(output.domElement,0,0);
+    }
+    render();
+    return {canvas,render,dispose};
+  } catch (error) { dispose(); throw error; }
 }
