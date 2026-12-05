@@ -5,7 +5,7 @@
  */
 export const EQUIPMENT_SLOTS = Object.freeze([
   'head', 'shoulders', 'back', 'chest', 'shirt', 'tabard', 'wrists',
-  'hands', 'waist', 'legs', 'feet', 'mainHand', 'offHand',
+  'hands', 'waist', 'legs', 'feet', 'mainHand', 'offHand', 'ranged',
 ]);
 
 export const WEAPON_POSITIONS = Object.freeze([
