@@ -78,12 +78,17 @@ export async function savePng(blob, name) {
 }
 
 /** Record the live WebGL canvas without capturing the app UI or microphone. */
-export function recordShowcase(canvas, duration, onComplete, onError, bitrate = 8000000) {
+export function recordShowcase(canvas, duration, onComplete, onError, bitrate = 8000000, preferredFormat = null) {
   if (!canvas.captureStream || !globalThis.MediaRecorder) throw new Error('Video capture is unavailable on this device.');
   if (![10, 30, 60].includes(duration)) throw new Error('Invalid video duration.');
   const stream = canvas.captureStream(30);
-  const formats = ['video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
-  const mimeType = formats.find(type => MediaRecorder.isTypeSupported(type));
+  const highResolution = canvas.width * canvas.height > 2560 * 1440;
+  const formats = highResolution ? ['video/webm;codecs=vp9', 'video/mp4', 'video/webm;codecs=vp8', 'video/webm'] : ['video/webm;codecs=vp8', 'video/webm;codecs=vp9', 'video/webm', 'video/mp4'];
+  if (preferredFormat && !MediaRecorder.isTypeSupported(preferredFormat)) {
+    stream.getTracks().forEach(track => track.stop());
+    throw new Error('Requested video codec is unavailable.');
+  }
+  const mimeType = preferredFormat || formats.find(type => MediaRecorder.isTypeSupported(type));
   let recorder;
   try {
     recorder = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), videoBitsPerSecond: bitrate });
@@ -103,7 +108,7 @@ export function recordShowcase(canvas, duration, onComplete, onError, bitrate = 
     cleanup();
     if (failed) return;
     const type = recorder.mimeType || chunks[0]?.type || 'video/webm';
-    if (!chunks.length) return onError(new Error('Recording produced no video.'));
+    if (!chunks.length) return onError(new Error('Recording produced no video at the requested resolution. The device encoder may not support this size.'));
     onComplete(new Blob(chunks, { type }), type.includes('mp4') ? 'mp4' : 'webm');
   };
   try { recorder.start(1000); } catch (error) { cleanup(); throw error; }
