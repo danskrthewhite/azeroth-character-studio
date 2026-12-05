@@ -1,0 +1,292 @@
+name: Native live material conversion
+on:
+  push:
+    branches: [feature/provider-bootstrap]
+    paths:
+      - 'tools/asset-probe/**'
+      - '.github/workflows/native-live-material.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  taunka:
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - batch: human-skin
+            races: '1'
+            body: 'Type 1'
+            product: wow
+            option: 'Skin Color'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch pinned exporter
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/wx" "$RUNNER_TEMP/probe-output"
+          # Pin the publisher SHA-256 recorded by successful CI runs. No release API request.
+          curl --fail --location --retry 5 --retry-all-errors --connect-timeout 30 'https://github.com/Kruithne/wow.export/releases/download/0.2.21/portable-wow-export-linux-x64-0.2.21.tar.gz' -o "$RUNNER_TEMP/wx.tar.gz"
+          printf '%s  %s\n' '13649e97ee66716d695485a99b4719d075a60bfed898ad1a9df02feaff31b9d4' "$RUNNER_TEMP/wx.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/wx.tar.gz" -C "$RUNNER_TEMP/wx"
+          git clone https://github.com/Ravgus/wowexport-batch.git "$RUNNER_TEMP/batch"
+          git -C "$RUNNER_TEMP/batch" checkout --detach ea6f768984ee062ca3a5c8cbb0d0fb7a80e6a6fc
+          command -v xvfb-run
+      - name: Prepare exporter adapter
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Archive layout:"
+          find "$RUNNER_TEMP/wx" -maxdepth 3 -type f -printf '%p\n' | sed -n '1,100p'
+          binary=$(find "$RUNNER_TEMP/wx" \( -type f -o -type l \) \( -iname 'wow.export' -o -iname 'wow-export' -o -iname 'wowexport' \) -print -quit)
+          if [[ -z "$binary" ]]; then
+            echo "::error::Exporter executable not found; inspect archive layout above."
+            exit 1
+          fi
+          file "$binary"
+          ls -l "$binary"
+          ldd "$binary" || true
+          test -x "$binary"
+          export WOWEXPORT_HOME="$(dirname "$binary")"
+          export XDG_CACHE_HOME="$RUNNER_TEMP/probe-cache"
+          export PYTHONUNBUFFERED=1
+          free -h
+          cat /sys/fs/cgroup/memory.max 2>/dev/null || true
+          # NW.js Chromium renderer has a separate V8 heap from the Python driver.
+          # The adapter suppresses child output; expose it for startup diagnosis.
+          python3 -c 'from pathlib import Path; import sys; p=Path(sys.argv[1]); s=p.read_text(); p.write_text(s.replace("stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL", "stdout=None, stderr=None"))' "$RUNNER_TEMP/batch/run_job.py"
+          python3 - "$RUNNER_TEMP/batch/run_job.py" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          needle = '"--disable-auto-update"'
+          assert needle in s, "Batch launcher changed"
+          s = s.replace(needle, needle + ', "--js-flags=--max-old-space-size=8192"')
+          p.write_text(s)
+          PY
+          # Resolve an actual creature display entry from the loaded client, not an NPC ID.
+          python3 - "$RUNNER_TEMP/batch/runner.js" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          needle = "const ctx = make_ctx(modules.tab_creatures);"
+          assert s.count(needle) == 1, "Creature adapter changed"
+          s = s.replace(needle, needle + """
+            const candidates = core.view.listfileCreatures.filter(e => /taunka/i.test(String(e)));
+            log('Taunka catalog entries:', JSON.stringify(candidates.slice(0, 100)));
+            const matches = candidates.filter(e => /\\[\\d+\\]$/.test(String(e)));
+            if (!matches.length) {
+                result.errors.push('No named Taunka display entries in client catalog');
+                return;
+            }
+            const preferred = matches.find(e => /brave/i.test(String(e))) || matches[0];
+            const displayID = Number(String(preferred).match(/\\[(\\d+)\\]$/)[1]);
+            log('Selected display entry:', preferred, displayID);
+            job.creatures = [{ ...job.creatures[0], id: displayID }];
+          """)
+          p.write_text(s)
+          PY
+          # Patch only the pinned developer-side bundle. Preserve all populated tracks.
+          python3 - "$WOWEXPORT_HOME/src/app.js" <<'PY'
+          from pathlib import Path
+          import sys, re
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          lines = s.splitlines()
+          assert len(lines) > 70837, 'Unexpected exporter bundle'
+          line = lines[70836]
+          print('Original GLTFWriter failure line:', repr(line))
+          # Missing sparse track slots have no keyframes. Normalize only holes
+          # where both timestamps and values are absent; never discard populated data.
+          assert 'bone.translation.timestamps[i].length' in line, 'Unexpected GLTF failure location'
+          candidates = [i for i in range(70836-30, 70836) if re.search(r'for\s*\(\s*(?:var|let)\s+animationIndex\s*=\s*0;.*this\.animations\.length', lines[i])]
+          assert len(candidates) == 1, 'Unexpected GLTF writer loop: ' + repr(lines[70820:70837])
+          needle = lines[candidates[0]]
+          assert s.count(needle) == 1, 'Ambiguous GLTF writer loop'
+          patch = """
+          for (const bone of this.bones) {
+            for (const channel of ['translation', 'rotation', 'scale']) {
+              const track = bone[channel];
+              if (!track || !Array.isArray(track.timestamps) || !Array.isArray(track.values)) continue;
+              const n = Math.max(track.timestamps.length, track.values.length);
+              for (let i = 0; i < n; i++) {
+                const t = track.timestamps[i], v = track.values[i];
+                if (t == null && (v == null || v.length === 0)) track.timestamps[i] = [];
+                if (v == null && (t == null || t.length === 0)) track.values[i] = [];
+                if ((track.timestamps[i]?.length || 0) !== (track.values[i]?.length || 0))
+                  throw new Error('Unpaired animation keyframes: ' + channel + ' index ' + i);
+              }
+            }
+          }
+          """
+          if '${{ matrix.product }}' == 'wow':
+              s = s.replace(needle, patch + '\n' + needle, 1)
+          # The upstream race selector hides races sharing a native model ID.
+          # Keep each race ID while preserving its original database mapping.
+          if '${{ matrix.product }}' == 'wowf':
+              pattern = r'if\s*\(listed_model_ids\.includes\(chr_model_id\)\)'
+              s, count = re.subn(pattern, 'if (listed_model_ids.includes(chr_model_id) && chr_race_id !== 96)', s)
+              assert count == 1, 'Unexpected race discovery implementation'
+          p.write_text(s)
+          PY
+          # Taunka is already verified; do not make playable retries depend on its export.
+      - name: Extract selected playable race batch
+        env:
+          ACS_RACE_BATCH: ${{ matrix.races }}
+          ACS_BODY: ${{ matrix.body }}
+          ACS_PRODUCT: ${{ matrix.product }}
+          ACS_VARIANT_OPTION: ${{ matrix.option }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export WOWEXPORT_HOME="$(dirname "$(find "$RUNNER_TEMP/wx" -type f -iname 'wow.export' -print -quit)")"
+          export XDG_CACHE_HOME="$RUNNER_TEMP/probe-cache"
+          export PYTHONUNBUFFERED=1
+          mkdir -p "$RUNNER_TEMP/playable-output"
+          python3 - "$RUNNER_TEMP/batch/runner.js" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          needle = 'const PRODUCT_TITLES = {'
+          assert s.count(needle) == 1
+          s = s.replace(needle, needle + "\n\t\twowf: 'World of Warcraft Forever',")
+          needle = 'const run = async () => {'
+          assert s.count(needle) == 1
+          s = s.replace(needle, Path('tools/asset-probe/live-material-runner.js').read_text() + '\n' + needle)
+          needle = 'if (job.creatures?.length)'
+          assert s.count(needle) == 1
+          s = s.replace(needle, 'await export_playable(job, result);\n\t\t\tif (false && job.creatures?.length)')
+          p.write_text(s)
+          PY
+          # Match the job manifest product to the requested CDN product.
+          python3 - <<'PY'
+          import json, os, pathlib
+          job = json.loads(pathlib.Path('tools/asset-probe/taunka.json').read_text())
+          product = os.environ['ACS_PRODUCT']
+          job['product'] = product
+          for entry in job.get('creatures', []) + job.get('models', []):
+              entry['product'] = product
+          pathlib.Path(os.environ['RUNNER_TEMP'], 'playable-job.json').write_text(json.dumps(job))
+          PY
+          # Retry initialization failures in a fresh exporter process, never overwrite a completed body.
+          for attempt in 1 2 3; do
+            echo "Playable extraction attempt $attempt"
+            if xvfb-run -a -e /dev/stderr python3 "$RUNNER_TEMP/batch/run_job.py" "$RUNNER_TEMP/playable-job.json" --cdn eu --product "$ACS_PRODUCT" --export-dir "$RUNNER_TEMP/playable-output" --timeout 1200; then
+              break
+            fi
+            if find "$RUNNER_TEMP/playable-output" -type f -name '*.glb' -print -quit | grep -q .; then
+              echo "::error::Partial export; inspect individual model diagnostics."
+              exit 1
+            fi
+            if [[ "$attempt" == 3 ]]; then exit 1; fi
+            sleep 15
+          done
+          cp "$RUNNER_TEMP/playable-output/customization-metadata.json" customization-metadata.json
+          python3 tools/asset-probe/compact_glb.py "$RUNNER_TEMP/playable-output"
+          python3 tools/asset-probe/inspect_glb.py "$RUNNER_TEMP/playable-output" playable-report.json
+      - name: Collect diagnostic logs
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p probe-diagnostics
+          find "$RUNNER_TEMP/probe-cache" -type f -path '*/runs/*/log.txt' -print0 2>/dev/null | while IFS= read -r -d '' log; do
+            cp "$log" "probe-diagnostics/$(basename "$(dirname "$log")").txt"
+          done
+          if [[ -d "$RUNNER_TEMP/probe-output" ]]; then
+            find "$RUNNER_TEMP/probe-output" -type f -printf '%P %s bytes\n' > probe-diagnostics/file-inventory.txt
+          fi
+      - uses: actions/setup-node@v4
+        if: always() && !cancelled()
+        with:
+          node-version: '22'
+      - name: Prepare temporary automatic model catalog
+        if: success()
+        shell: bash
+        env:
+          ACS_RACE_BATCH: ${{ matrix.races }}
+          ACS_BODY: ${{ matrix.body }}
+          ACS_PRODUCT: ${{ matrix.product }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, shutil, re
+          assets = pathlib.Path('public/assets')
+          manifest = {"version":1,"races":[]}
+          playable = pathlib.Path(os.environ['RUNNER_TEMP']) / 'playable-output'
+          report_path = pathlib.Path('playable-report.json')
+          if not report_path.exists():
+              raise SystemExit('Playable report missing')
+          report = json.loads(report_path.read_text())
+          verified = {m['file']: m for m in report['models'] if m['within_app_size_limit'] and m['skin_count'] and m['image_count'] and m['animation_count']}
+          names = {1:'Human',10:'Blood Elf',4:'Night Elf',86:'Haranir',2:'Orc',5:'Undead',11:'Draenei',3:'Dwarf',7:'Gnome',8:'Troll',6:'Tauren',9:'Goblin',22:'Worgen',24:'Pandaren',27:'Nightborne',28:'Highmountain Tauren',29:'Void Elf',30:'Lightforged Draenei',31:'Zandalari Troll',32:'Kul Tiran',34:'Dark Iron Dwarf',35:'Vulpera',36:"Mag'har Orc",37:'Mechagnome',84:'Earthen',52:'Dracthyr',75:'Visage',23:'Gilnean',95:'High Order Skyborne',96:'Windshaper Skyborne'}
+          metadata = json.loads(pathlib.Path('customization-metadata.json').read_text())
+          for race_id in map(int, os.environ['ACS_RACE_BATCH'].split(',')):
+              race_name = names[race_id]
+              stem = re.sub(r'[^a-zA-Z0-9]+', '-', race_name)
+              bodies = []
+              selection = os.environ.get('ACS_BODY', 'all')
+              labels = ('Dragon',) if race_id == 52 else {'Type 1':('Male',), 'Type 2':('Female',), 'all':('Male','Female')}[selection]
+              for label in labels:
+                  filename = stem + '-' + label + '.glb'
+                  matches = list(playable.rglob(filename))
+                  if len(matches) != 1 or filename not in verified:
+                      raise SystemExit('Missing verified body: ' + filename)
+                  shutil.copyfile(matches[0], assets / filename)
+                  native_label = {'Male':'Type 1','Female':'Type 2','Dragon':'Type 1'}[label]
+                  matches_meta = [m for m in metadata if m['race'] == race_id and m['label'] == native_label]
+                  if len(matches_meta) != 1: raise SystemExit('Missing native metadata: ' + filename)
+                  native = matches_meta[0]
+                  variant_file = stem + '-' + label + '-Variant.glb'
+                  matches_variant = list(playable.rglob(variant_file))
+                  if len(matches_variant) != 1 or variant_file not in verified: raise SystemExit('Missing verified variant: ' + variant_file)
+                  shutil.copyfile(matches_variant[0], assets / variant_file)
+                  bodies.append({"id":label.lower(),"name":label,"customization":native,"appearances":[{"id":"default","name":"Default","url":filename,"customization":native['defaults']},{"id":"variant","name":"Native variant","url":variant_file,"customization":native['variant']['choices']}]})
+              source = "forever" if race_id in (95,96) else "retail"
+              key = "forever:skyborne" if race_id == 95 else "forever:skyborne-windshaper" if race_id == 96 else "retail:" + stem.lower()
+              manifest['races'].append({"id":key,"name":race_name,"source":source,"group":"Forever" if source == "forever" else None,"bodies":bodies})
+          (assets / 'manifest.json').write_text(json.dumps(manifest))
+          print('Temporary catalog:', json.dumps(manifest))
+
+          PY
+      - name: Compile lossless native live material asset
+        run: python3 tools/asset-probe/build_live_materials.py "$RUNNER_TEMP/playable-output" public/assets
+      - name: Render and animate the exported character in the actual app
+        if: success()
+        shell: bash
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: |
+          set -euo pipefail
+          npm install
+          npm install --no-save playwright@1.56.1
+          npx playwright install --with-deps chromium
+          npm run build
+          npx vite preview --host 127.0.0.1 --port 4173 > /tmp/acs-preview.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4173/ > /dev/null; then break; fi
+            sleep 1
+          done
+          node tools/asset-probe/native-live-smoke.cjs
+      # Keep only diagnostic metadata; do not upload game models or textures.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-live-report-${{ matrix.batch }}
+          path: |
+            probe-report.json
+            native-live-report.json
+            live-conversion-report.json
+            playable-report.json
+            customization-metadata.json
+            probe-diagnostics/
+          if-no-files-found: warn

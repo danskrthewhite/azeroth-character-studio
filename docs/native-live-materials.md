@@ -1,0 +1,3 @@
+# Native live material conversion
+
+This diagnostic compiles a native Human Male skin-color variant into a single base GLB with exact original material resources. It rejects geometry/hierarchy/skin differences, unsupported extensions, multi-primitive nodes, and dependent choice changes. It never resamples textures or invents geometry. The browser test requires visibly different pixels, exact reset, unchanged frozen animation time, and zero additional model requests. Only diagnostic metadata is retained; source and generated GLBs are temporary on the runner. This is a material-only first native integration path, not full native hair/geoset or texture-layer compositing. A production source remains unconfigured.
