@@ -1,6 +1,7 @@
+import { verifyGlb, assetCacheKey } from './asset-integrity.js';
 // A provider publishes a versioned manifest of permitted, self-contained GLBs.
 // No third-party endpoint or proprietary file ID is guessed by this client.
-const CACHE = 'acs-models-v1';
+const CACHE = 'acs-models-v2';
 export const MAX_MODEL_BYTES = 512 * 1024 * 1024;
 const MAX_BYTES = MAX_MODEL_BYTES;
 const MAX_MANIFEST_BYTES = 2 * 1024 * 1024;
@@ -24,6 +25,11 @@ function uniqueId(value, seen) {
 function label(value) {
   if (typeof value !== 'string' || !value.trim()) throw new Error('Missing manifest label.');
   return value;
+}
+
+function digestLabel(value) {
+  if (typeof value !== 'string' || !/^[a-f0-9]{64}$/i.test(value)) throw new Error('Invalid asset SHA-256');
+  return value.toLowerCase();
 }
 
 export function parseManifest(data, base) {
@@ -50,6 +56,7 @@ export function parseManifest(data, base) {
             id: uniqueId(appearance.id, appearanceIds),
             name: label(appearance.name),
             url: assetUrl(label(appearance.url), base),
+            ...(appearance.sha256 == null ? {} : { sha256: digestLabel(appearance.sha256) }),
           })),
         };
       }),
@@ -66,23 +73,32 @@ export async function fetchManifest(url, fetcher = fetch) {
   return parseManifest(JSON.parse(new TextDecoder().decode(buffer)), response.url || absolute);
 }
 
-// Cache complete GLBs only. Failed downloads must not replace a working model.
-export async function fetchModel(url, { signal, fetcher = fetch } = {}) {
+// Cache only verified GLBs. A corrupt cached entry is evicted and retried.
+export async function fetchModel(url, { signal, sha256, fetcher = fetch, cacheStorage = globalThis.caches } = {}) {
+  const key = assetCacheKey(url, sha256);
   let cache;
-  try { cache = await globalThis.caches?.open(CACHE); } catch { /* Optional on desktop. */ }
-  const cached = await cache?.match(url);
-  const response = cached || await fetcher(url, { signal, credentials: 'omit' });
-  if (!response.ok) throw new Error('Model unavailable: HTTP ' + response.status);
-  const declared = Number(response.headers.get('content-length') || 0);
-  if (declared > MAX_BYTES) throw new Error('Model exceeds 512 MiB safety limit.');
-  const bytes = await response.arrayBuffer();
-  if (bytes.byteLength > MAX_BYTES || bytes.byteLength < 12 ||
-      new DataView(bytes).getUint32(0, true) !== 0x46546c67) {
-    throw new Error('Invalid or oversized GLB.');
+  try { cache = await cacheStorage?.open(CACHE); } catch { /* Optional on desktop. */ }
+  async function checked(response) {
+    if (!response.ok) throw new Error('Model unavailable: HTTP ' + response.status);
+    const declared = Number(response.headers.get('content-length') || 0);
+    if (declared > MAX_BYTES) throw new Error('Model exceeds 512 MiB safety limit.');
+    const bytes = await response.arrayBuffer();
+    signal?.throwIfAborted();
+    return verifyGlb(bytes, sha256, MAX_BYTES);
   }
-  if (!cached && cache) {
-    try { await cache.put(url, new Response(bytes, { headers: { 'Content-Type': 'model/gltf-binary' } })); }
-    catch { /* Quota limits must not prevent rendering. */ }
+  let cached;
+  try { cached = await cache?.match(key); } catch { /* Continue without cache. */ }
+  if (cached) {
+    try { return await checked(cached); }
+    catch (error) {
+      signal?.throwIfAborted();
+      try { await cache.delete(key); } catch { /* Optional cache. */ }
+    }
   }
+  const bytes = await checked(await fetcher(url, { signal, credentials: 'omit' }));
+  signal?.throwIfAborted();
+  try {
+    await cache?.put(key, new Response(bytes, { headers: { 'Content-Type': 'model/gltf-binary' } }));
+  } catch { /* Quota limits must not prevent rendering. */ }
   return bytes;
 }
