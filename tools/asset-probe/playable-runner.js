@@ -30,7 +30,12 @@ const export_playable = async (job, result) => {
   await sleep(1000);
   await wait_for(targetRace.name + ' body list', () => state.chrCustModels?.length >= 2 &&
     !state.chrModelLoading, 180000);
-  const bodies = [...state.chrCustModels];
+  const allBodies = [...state.chrCustModels];
+  // Dracthyr dragon bodies share the same native model ID. Export it once.
+  const uniqueBodies = race.id === 52 ? allBodies.filter((b, i, a) => a.findIndex(x => x.id === b.id) === i) : allBodies;
+  const requestedBody = process.env.ACS_BODY || 'all';
+  const bodies = uniqueBodies.filter(b => requestedBody === 'all' || b.label === requestedBody);
+  if (!bodies.length) throw new Error('Requested body unavailable: ' + requestedBody);
   log(targetRace.name + ' bodies:', JSON.stringify(bodies));
   const ctx = make_ctx(modules.tab_characters);
   for (const body of bodies) {
@@ -39,7 +44,7 @@ const export_playable = async (job, result) => {
     state.chrCustModelSelection = [body];
     await sleep(1500);
     await wait_for('body ' + body.label, () => !state.chrModelLoading &&
-      !state.isBusy && state.chrCustModelSelection[0]?.id === body.id &&
+      !state.isBusy && state.chrCustModelSelection[0]?.id === body.id && state.chrCustModelSelection[0]?.label === body.label &&
       state.chrModelViewerContext?.getActiveRenderer?.(), 180000);
     await sleep(2000);
     const customization = {
@@ -54,14 +59,15 @@ const export_playable = async (job, result) => {
     fs.writeFileSync(path.join(job.export_dir, 'customization-metadata.json'), JSON.stringify(metadata, null, 2));
     log('Customization metadata:', JSON.stringify(customization));
     const before = Date.now() - 500;
+    log('Starting export:', targetRace.name, body.label, body.id);
     // The pinned tab method starts an async export but does not return its promise.
     ctx.export_character();
     await sleep(1500);
     await wait_for('export ' + body.label, () => !state.isBusy &&
-      files_since(job.export_dir, before).some(f => f.endsWith('.glb')), 180000, 500);
+      files_since(job.export_dir, before).some(f => f.endsWith('.glb')), 600000, 500);
     const outputs = files_since(job.export_dir, before).filter(f => f.endsWith('.glb'));
     if (outputs.length !== 1) throw new Error('Expected one GLB for ' + body.label + ', got ' + outputs.length);
-    const sexLabel = ({ 'Type 1': 'Male', 'Type 2': 'Female' })[body.label];
+    const sexLabel = race.id === 52 ? 'Dragon' : ({ 'Type 1': 'Male', 'Type 2': 'Female' })[body.label];
     if (!sexLabel) throw new Error('Unrecognized body label: ' + body.label);
     const target = path.join(job.export_dir, stem + '-' + sexLabel + '.glb');
     if (outputs[0] !== target) fs.renameSync(outputs[0], target);
