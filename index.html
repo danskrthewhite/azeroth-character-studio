@@ -76,8 +76,9 @@
       </label>
       <p class="note">Drag to rotate, switch to Pan to move the character freely. Pinch or scroll to zoom; two fingers pan and zoom.</p>
       <label>Showcase duration<select id="record-duration"><option value="10">10 seconds</option><option value="30">30 seconds</option><option value="60">60 seconds</option></select></label>
+      <label>Video resolution<select id="video-res"><option value="1920,1080">Full HD · 1920 × 1080</option><option value="1080,1920">Full HD portrait</option><option value="2560,1440">QHD · 2560 × 1440</option><option value="3840,2160">4K · 3840 × 2160</option></select></label>
       <button id="record" disabled>Record showcase</button>
-      <p class="note" id="record-note">Records the live preview at up to 30 FPS in a supported video format.</p>
+      <p class="note" id="record-note">Records at the selected native output size, up to 30 FPS. Device encoder and GPU limits apply. Video uses an opaque backdrop.</p>
       <h2>Photography</h2>
       <label>Studio backdrop
         <select id="backdrop">

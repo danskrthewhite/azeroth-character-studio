@@ -1,0 +1,38 @@
+name: Studio runtime verification
+on:
+  push:
+    branches: ['feature/studio-capture']
+    paths: ['src/export.js','src/capture-config.js','src/main.js','tools/studio-smoke.cjs','.github/workflows/studio-runtime.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser-capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        resolution: ['1920,1080','1080,1920','2560,1440','3840,2160']
+    name: Encode ${{ matrix.resolution }}
+    env:
+      ACS_VIDEO_RES: ${{ matrix.resolution }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npm install --no-save playwright@1.56.1
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          npm run dev -- --port 5173 --strictPort > /tmp/studio-vite.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:5173/ >/dev/null; then break; fi
+            sleep 1
+          done
+          node tools/studio-smoke.cjs

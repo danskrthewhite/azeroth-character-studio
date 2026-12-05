@@ -1,7 +1,8 @@
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createScene, disposeModel } from './scene.js';
 import { AnimationPlayer } from './animation.js';
-import { renderPng, savePng, screenshotName, recordShowcase } from './export.js';
+import { renderPng, savePng, screenshotName, recordShowcase, createVideoSurface } from './export.js';
+import { videoPreset } from './capture-config.js';
 import { saveSettings, restoreSettings } from './settings.js';
 import { mergeCatalog } from './catalog.js';
 import { initOutfitLibrary } from './outfit-library.js';
@@ -21,6 +22,8 @@ let requestId = 0;
 let exporting = false;
 let stopRecording = null;
 let recordingBusy = false;
+let videoSurface = null;
+let recordingRenderError = null;
 let catalog = mergeCatalog([]);
 let pendingDownload = null;
 
@@ -133,6 +136,10 @@ $('drag-mode').onclick = () => {
   view.setDragMode(pan ? 'pan' : 'rotate');
 };
 function finishRecording() {
+  videoSurface?.dispose();
+  videoSurface = null;
+  recordingRenderError = null;
+  $('video-res').disabled = $('record-duration').disabled = false;
   stopRecording = null;
   recordingBusy = false;
   $('record').textContent = 'Record showcase';
@@ -147,14 +154,21 @@ $('record').onclick = () => {
   }
   if (!model || recordingBusy) return;
   try {
-    stopRecording = recordShowcase(view.renderer.domElement, Number($('record-duration').value), async (blob, extension) => {
+    const preset = videoPreset($('video-res').value);
+    videoSurface = createVideoSurface(view.scene, view.camera, preset, $('grayscale').checked);
+    recordingRenderError = null;
+    stopRecording = recordShowcase(videoSurface.canvas, Number($('record-duration').value), async (blob, extension) => {
+      videoSurface?.dispose();
+      videoSurface = null;
       try {
-        const name = screenshotName($('name').value, view.renderer.domElement.width, view.renderer.domElement.height).replace(/\.png$/, '.' + extension);
+        if (recordingRenderError) throw recordingRenderError;
+        const name = screenshotName($('name').value, preset.width, preset.height).replace(/\.png$/, '.' + extension);
         await savePng(blob, name);
         status('Showcase video saved.');
       } catch (error) { status('Video export failed: ' + error.message); }
       finally { finishRecording(); }
-    }, error => { finishRecording(); status(error.message); });
+    }, error => { finishRecording(); status(error.message); }, preset.bitrate);
+    $('video-res').disabled = $('record-duration').disabled = true;
     recordingBusy = true;
     $('record').textContent = 'Stop recording';
     status('Recording showcase...');
@@ -276,4 +290,8 @@ view.renderer.setAnimationLoop(time => {
   if (player?.playing) $('time').value = player.time;
   view.controls.update(delta);
   view.renderer.render(view.scene, view.camera);
+  if (videoSurface && !recordingRenderError) {
+    try { videoSurface.render(); }
+    catch (error) { recordingRenderError = error; stopRecording?.(); }
+  }
 });
