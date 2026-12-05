@@ -1,1 +1,66 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Azeroth Character Studio</title><link rel="stylesheet" href="/src/style.css"></head><body><header><strong>AZEROTH <span>CHARACTER STUDIO</span></strong><small>0.1 • Asset preview</small></header><main><section id="stage"><div id="empty">Import a character model<br><small>GLB exported from your game assets</small></div><div id="status" role="status">No model loaded</div></section><aside><h2>Character</h2><label>Import character (.glb)<input id="file" type="file" accept=".glb"></label><label>Character name<input id="name" value="My character"></label><label>Appearance variants<select id="variants"></select></label><p class="note">Variants are exported appearances, not individual WoW customization options.</p><h2>Animation</h2><label>Clip<select id="clip"></select></label><div class="buttons"><button id="play">Play</button><button id="reset">Reset pose</button></div><label>Timeline<input id="time" type="range" min="0" max="1" step="0.001" value="0"></label><label>Speed<select id="speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label><label><input id="loop" type="checkbox" checked> Loop animation</label><h2>Photography</h2><label>Background<input id="bg" type="color" value="#171e29"></label><label><input id="transparent" type="checkbox"> Transparent PNG</label><label>Light intensity<input id="light" type="range" min="0.2" max="4" step="0.1" value="2"></label><label>Resolution<select id="res"><option value="1920,1080">Full HD · 1920 × 1080</option><option value="1080,1920">Full HD portrait</option><option value="2560,1440">QHD</option><option value="3840,2160">4K</option></select></label><button id="shot" class="primary">Export PNG</button><button id="camera">Reset camera</button><div class="buttons"><button id="save">Save settings</button><button id="restore">Restore settings</button></div></aside></main><script type="module" src="/src/main.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Azeroth Character Studio</title>
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <header>
+    <strong>AZEROTH <span>CHARACTER STUDIO</span></strong>
+    <small>0.1.1 · Asset preview</small>
+  </header>
+  <main>
+    <!-- The renderer mounts its canvas here, behind the import prompt. -->
+    <section id="stage" aria-label="3D character preview">
+      <div id="empty">Import a character model<br><small>GLB exported from your game assets</small></div>
+      <div id="status" role="status">No model loaded</div>
+    </section>
+    <aside aria-label="Character studio controls">
+      <h2>Character</h2>
+      <label>Import character (.glb)<input id="file" type="file" accept=".glb"></label>
+      <label>Character name<input id="name" value="My character"></label>
+      <label>Imported appearances<select id="variants"></select></label>
+      <p class="note">Imported models are not individual WoW customization options.</p>
+
+      <h2>Animation</h2>
+      <label>Clip<select id="clip"></select></label>
+      <div class="buttons">
+        <button id="play" disabled>Play</button>
+        <button id="reset" disabled>Reset pose</button>
+      </div>
+      <label>Timeline<input id="time" type="range" min="0" max="1" step="0.001" value="0" disabled></label>
+      <label>Speed
+        <select id="speed">
+          <option value="0.25">0.25×</option>
+          <option value="0.5">0.5×</option>
+          <option value="1" selected>1×</option>
+          <option value="2">2×</option>
+        </select>
+      </label>
+      <label><input id="loop" type="checkbox" checked> Loop animation</label>
+
+      <h2>Photography</h2>
+      <label>Background<input id="bg" type="color" value="#171e29"></label>
+      <label><input id="transparent" type="checkbox"> Transparent PNG</label>
+      <label>Light intensity<input id="light" type="range" min="0.2" max="4" step="0.1" value="2"></label>
+      <label>Resolution
+        <select id="res">
+          <option value="1920,1080">Full HD · 1920 × 1080</option>
+          <option value="1080,1920">Full HD portrait</option>
+          <option value="2560,1440">QHD · 2560 × 1440</option>
+          <option value="3840,2160">4K · 3840 × 2160</option>
+        </select>
+      </label>
+      <button id="shot" class="primary" disabled>Export PNG</button>
+      <button id="camera">Reset camera</button>
+      <div class="buttons">
+        <button id="save">Save settings</button>
+        <button id="restore">Restore settings</button>
+      </div>
+    </aside>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
