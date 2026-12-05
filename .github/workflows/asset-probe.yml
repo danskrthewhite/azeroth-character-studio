@@ -165,7 +165,23 @@ jobs:
           assets = pathlib.Path('public/assets')
           shutil.copyfile(candidates[0], assets / 'taunka-test.glb')
           manifest = {"version":1,"races":[{"id":"npc:taunka","name":"Taunka","source":"npc","bodies":[{"id":"spirit","name":"NPC spirit","appearances":[{"id":"107314","name":"Friendly Taunka Spirit","url":"taunka-test.glb"}]}]}]}
+          playable = pathlib.Path(os.environ['RUNNER_TEMP']) / 'playable-output'
+          report_path = pathlib.Path('playable-report.json')
+          if report_path.exists():
+              report = json.loads(report_path.read_text())
+              verified = {m['file']: m for m in report['models'] if m['within_app_size_limit'] and m['skin_count'] and m['image_count'] and m['animation_count']}
+              bodies = []
+              for label in ('Male', 'Female'):
+                  filename = 'Human-' + label + '.glb'
+                  matches = list(playable.rglob(filename))
+                  if len(matches) == 1 and filename in verified:
+                      shutil.copyfile(matches[0], assets / filename)
+                      bodies.append({"id":label.lower(),"name":label,"appearances":[{"id":"default","name":"Default","url":filename}]})
+              if bodies:
+                  manifest['races'].append({"id":"retail:human","name":"Human","source":"retail","bodies":bodies})
           (assets / 'manifest.json').write_text(json.dumps(manifest))
+          print('Temporary catalog:', json.dumps(manifest))
+
           PY
       - name: Render and animate the exported character in the actual app
         if: always() && !cancelled()
