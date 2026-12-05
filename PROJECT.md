@@ -7,6 +7,7 @@ Private personal-use visual character studio for Android and desktop. No gamepla
 - Automatically load authentic models and textures, without user-side manual imports.
 - All available playable races and body forms, including Haranir, plus Taunka and Forever Skyborne Elves where supported by verified client data.
 - Expose Death Knight and Demon Hunter visual customization variants, not gameplay classes.
+- Preserve authentic animated eye textures, emissive materials, blend modes and particles where the client supplies them. Material-effect playback must be independently pausable and seekable, with a freeze-all option for photography. Static glow alone is not acceptance of animated effects.
 - Discover real customization choices and animation sequences from each model. Include idle, dance, flirt, other emotes, attacks and casting where available.
 - Equip visual armor and weapons without gameplay restrictions. Respect only technical mesh and attachment compatibility.
 - Filter and sort equipment by expansion, original year, patch where known, item level, required level, armor material, slot, weapon subtype, handedness, quality and name/ID. Do not invent missing metadata.
