@@ -51,8 +51,20 @@ const export_playable = async (job, result) => {
       !state.isBusy && state.chrCustModelSelection[0]?.id === body.id && state.chrCustModelSelection[0]?.label === body.label &&
       state.chrModelViewerContext?.getActiveRenderer?.(), 180000);
     await sleep(2000);
+    // Extract the native attachment points and their parent bone pivots in
+    // the same renderer coordinate convention as getAttachmentTransform.
+    const renderer=state.chrModelViewerContext.getActiveRenderer();
+    const attachments=[];
+    for(const id of [0,1,2,5,6,9,10,11,12,26,27,28,30,31,32,33,53,54]){
+      const attachment=renderer.m2?.getAttachmentById?.(id)??renderer.skelLoader?.getAttachmentById?.(id);
+      if(!attachment)continue;
+      const bone=renderer.bones?.[attachment.bone];
+      const position=Array.from(attachment.position??[]),pivot=Array.from(bone?.pivot??[]);
+      if(!Number.isSafeInteger(attachment.bone)||attachment.bone<0||position.length!==3||pivot.length!==3||![...position,...pivot].every(Number.isFinite))throw Error('Invalid native attachment '+id);
+      attachments.push({id,bone:attachment.bone,position,pivot});
+    }
     const customization = {
-      race: race.id, body: body.id, label: body.label,
+      race: race.id, body: body.id, label: body.label, attachments,
       options: state.chrCustOptions.map(o => ({
         id: o.id, label: o.label ?? o.name,
         choices: (state.optionToChoices?.get(o.id) || []).map(c => ({ id: c.id, label: c.label ?? c.name }))

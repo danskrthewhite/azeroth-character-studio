@@ -3,7 +3,10 @@ on:
   push:
     branches: [feature/provider-bootstrap]
     paths:
-      - 'tools/asset-probe/**'
+      - 'tools/asset-probe/live-material-runner.js'
+      - 'tools/asset-probe/compile_native_attachments.py'
+      - 'tools/asset-probe/build_live*.py'
+      - 'tools/asset-probe/native-live-smoke.cjs'
       - '.github/workflows/native-live-material.yml'
   workflow_dispatch:
 permissions:
@@ -205,6 +208,7 @@ jobs:
           cp "$RUNNER_TEMP/playable-output/customization-metadata.json" customization-metadata.json
           python3 tools/asset-probe/compact_glb.py "$RUNNER_TEMP/playable-output"
           python3 tools/asset-probe/inspect_glb.py "$RUNNER_TEMP/playable-output" playable-report.json
+          python3 tools/asset-probe/compile_native_attachments.py "$RUNNER_TEMP/playable-output"
       - name: Collect diagnostic logs
         if: always()
         shell: bash
