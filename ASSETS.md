@@ -89,3 +89,19 @@ authorized exports. Check rigid armor fit for clipping, scale and orientation
 through supported animations. For weapons, verify fit and movement in every
 declared pose, including transitions between drawn and sheathed. Use a direct
 recipient mapping when any transform or attachment node needs to differ.
+
+## Equipment acquisition
+
+A v1 item catalog can include an optional `acquisition` array on each
+appearance. Each value describes a provider-verified origin for that exact
+appearance. The supported values are `bazaar` and `trading-post`.
+
+```json
+{"appearanceId":101,"displayId":201,"modifierId":1,"acquisition":["bazaar","trading-post"]}
+```
+
+Omit the field for unknown provenance. A null value or empty array also means
+unknown. Use only confirmed origins for each variant. Keep the original game
+source and item, appearance, display and modifier IDs in outfit references.
+Origin metadata records where an appearance has been offered. Monthly rotations,
+current availability and reward requirements need separate provider evidence.

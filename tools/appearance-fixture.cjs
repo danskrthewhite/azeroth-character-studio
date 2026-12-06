@@ -75,7 +75,7 @@ if (process.env.ACS_EFFECT_FIXTURE !== '1') {
 if(process.env.ACS_ITEM_FIXTURE==='1'){
  fs.writeFileSync(path.join(dir,'item-sources.json'),JSON.stringify({version:1,sources:[{source:'retail',url:'fixture-retail.json'},{source:'forever',url:'fixture-forever.json'}]}));
  const make=(source,items)=>fs.writeFileSync(path.join(dir,'fixture-'+source+'.json'),JSON.stringify({version:1,source,items}));
- make('retail',[{id:42,name:'Fixture bow',slots:['mainHand','ranged'],weaponType:'bow',itemLevel:50,requiredLevel:20,expansionId:0,appearances:[{appearanceId:100,displayId:200,modifierId:0},{appearanceId:101,displayId:201,modifierId:1}]},{id:43,name:'Fixture helmet',slots:['head'],appearances:[{appearanceId:102,displayId:202}]}]);
+ make('retail',[{id:42,name:'Fixture bow',slots:['mainHand','ranged'],weaponType:'bow',itemLevel:50,requiredLevel:20,expansionId:0,appearances:[{appearanceId:100,displayId:200,modifierId:0,acquisition:['bazaar']},{appearanceId:101,displayId:201,modifierId:1,acquisition:['trading-post']},{appearanceId:103,displayId:203,modifierId:2}]},{id:43,name:'Fixture helmet',slots:['head'],appearances:[{appearanceId:102,displayId:202}]}]);
  make('forever',[{id:42,name:'Forever bow',slots:['ranged'],appearances:[{appearanceId:300,displayId:400,modifierId:0}]}]);
 }
 

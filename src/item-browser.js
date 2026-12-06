@@ -1,4 +1,4 @@
-import { queryItems,itemReference } from './item-catalog.js';
+import { ACQUISITION_LABELS,queryItems,itemReference } from './item-catalog.js';
 import { itemSources,loadItemSource } from './item-provider.js';
 const PAGE=24;
 const KEYS=['expansionId','expansion','patch','year','material','weaponType','handedness','quality'];
@@ -10,7 +10,24 @@ export function initItemBrowser($,onPick){
   for(const entry of entries)source.add(new Option(entry.label,entry.source));
   const controls=new Map();
   for(const key of KEYS){const label=document.createElement('label');label.textContent=labels[key];const select=document.createElement('select');select.dataset.filter=key;label.append(select);$('item-filters').append(label);controls.set(key,select);select.onchange=()=>{offset=0;render();};}
+  const acquisitionLabel = document.createElement('label');
+  acquisitionLabel.textContent = 'Acquisition';
+  acquisitionLabel.id = 'item-acquisition-filter';
+  acquisitionLabel.hidden = true;
+  const acquisition = document.createElement('select');
+  acquisition.dataset.filter = 'acquisition';
+  acquisition.onchange = () => {offset=0;render();};
+  acquisitionLabel.append(acquisition);
+  $('item-filters').append(acquisitionLabel);
   function fillFilters(){
+    const origins = new Set(catalog.items.flatMap(item =>
+      item.appearances.flatMap(appearance => appearance.acquisition ?? ['unknown'])));
+    acquisition.replaceChildren(new Option('All',''));
+    for (const [origin, label] of Object.entries(ACQUISITION_LABELS)) {
+      if (origins.has(origin)) acquisition.add(new Option(label,origin));
+    }
+    acquisitionLabel.hidden = acquisition.options.length === 1;
+    if (!acquisitionLabel.hidden && origins.has('unknown')) acquisition.add(new Option('Unknown','unknown'));
     const available=catalog.items.filter(i=>i.slots.includes(slot));
     for(const [key,select] of controls){
       const values=[...new Set(available.map(i=>i[key]).filter(v=>v!=null))].sort((a,b)=>typeof a==='number'&&typeof b==='number'?a-b:String(a).localeCompare(String(b)));
@@ -21,6 +38,7 @@ export function initItemBrowser($,onPick){
   }
   function filters(){
     const f={slot,search:$('item-search').value,sort:$('item-sort').value};
+    if (acquisition.value) f.acquisition = acquisition.value;
     for(const [key,select] of controls)if(select.value)f[key]=JSON.parse(select.value);
     for(const key of ['minItemLevel','maxItemLevel','minRequiredLevel','maxRequiredLevel']){const field=$(key);if(field.value!==''&&Number.isFinite(field.valueAsNumber))f[key]=field.valueAsNumber;}
     return f;
@@ -38,12 +56,14 @@ export function initItemBrowser($,onPick){
       const meta=document.createElement('small');meta.textContent=['#'+item.id,item.material,item.weaponType,item.itemLevel==null?null:'ilvl '+item.itemLevel,item.requiredLevel==null?null:'Requires '+item.requiredLevel,item.expansion|| (item.expansionId==null?null:'Expansion '+item.expansionId)].filter(Boolean).join(' · ');
       const variant=document.createElement('select');variant.setAttribute('aria-label',item.name+' appearance');
       item.appearances.forEach((a,i)=>variant.add(new Option('Appearance '+a.appearanceId+(a.modifierId==null?'':' · modifier '+a.modifierId)+' · display '+a.displayId,String(i))));
-      const choose=document.createElement('button');choose.type='button';choose.textContent='Select';choose.onclick=()=>{onPick(slot,itemReference(catalog,item,item.appearances[Number(variant.value)]),item.name);close();};
+      const choose=document.createElement('button');choose.type='button';choose.textContent='Select';choose.onclick=()=>{onPick(slot,itemReference(catalog,catalog.byId.get(item.id),item.appearances[Number(variant.value)]),item.name);close();};
       card.append(title,meta,variant,choose);results.append(card);
     }
   }
   function close(){request++;controller?.abort();panel.hidden=true;catalog=null;results.replaceChildren();}
   async function load(){
+    acquisition.value = '';
+    acquisitionLabel.hidden = true;
     const entry=entries.find(e=>e.source===source.value),token=++request;
     controller?.abort();controller=new AbortController();catalog=null;results.replaceChildren();$('item-prev').disabled=$('item-next').disabled=true;
     if(!entry){status.textContent='No authorized equipment catalog is configured. Existing outfit references are unchanged.';return;}

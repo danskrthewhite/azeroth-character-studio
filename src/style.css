@@ -107,6 +107,7 @@ body:not(.studio-mode):not(.appearance-mode) .view-tools{right:116px;top:10px;bo
 @media(max-width:700px){#gear-weapons .gear-entry{grid-template-columns:minmax(0,1fr) 32px}.weapon-toggle{min-height:44px}}
 
 #item-browser[hidden]{display:none}
+#item-acquisition-filter[hidden]{display:none}
 #item-browser{border-bottom:1px solid #465160;padding-bottom:14px}
 #item-results{display:grid;gap:8px;grid-template-columns:1fr}
 #item-results.item-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}

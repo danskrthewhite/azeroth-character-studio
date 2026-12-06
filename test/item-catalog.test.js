@@ -25,3 +25,38 @@ test('native reference retains source, exact variant and modifier zero',()=>{
  assert.deepEqual(itemReference(c,i,i.appearances[1]),{source:'retail',itemId:1,appearanceId:4,displayId:5,modifierId:1});
  assert.throws(()=>itemReference(c,i,{appearanceId:4,displayId:5}));
 });
+
+test('acquisition is optional and scoped to each exact appearance',()=>{
+ const mixed = {...item,appearances:[
+  {...item.appearances[0],acquisition:['bazaar','trading-post','bazaar']},
+  {appearanceId:4,displayId:5,modifierId:1,acquisition:['trading-post']},
+  {appearanceId:6,displayId:7,acquisition:[]},
+ ]};
+ const parse = items => parseItemCatalog({version:1,source:'retail',items});
+ const catalog = parse([mixed]);
+ const parsed = catalog.byId.get(1);
+ assert.deepEqual(parsed.appearances.map(a=>a.acquisition),[['bazaar','trading-post'],['trading-post'],null]);
+ assert.equal(parse([item]).byId.get(1).appearances[0].acquisition,null);
+ assert.deepEqual(itemReference(catalog,parsed,parsed.appearances[1]),
+  {source:'retail',itemId:1,appearanceId:4,displayId:5,modifierId:1});
+ assert.throws(()=>parse([{...item,appearances:[{...item.appearances[0],acquisition:['vendor']}]}]),/Invalid appearance acquisition/);
+});
+
+test('acquisition filters variants before item pagination and composes with slot and search',()=>{
+ const bazaar = {...item.appearances[0],acquisition:['bazaar']};
+ const tradingPost = {appearanceId:4,displayId:5,acquisition:['trading-post']};
+ const catalog = parseItemCatalog({version:1,source:'retail',items:[
+  item,{...item,id:2,name:'Origin sword',appearances:[bazaar,tradingPost]},
+  {...item,id:3,name:'Origin shield',slots:['offHand'],appearances:[tradingPost]},
+  {...item,id:4,name:'Origin axe',appearances:[tradingPost]},
+ ]});
+ const filters = {acquisition:'trading-post',slot:'mainHand',search:'origin'};
+ const result = queryItems(catalog,filters,1,1);
+ assert.equal(result.total,2);
+ assert.equal(result.items[0].id,2);
+ assert.deepEqual(result.items[0].appearances.map(a=>a.appearanceId),[4]);
+ assert.equal(itemReference(catalog,catalog.byId.get(2),result.items[0].appearances[0]).displayId,5);
+ assert.equal(queryItems(catalog,{acquisition:'bazaar'}).items[0].appearances.length,1);
+ assert.deepEqual(queryItems(catalog,{acquisition:'unknown'}).items.map(i=>i.id),[1]);
+ assert.equal(queryItems(catalog,{search:'Origin sword'}).items[0].appearances.length,2);
+});
