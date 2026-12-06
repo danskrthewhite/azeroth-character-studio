@@ -11,9 +11,9 @@
 
 ## Active Sprint — playable character saves
 
-1. [ ] Extend src/character-presets.js and test/character-presets.test.js to round-trip stable catalog race/body/appearance IDs, including fixed playable appearances, while reading existing v1 records. Verify with `node --test test/character-presets.test.js`.
-2. [ ] Wire named character saving and selection into index.html, src/main.js and src/outfit-library.js. Capture the displayed playable appearance, native choices and current outfit. Restore only resolvable selections and surface unavailable records without partially applying them. Verify with `npm run check && npm run build`.
-3. [ ] Extend tools/character-screen-smoke.cjs to save, change, reload and restore a character and its outfit on both viewports. In a disposable checkout with Playwright/Chromium installed run `node tools/appearance-fixture.cjs && npm run build`, serve with `npx vite preview --host 127.0.0.1 --port 4173 --strictPort`, then run `node tools/character-screen-smoke.cjs`.
+1. [x] Extend src/character-presets.js and test/character-presets.test.js to round-trip stable catalog race/body/appearance IDs, including fixed playable appearances, while reading existing v1 records. Verify with `node --test test/character-presets.test.js`.
+2. [x] Wire named character saving and selection into index.html, src/main.js and src/outfit-library.js. Capture the displayed playable appearance, native choices and current outfit. Restore only resolvable selections and surface unavailable records without partially applying them. Verify with `npm run check && npm run build`.
+3. [x] Extend tools/character-screen-smoke.cjs to save, change, reload and restore a character and its outfit on both viewports. In a disposable checkout with Playwright/Chromium installed run `node tools/appearance-fixture.cjs && npm run build`, serve with `npx vite preview --host 127.0.0.1 --port 4173 --strictPort`, then run `node tools/character-screen-smoke.cjs`.
 
 ## Remaining milestones
 
@@ -22,7 +22,10 @@
 
 ## Sol Execution Log
 
-No SOL tasks executed under this plan yet.
+2026-12-06 — SOL completed all three tasks. Verified implementation: 29d118ccec4786a70c63976fcada3b189e5c0fe9 (identical tree to local browser-tested c23196f).
+1. `node --test test/character-presets.test.js` passed 3/3, including a fixed appearance and a v1 record in the same library.
+2. `npm run check && npm run build` passed all 38 tests and the production build. Saves use displayed playable identity and source-scoped equipment. Restore preflights selections before changing the editor.
+3. Disposable worktree: `node tools/appearance-fixture.cjs && npm run build`, Vite preview on 127.0.0.1:4173, then `node tools/character-screen-smoke.cjs`. Repeated with `ACS_ITEM_FIXTURE=1`. All four runs passed (1200×900 and 390×844, plain and equipment fixtures). Verified reload, native color, unavailable appearance, slot visibility, weapon positions, and exact bow variant with the item fixture. Used Playwright with a workspace-installed Chromium executable. No sprint blockers.
 
 ## Astra QA Verdict
 
