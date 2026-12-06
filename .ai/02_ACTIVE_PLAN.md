@@ -127,6 +127,8 @@ Implementation `a01da29596b55a3f3bebc8f644e2442857b794a1` matches the locally te
 2. The same job assembled the temporary v1 catalog from the verified records. All four complete selections and GLB SHA-256 digests were distinct. Digest prefixes: default `c796d5f3`, Skin Color `7d88366f`, Hair Style `61583416`, combined `773c0cac`. Game binaries remained runner-local. Manual single-option mode remains available via the workflow input.
 3. `node --check tools/asset-probe/render-smoke.cjs` passed. The gated editor smoke reported `nativeCombinedOrderIndependent: true` and `nativeDefaultRestored: true`. Both orders matched the combined appearance and its canvas pixels, and reset restored the original pixels after each order. `npm run check && npm run build` passed all 45 tests and the production build. Independent GitHub feature checks run 47714384149 passed.
 
+GitHub independent feature checks run 47715376558 passed on handoff 31525d3.
+
 All three tasks verified. Authentic evidence covers one Retail body and the recorded combination.
 
 ## Astra QA Verdict
