@@ -110,6 +110,8 @@ Implementation `f518cfd674c4e4daf9b0c2b9a515a125ef6a7a55` matches the locally te
 2. The same run used `tools/assemble-character-catalog.mjs` to validate and assemble one temporary v1 catalog containing the two local GLBs. CI confirmed distinct SHA-256 digests and loaded each appearance through the app. Workflow artifacts contain diagnostic metadata only.
 3. `node --check tools/asset-probe/render-smoke.cjs` passed. The authentic editor smoke in job 146251134908 reported `nativeVariantChanged: true` and `nativeDefaultRestored: true` at the same camera and animation pose. The feature run 47703015517 passed. Local `npm run check && npm run build` passed all 45 tests and the production build.
 
+GitHub independent feature checks run 47703667240 passed on handoff 68eea2a.
+
 All three tasks verified. Authentic evidence covers one Retail body and one native option.
 
 ## Astra QA Verdict
