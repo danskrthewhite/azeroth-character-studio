@@ -9,7 +9,13 @@
 - [x] Local character preset validation and storage helpers. NPC Studio browsing, animation and PNG capture are present on PR #10.
 - [x] Automated component and browser checks. Project records prior Android and Windows prototype builds.
 
-## Active Sprint — update equipment catalogs without rebuilding
+## Active Sprint — verify one authentic playable customization end to end
+
+1. [ ] Inspect origin/feature/authentic-variants and the existing extraction workflow before editing. In tools/asset-probe/playable-runner.js and .github/workflows/asset-probe.yml, reuse the verified exporter path for one Retail playable body, its default appearance and one genuinely different native choice. Preserve native choice IDs and source build. Verify the runner syntax and run the gated probe for that body. Record the run or exact source/access blocker.
+2. [ ] Use the two verified exports to assemble a temporary v1 character catalog with the native choices and exact appearances (tools/assemble-character-catalog.mjs, tools/asset-probe/ and ASSETS.md). Reuse existing assembly and validation; change tools only where needed. Verify local GLB digests and that each choice resolves to its intended export. Keep game binaries out of Git and public artifacts.
+3. [ ] Drive the existing playable UI against that temporary catalog in tools/asset-probe/render-smoke.cjs or the existing authentic-variants smoke path. Select the alternate choice, verify a visible model change, restore the default and verify its original pixels. Record source build, IDs, CI run and outcome in the execution log; run `npm run check && npm run build`. If authorized exports are unavailable, record the blocker and stop before claiming authentic verification.
+
+## Previous sprint — update equipment catalogs without rebuilding
 
 1. [x] Define and validate a hosted equipment catalog containing the item-source index and attachment manifest. Reuse src/item-provider.js and src/equipment-assets.js parsers and inspect the existing feature/provider-bootstrap work before adding helpers. Document the contract in ASSETS.md. Test relative URLs, malformed sections, compatible bodies, and unchanged bundled defaults in test/equipment-renderer.test.js or a focused provider test. Verify with `npm run check`.
 2. [x] Connect catalog loading, refresh, and bundled reset in index.html, src/main.js, src/item-browser.js, src/outfit-library.js and src/equipment-renderer.js. Validate both indexes before replacing either. Invalidate stale in-flight work and cached source data on revision changes, preserve saved outfit references, and refresh already-equipped assets even when their item IDs stay the same. Keep v1 hosted character catalogs working. Run `npm run check && npm run build`.
@@ -99,4 +105,6 @@ No implementation blockers. Browser coverage is synthetic. Authentic equipment c
 
 ## Astra QA Verdict
 
-PASS on ebd7ae0, implementation 42662fb. Origin filtering is per appearance, composes with existing filters before pagination, and preserves the exact source-scoped reference on equip. Source switches reset the acquisition control. No blocking maintainability findings. ASTRA reran all 43 tests and the production build. Verified passing GitHub implementation runs 47679223334 and 47679223386 and handoff run 47683568930. Browser coverage uses synthetic records. Authentic membership and month-specific availability still require provider evidence.
+PASS on implementation 0920ece, final handoff a0155e4. Both indexes validate before installation. Source refresh invalidates prior loads, rebuilds attachment state, and keeps saved item references. The desktop/mobile fixture exercises same-URL replacement, a new Trading Post variant, malformed refresh and bundled reset. No blocking maintainability findings.
+
+ASTRA reran all 45 tests and the production build. Verified successful implementation runs 47684809144 and 47684809162 and final handoff run 47699023166. Real item membership, live monthly availability and physical-device behavior remain unverified.
