@@ -1,4 +1,5 @@
 import { EQUIPMENT_SLOTS, filterItems } from './equipment.js';
+import {parseCosmeticCollections,matchingCosmetics} from './cosmetic-sources.js';
 
 // Versioned provider contract: real native IDs, unknown metadata stays null.
 export function parseItemCatalog(data) {
@@ -19,12 +20,16 @@ export function parseItemCatalog(data) {
       material:optionalText(item.material), weaponType:optionalText(item.weaponType), handedness:optionalText(item.handedness),
       quality:typeof item.quality==='string'?optionalText(item.quality):optionalNumber(item.quality) };
   });
-  return {source:data.source, items, byId:new Map(items.map(item=>[item.id,item]))};
+  const byId=new Map(items.map(item=>[item.id,item]));
+  const cosmetics=parseCosmeticCollections(data.cosmetics,data.source,byId);
+  for(const item of items)item.cosmetics=cosmetics.byItem.get(item.id)??[];
+  return {source:data.source,items,byId,cosmetics};
 }
 export function queryItems(catalog, filters={}, offset=0, limit=100) {
   if (!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>500) throw new Error('Invalid page');
   const candidates = filters.patch == null ? catalog.items : catalog.items.filter(item=>item.patch===filters.patch);
-  const matches = filterItems(candidates,filters);
+  const scoped=filters.acquisition!=null||filters.rewardMonth!=null||filters.collection!=null?candidates.filter(i=>matchingCosmetics(i,filters).length):candidates;
+  const matches = filterItems(scoped,filters);
   return {total:matches.length,items:matches.slice(offset,offset+limit)};
 }
 

@@ -65,6 +65,12 @@ const export_item_catalog = async (job, result) => {
       quality:nonnegative(row.OverallQualityID),expansionId:nonnegative(row.ExpansionID),iconFileDataId:nonnegative(native?.IconFileDataID),expansion:null,patch:null,year:null});
   }
   // Older products need not have multiple modifier rows per item. Require actual resolved equipment, not a Retail-specific distribution.
+  // Discover collection schemas without guessing vendor membership from names.
+  const collectionTables={};
+  for(const table of ['TransmogSet','TransmogSetItem','TransmogSetGroup','ItemXItemEffect','ItemEffect','SpellEffect','PerksVendorItem','PerksVendorCategory','PerksActivity','PerksActivityTag','PlayerCondition']){
+    try{if(!db[table]?.getAllRows){collectionTables[table]={available:false};continue;}const rows=await db[table].getAllRows();collectionTables[table]={available:true,count:rows.size,fields:Object.keys(rows.values().next().value??{})};}catch(error){collectionTables[table]={available:false,error:String(error.message).slice(0,200)};}
+  }
+  diagnostics.cosmeticCollectionTables=collectionTables;
   const output={version:1,source:process.env.ACS_PRODUCT==='wowf'?'forever':'retail',items:catalog};
   fs.writeFileSync(path.join(job.export_dir,'item-catalog.json'),JSON.stringify(output));
   const summary={...diagnostics,ranged:catalog.filter(i=>i.slots.includes('ranged')).length,items:catalog.length,appearances:catalog.reduce((n,i)=>n+i.appearances.length,0),multipleAppearances:catalog.filter(i=>i.appearances.length>1).length,unresolved,fieldNames:Object.keys(sparse.values().next().value||{})};

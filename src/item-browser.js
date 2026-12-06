@@ -1,9 +1,10 @@
 import bundledSources from '../public/assets/item-sources.json';
 import { queryItems,itemReference } from './item-catalog.js';
 import { itemSources,loadItemSource } from './item-provider.js';
+import {cosmeticAppearanceMatches} from './cosmetic-sources.js';
 const PAGE=24;
-const KEYS=['expansionId','expansion','patch','year','material','weaponType','handedness','quality'];
-const labels={expansionId:'Expansion ID',expansion:'Expansion',patch:'Patch',year:'Year',material:'Armor material',weaponType:'Weapon type',handedness:'Handedness',quality:'Quality'};
+const KEYS=['expansionId','expansion','patch','year','material','weaponType','handedness','quality','acquisition','rewardMonth','collection'];
+const labels={expansionId:'Expansion ID',expansion:'Expansion',patch:'Patch',year:'Year',material:'Armor material',weaponType:'Weapon type',handedness:'Handedness',quality:'Quality',acquisition:'Acquisition source',rewardMonth:'Reward month',collection:'Cosmetic collection'};
 export function initItemBrowser($,onPick){
   const panel=$('item-browser'),source=$('item-source'),results=$('item-results'),status=$('item-browser-status');
   const catalogs=new Map();let entries=[],catalog=null,slot=null,offset=0,request=0,controller=null;
@@ -14,9 +15,9 @@ export function initItemBrowser($,onPick){
   function fillFilters(){
     const available=catalog.items.filter(i=>i.slots.includes(slot));
     for(const [key,select] of controls){
-      const values=[...new Set(available.map(i=>i[key]).filter(v=>v!=null))].sort((a,b)=>typeof a==='number'&&typeof b==='number'?a-b:String(a).localeCompare(String(b)));
+      const values=[...new Set(available.flatMap(i=>key==='acquisition'?i.cosmetics.map(t=>t.acquisition):key==='rewardMonth'?i.cosmetics.map(t=>t.month):key==='collection'?i.cosmetics.map(t=>t.collection):[i[key]]).filter(v=>v!=null))].sort((a,b)=>typeof a==='number'&&typeof b==='number'?a-b:String(a).localeCompare(String(b)));
       select.replaceChildren(new Option('All',''));
-      for(const value of values)select.add(new Option(String(value),JSON.stringify(value)));
+      for(const value of values)select.add(new Option(key==='collection'?(catalog.cosmetics.collections.find(c=>c.id===value)?.name??value):String(value),JSON.stringify(value)));
       select.disabled=!values.length;
     }
   }
@@ -39,8 +40,11 @@ export function initItemBrowser($,onPick){
       if(item.iconUrl){try{const url=new URL(item.iconUrl,entries.find(e=>e.source===catalog.source).url);if(url.protocol==='https:'||url.origin===location.origin){const img=document.createElement('img');img.src=url.href;img.alt='';img.loading='lazy';img.onerror=()=>img.remove();card.append(img);}}catch{}}
       const meta=document.createElement('small');meta.textContent=['#'+item.id,item.material,item.weaponType,item.itemLevel==null?null:'ilvl '+item.itemLevel,item.requiredLevel==null?null:'Requires '+item.requiredLevel,item.expansion|| (item.expansionId==null?null:'Expansion '+item.expansionId)].filter(Boolean).join(' · ');
       const variant=document.createElement('select');variant.setAttribute('aria-label',item.name+' appearance');
-      item.appearances.forEach((a,i)=>variant.add(new Option('Appearance '+a.appearanceId+(a.modifierId==null?'':' · modifier '+a.modifierId)+' · display '+a.displayId,String(i))));
+      const activeFilters=filters();
+      item.appearances.forEach((a,i)=>{if(cosmeticAppearanceMatches(item,a,activeFilters))variant.add(new Option('Appearance '+a.appearanceId+(a.modifierId==null?'':' · modifier '+a.modifierId)+' · display '+a.displayId,String(i)));});
       const choose=document.createElement('button');choose.type='button';choose.textContent='Select';choose.onclick=()=>{onPick(slot,itemReference(catalog,item,item.appearances[Number(variant.value)]),item.name);close();};
+      const tags=document.createElement('small');tags.textContent=[...new Set(item.cosmetics.map(t=>t.acquisition+(t.month?' · '+t.month:'')))].join(' / ');
+      if(tags.textContent)card.append(tags);
       card.append(title,meta,variant,choose);results.append(card);
     }
   }
