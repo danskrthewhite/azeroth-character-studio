@@ -25,6 +25,13 @@ const assert=require('node:assert/strict');
  await slider.evaluate((e,value)=>{e.value=String(value);e.dispatchEvent(new Event('input',{bubbles:true}));},index);
  assert.ok(!before.equals(await capture()),'Native appearance change must visibly alter character');
  assert.equal(await page.locator('#time').inputValue(),time);
+ if(body.customization.combinations){
+  const current=await capture();
+  const combined=body.customization.combinations.find(c=>c.suffix==='-VariantAB');
+  for(const c of combined.choices){const input=page.locator('[data-option-id="'+c.optionID+'"]');if(await input.inputValue()!==String(c.choiceID))await input.evaluate((e,v)=>{e.value=String(v);e.dispatchEvent(new Event('change',{bubbles:true}));},c.choiceID);}
+  assert.ok(!current.equals(await capture()),'Combined native choices must visibly change pixels');
+  assert.equal(await page.locator('#time').inputValue(),time);
+ }
  await page.locator('#native-reset').click();
  assert.ok(before.equals(await capture()),'Native default must restore exact pixels');
  assert.equal(requests.length,count);assert.deepEqual(errors,[]);

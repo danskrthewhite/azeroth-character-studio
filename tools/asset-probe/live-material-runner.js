@@ -123,6 +123,28 @@ const export_playable = async (job, result) => {
       customization.variant = {option:option.label,optionID:option.id,choiceID:next.id,choices:actual};
       fs.writeFileSync(path.join(job.export_dir, 'customization-metadata.json'), JSON.stringify(metadata, null, 2));
       await exportVariant('-Variant', actual);
+      const secondLabel=process.env.ACS_SECOND_OPTION;
+      if(secondLabel){
+        const second=customization.options.find(o=>o.label===secondLabel);
+        const defaultSecond=customization.defaults.find(c=>c.optionID===second?.id);
+        const alternate=second?.choices.find(c=>c.id!==defaultSecond?.choiceID);
+        if(!defaultSecond||!alternate||second.id===option.id)throw Error('Missing second native option');
+        const choose=async(id,value)=>{
+          ctx.update_choice_for_option(id,value);
+          await sleep(5000);
+          await wait_for('native combination choice',()=>!state.chrModelLoading&&!state.isBusy&&state.chrCustActiveChoices.some(c=>c.optionID===id&&c.choiceID===value),180000,500);
+          await sleep(5000);
+        };
+        await choose(option.id,old.choiceID);
+        await choose(second.id,alternate.id);
+        const b=state.chrCustActiveChoices.map(c=>({optionID:c.optionID,choiceID:c.choiceID}));
+        await exportVariant('-VariantB',b);
+        await choose(option.id,next.id);
+        const ab=state.chrCustActiveChoices.map(c=>({optionID:c.optionID,choiceID:c.choiceID}));
+        await exportVariant('-VariantAB',ab);
+        customization.combinations=[{suffix:'-VariantB',choices:b},{suffix:'-VariantAB',choices:ab}];
+        fs.writeFileSync(path.join(job.export_dir,'customization-metadata.json'),JSON.stringify(metadata,null,2));
+      }
     }
   }
   }

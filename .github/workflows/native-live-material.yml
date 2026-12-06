@@ -20,6 +20,12 @@ jobs:
             body: 'Type 1'
             product: wow
             option: 'Skin Color'
+          - batch: human-combinations
+            races: '1'
+            body: 'Type 1'
+            product: wow
+            option: 'Skin Color'
+            second: 'Hair Color'
           - batch: skyborne-hair
             races: '96'
             body: 'Type 2'
@@ -149,6 +155,7 @@ jobs:
           ACS_BODY: ${{ matrix.body }}
           ACS_PRODUCT: ${{ matrix.product }}
           ACS_VARIANT_OPTION: ${{ matrix.option }}
+          ACS_SECOND_OPTION: ${{ matrix.second }}
         shell: bash
         run: |
           set -euo pipefail
@@ -254,6 +261,12 @@ jobs:
                   if len(matches_variant) != 1 or variant_file not in verified: raise SystemExit('Missing verified variant: ' + variant_file)
                   shutil.copyfile(matches_variant[0], assets / variant_file)
                   bodies.append({"id":label.lower(),"name":label,"customization":native,"appearances":[{"id":"default","name":"Default","url":filename,"customization":native['defaults']},{"id":"variant","name":"Native variant","url":variant_file,"customization":native['variant']['choices']}]})
+                  for combination in native.get('combinations', []):
+                      extra = stem + '-' + label + combination['suffix'] + '.glb'
+                      matches = list(playable.rglob(extra))
+                      if len(matches) != 1 or extra not in verified: raise SystemExit('Missing native combination: ' + extra)
+                      shutil.copyfile(matches[0], assets / extra)
+                      bodies[-1]['appearances'].append({'id':combination['suffix'],'name':combination['suffix'],'url':extra,'customization':combination['choices']})
               source = "forever" if race_id in (95,96) else "retail"
               key = "forever:skyborne" if race_id == 95 else "forever:skyborne-windshaper" if race_id == 96 else "retail:" + stem.lower()
               manifest['races'].append({"id":key,"name":race_name,"source":source,"group":"Forever" if source == "forever" else None,"bodies":bodies})
@@ -262,7 +275,12 @@ jobs:
 
           PY
       - name: Compile lossless native live appearance asset
-        run: python3 tools/asset-probe/build_live_materials.py "$RUNNER_TEMP/playable-output" public/assets
+        run: |
+          if [ "${{ matrix.batch }}" = human-combinations ]; then
+            python3 tools/asset-probe/build_live_combinations.py public/assets
+          else
+            python3 tools/asset-probe/build_live_materials.py "$RUNNER_TEMP/playable-output" public/assets
+          fi
       - name: Render and animate the exported character in the actual app
         if: success()
         shell: bash
