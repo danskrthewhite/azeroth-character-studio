@@ -261,7 +261,7 @@ jobs:
         with:
           node-version: '22'
       - name: Assemble temporary native character and equipment provider
-        run: python3 tools/asset-probe/prepare_cross_source_equipped.py "$RUNNER_TEMP/playable-output" "$RUNNER_TEMP/retail-output" public/assets
+        run: python3 tools/asset-probe/prepare_cross_source_shoulders.py "$RUNNER_TEMP/playable-output" "$RUNNER_TEMP/retail-output" public/assets
       - name: Verify native shoulder pair in the actual character editor
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'

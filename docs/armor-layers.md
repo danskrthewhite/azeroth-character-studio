@@ -1,0 +1,3 @@
+# Reversible armor layers
+
+Equipment entries can now contain explicit visibility and material-donor operations on the character's existing named meshes, including entries without separate attachment meshes. The runtime validates operations, removes overrides before live customization, then reapplies visible equipment and restores the current customized state when hidden or removed. This is a provider contract and synthetic regression, not yet native texture atlas compositing. Native per-slot geoset extraction, texture blending and interaction-specific priority remain outstanding. The Skyborne shoulder workflow now invokes its correct fixture compiler.

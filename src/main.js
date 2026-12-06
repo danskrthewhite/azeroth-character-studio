@@ -352,7 +352,10 @@ function applyNativeSelection(body) {
   }
   for(const slider of $('native-options').querySelectorAll('[data-range-option-id]')){const id=Number(slider.dataset.rangeOptionId);const choices=[...body.customization.options.get(id).choices.keys()];slider.value=String(Math.max(0,choices.indexOf(nativeSelection.get(id))));}
   if(body.liveCustomization&&liveAppearance&&liveBody===body){
-    if(liveAppearance.apply(nativeSelection)){
+    equipment.beforeCustomization();
+    const applied=liveAppearance.apply(nativeSelection);
+    equipment.afterCustomization();
+    if(applied){
       $('native-status').textContent='Live customization applied · no model reload.';
       return;
     }

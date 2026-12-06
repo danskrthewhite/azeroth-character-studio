@@ -1,4 +1,5 @@
 import {EQUIPMENT_SLOTS,WEAPON_POSITIONS,validateItemReference} from './equipment.js';
+import {parseArmorLayers} from './armor-layers.js';
 export function equipmentKey(ref){const r=validateItemReference(ref);return JSON.stringify([r.source,r.itemId,r.appearanceId,r.displayId??null,r.modifierId??null]);}
 function vector(value,n,defaults){if(value==null)return defaults;if(!Array.isArray(value)||value.length!==n||!value.every(Number.isFinite))throw Error('Invalid attachment transform');return [...value];}
 export function parseEquipmentAssets(data,base){
@@ -9,8 +10,9 @@ export function parseEquipmentAssets(data,base){
   if(typeof entry.body!=='string'||!entry.body||!EQUIPMENT_SLOTS.includes(entry.slot))throw Error('Invalid attachment body or slot');
   const id=JSON.stringify([entry.body,entry.slot,key]);
   if(index.has(id))throw Error('Duplicate equipment asset');
-  const rawParts=entry.parts??[entry];
-  if(!Array.isArray(rawParts)||!rawParts.length||rawParts.length>16)throw Error('Invalid equipment parts');
+  const layers=parseArmorLayers(entry.layers);
+  const rawParts=entry.parts??(entry.url?[entry]:[]);
+  if(!Array.isArray(rawParts)||(!rawParts.length&&!layers.length)||rawParts.length>16)throw Error('Invalid equipment parts');
   if(entry.parts!=null&&(entry.url!=null||entry.poses!=null))throw Error('Mixed equipment manifest formats');
   const parts=rawParts.map(part=>{
   if(typeof part.url!=='string'||!part.url)throw Error('Invalid equipment URL');
@@ -30,9 +32,9 @@ export function parseEquipmentAssets(data,base){
   if(!Object.keys(poses).length)throw Error('Missing attachment poses');
   return {url:url.href,sha256:part.sha256,poses,binding};
   });
-  const poseNames=Object.keys(parts[0].poses).sort().join(',');
+  const poseNames=parts.length?Object.keys(parts[0].poses).sort().join(','):'';
   if(parts.some(p=>Object.keys(p.poses).sort().join(',')!==poseNames))throw Error('Incomplete multipart pose');
-  index.set(id,{...parts[0],parts});
+  index.set(id,{...parts[0],parts,layers});
  }
  return index;
 }
