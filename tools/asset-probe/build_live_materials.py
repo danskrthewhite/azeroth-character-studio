@@ -1,4 +1,4 @@
-"""Lossless material-only native variant compiler. Developer-side, temporary files only.
+"""Lossless material and geometry native variant compiler. Developer-side, temporary files only.
 
 Strictly compare every rendered primitive's geometry, skin and transform.
 Unsupported changes are errors, never approximated with a guessed texture.
@@ -61,11 +61,50 @@ def structure(doc,blob):
         if 'inverseBindMatrices' in skin: skin['inverseBindMatrices']=accessor_key(doc,blob,skin['inverseBindMatrices'])
     return nodes,skins,doc.get('scenes'),doc.get('scene',0)
 
+def mesh_nodes(doc):
+    return [i for i,n in enumerate(doc['nodes']) if 'mesh' in n]
+
+def parent_map(doc):
+    parents={}
+    for i,node in enumerate(doc['nodes']):
+        for child in node.get('children',[]):
+            if child in parents: raise ValueError('Multiple node parents')
+            parents[child]=i
+    return parents
+
+def shared_rig(base,base_bin,variant,var_bin):
+    # Native exports may have different numbers of visible geosets. Match the
+    # non-mesh hierarchy by unique names, not arbitrary numerical proximity.
+    def rig(doc):
+        result={}
+        for i,node in enumerate(doc['nodes']):
+            if 'mesh' in node: continue
+            key=node.get('name')
+            if not key or key in result: raise ValueError('Unnamed or ambiguous rig node')
+            result[key]=i
+        return result
+    a,b=rig(base),rig(variant)
+    if a.keys()!=b.keys(): raise ValueError('Native rig nodes differ')
+    mapping={i:a[n] for n,i in b.items()}
+    pa,pb=parent_map(base),parent_map(variant)
+    for i,j in mapping.items():
+        x,y=variant['nodes'][i],base['nodes'][j]
+        def props(node):return {k:v for k,v in node.items() if k not in ('children','name')}
+        if props(x)!=props(y) or mapping.get(pb.get(i))!=pa.get(j): raise ValueError('Rig hierarchy or transform changed')
+    if len(base.get('skins',[]))!=len(variant.get('skins',[])):raise ValueError('Skin count changed')
+    for x,y in zip(variant.get('skins',[]),base.get('skins',[])):
+        if [mapping[i] for i in x['joints']]!=y['joints']:raise ValueError('Joint order changed')
+        if mapping.get(x.get('skeleton'))!=y.get('skeleton'):raise ValueError('Skin root changed')
+        if ('inverseBindMatrices' in x)!=('inverseBindMatrices' in y):raise ValueError('Bind matrix presence changed')
+        if 'inverseBindMatrices' in x and accessor_key(variant,var_bin,x['inverseBindMatrices'])!=accessor_key(base,base_bin,y['inverseBindMatrices']):raise ValueError('Inverse bind matrices changed')
+    return mapping
+
 def compile_variant(base_path,variant_path,output_path,metadata):
     base,base_bin=read_glb(base_path)
     variant,var_bin=read_glb(variant_path)
-    if structure(base,base_bin)!=structure(variant,var_bin): raise ValueError('Native variant changes hierarchy or skin bindings')
-    if len(base['meshes'])!=len(variant['meshes']): raise ValueError('Native variant changes mesh count')
+    exact_structure=structure(base,base_bin)==structure(variant,var_bin) and len(base['meshes'])==len(variant['meshes'])
+    exact_geometry=exact_structure and all(len(a['primitives'])==len(b['primitives']) and all(geometry_key(base,base_bin,x)==geometry_key(variant,var_bin,y) for x,y in zip(a['primitives'],b['primitives'])) for a,b in zip(base['meshes'],variant['meshes']))
+    rig_mapping=None if exact_geometry else shared_rig(base,base_bin,variant,var_bin)
     if base.get('extensionsRequired') or variant.get('extensionsRequired'): raise ValueError('Unsupported required extension')
     before=metadata['defaults']; after=metadata['variant']['choices']
     changed=[x for x in after if x not in before]
@@ -114,7 +153,65 @@ def compile_variant(base_path,variant_path,output_path,metadata):
             base.setdefault('materials',[]).append(m);material_map[i]=len(base['materials'])-1
         return material_map[i]
     operations=[]
+    defaults=[]
     original_nodes=list(base['nodes'])
+    if not exact_geometry:
+        # Keep the existing animated skeleton and switch exact native mesh sets.
+        pa,pb=parent_map(base),parent_map(variant)
+        def signature(doc,data,i,parents,rigmap=None):
+            n=doc['nodes'][i]
+            if n.get('children') or n.get('extensions') or n.get('weights'):raise ValueError('Unsupported mesh node hierarchy')
+            parent=parents.get(i)
+            if rigmap is not None and parent is not None:
+                if parent not in rigmap:raise ValueError('Mesh parent is not a shared rig node')
+                parent=rigmap[parent]
+            props={k:v for k,v in n.items() if k not in ('name','mesh')}
+            return parent,props,[geometry_key(doc,data,p) for p in doc['meshes'][n['mesh']]['primitives']]
+        # Material indices need not match across exports; compare geometry and
+        # native texture contents using the same lossless resource remapper.
+        def mapped_mesh(mi):
+            mesh=copy.deepcopy(variant['meshes'][mi])
+            for p in mesh['primitives']:
+                if 'material' in p:p['material']=add_material(p['material'])
+            return mesh
+        accessors={}
+        def add_accessor(i):
+            if i not in accessors:
+                a=copy.deepcopy(variant['accessors'][i])
+                if 'sparse' in a or 'bufferView' not in a:raise ValueError('Unsupported variant accessor')
+                v=a['bufferView'];new=append_view(view_bytes(variant,var_bin,v))
+                for k in ('byteStride','target'):
+                    if k in variant['bufferViews'][v]:base['bufferViews'][new][k]=variant['bufferViews'][v][k]
+                a['bufferView']=new;base.setdefault('accessors',[]).append(a);accessors[i]=len(base['accessors'])-1
+            return accessors[i]
+        # An alternative mesh remains skinned by the original bone nodes.
+        # Keep only verified native mesh transforms, skin indices, and buffers.
+        for i in mesh_nodes(base):
+            n=base['nodes'][i]
+            signature(base,base_bin,i,pa)
+            if any(ch.get('target',{}).get('node')==i for anim in base.get('animations',[]) for ch in anim.get('channels',[])):raise ValueError('Animated mesh node cannot be replaced')
+            n['name']='acs-live-base-'+str(i)
+            operations.append({'kind':'visibility','node':n['name'],'visible':False})
+            defaults.append({'kind':'visibility','node':n['name'],'visible':True})
+        # Deliberately keep both exact native mesh sets for the first geometry
+        # integration. No duplicate skeleton or animation tracks are copied.
+        for i in mesh_nodes(variant):
+            signature(variant,var_bin,i,pb,rig_mapping)
+            if any(ch.get('target',{}).get('node')==i for anim in variant.get('animations',[]) for ch in anim.get('channels',[])):raise ValueError('Variant has animated mesh node')
+            n=copy.deepcopy(variant['nodes'][i])
+            mesh=mapped_mesh(n['mesh'])
+            for p in mesh['primitives']:
+                p['attributes']={k:add_accessor(v) for k,v in p['attributes'].items()}
+                if 'indices' in p:p['indices']=add_accessor(p['indices'])
+            base['meshes'].append(mesh);n['mesh']=len(base['meshes'])-1
+            n['name']='acs-live-alternate-'+str(i);base['nodes'].append(n);idx=len(base['nodes'])-1
+            parent=pb.get(i)
+            if parent is None:base['scenes'][base.get('scene',0)]['nodes'].append(idx)
+            else:base['nodes'][rig_mapping[parent]].setdefault('children',[]).append(idx)
+            defaults.append({'kind':'visibility','node':n['name'],'visible':False})
+            operations.append({'kind':'visibility','node':n['name'],'visible':True})
+        original_nodes=[]
+
     # One primitive per mesh node is required by the runtime named-node contract.
     # Donors reuse original geometry and contain exact native variant materials.
     for i,node in enumerate(original_nodes):
@@ -135,10 +232,10 @@ def compile_variant(base_path,variant_path,output_path,metadata):
         base['nodes'].append({'name':donor,'mesh':len(base['meshes'])-1,'scale':[0,0,0]})
         base['scenes'][base.get('scene',0)]['nodes'].append(len(base['nodes'])-1)
         operations.append({'kind':'material','node':target,'donor':donor})
-    if not operations: raise ValueError('No material targets')
+    if not operations: raise ValueError('No native customization targets')
     write_glb(output_path,base,bytes(blob))
     c=changed[0];default=next(x for x in before if x['optionID']==c['optionID'])
-    contract={'version':1,'baseAppearance':'default','options':[{'optionID':c['optionID'],'choices':[{'choiceID':default['choiceID'],'operations':[]},{'choiceID':c['choiceID'],'operations':operations}]}]}
+    contract={'version':1,'baseAppearance':'default','options':[{'optionID':c['optionID'],'choices':[{'choiceID':default['choiceID'],'operations':defaults},{'choiceID':c['choiceID'],'operations':operations}]}]}
     return contract
 
 def main():
@@ -154,7 +251,7 @@ def main():
             base['url']=output.name
             body['appearances']=[base]
             body['liveCustomization']=contract
-            report.append({'race':race['id'],'body':body['id'],'materialTargets':len(contract['options'][0]['choices'][1]['operations']),'bytes':output.stat().st_size})
+            report.append({'race':race['id'],'body':body['id'],'materialTargets':sum(o['kind']=='material' for o in contract['options'][0]['choices'][1]['operations']),'visibilityTargets':sum(o['kind']=='visibility' for o in contract['options'][0]['choices'][1]['operations']),'bytes':output.stat().st_size})
     (assets/'manifest.json').write_text(json.dumps(manifest))
     print('Native live conversion:',json.dumps(report))
     Path('live-conversion-report.json').write_text(json.dumps(report,indent=2))

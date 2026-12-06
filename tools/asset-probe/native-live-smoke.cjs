@@ -20,13 +20,15 @@ const assert=require('node:assert/strict');
  await page.locator('#time').evaluate(e=>{e.value=String(Number(e.max)*.35);e.dispatchEvent(new Event('input',{bubbles:true}));});
  const time=await page.locator('#time').inputValue(),before=await capture();
  const count=requests.length;
- await page.locator('[data-option-id="'+change.optionID+'"]').evaluate((e,value)=>{e.value=String(value);e.dispatchEvent(new Event('change',{bubbles:true}));},change.choiceID);
- assert.ok(!before.equals(await capture()),'Native material change must visibly alter character');
+ const slider=page.locator('[data-range-option-id="'+change.optionID+'"]');
+ const index=body.customization.options.find(o=>o.id===change.optionID).choices.findIndex(c=>c.id===change.choiceID);
+ await slider.evaluate((e,value)=>{e.value=String(value);e.dispatchEvent(new Event('input',{bubbles:true}));},index);
+ assert.ok(!before.equals(await capture()),'Native appearance change must visibly alter character');
  assert.equal(await page.locator('#time').inputValue(),time);
  await page.locator('#native-reset').click();
  assert.ok(before.equals(await capture()),'Native default must restore exact pixels');
  assert.equal(requests.length,count);assert.deepEqual(errors,[]);
- report.push({race:race.id,body:body.id,nativeLiveChanged:true,defaultRestored:true,posePreserved:true,additionalDownloads:requests.length-count,errors});
+ report.push({race:race.id,body:body.id,nativeLiveChanged:true,liveBeforeRelease:true,defaultRestored:true,posePreserved:true,additionalDownloads:requests.length-count,errors});
  await page.close();
  }
  }finally{await browser.close();fs.writeFileSync('native-live-report.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));}

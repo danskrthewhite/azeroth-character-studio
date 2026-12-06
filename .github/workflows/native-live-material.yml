@@ -1,4 +1,4 @@
-name: Native live material conversion
+name: Native live appearance conversion
 on:
   push:
     branches: [feature/provider-bootstrap]
@@ -20,6 +20,11 @@ jobs:
             body: 'Type 1'
             product: wow
             option: 'Skin Color'
+          - batch: skyborne-hair
+            races: '96'
+            body: 'Type 2'
+            product: wowf
+            option: 'Hair Style'
     runs-on: ubuntu-24.04
     timeout-minutes: 110
     steps:
@@ -256,7 +261,7 @@ jobs:
           print('Temporary catalog:', json.dumps(manifest))
 
           PY
-      - name: Compile lossless native live material asset
+      - name: Compile lossless native live appearance asset
         run: python3 tools/asset-probe/build_live_materials.py "$RUNNER_TEMP/playable-output" public/assets
       - name: Render and animate the exported character in the actual app
         if: success()
