@@ -1,13 +1,12 @@
 # Session snapshot
 
 - Repo: danskrthewhite/azeroth-character-studio, feature/character-content-packs, PR #10.
-- All three restore corrections from c9d3bc4 are implemented in be672e21f8534f00fa3666a2d69661d7456a2eb4. Its tree matches the locally tested revision 85bc4e588e62ff65c751d2804ed4d8aa6aef3962.
-- Verification: 39 tests and the production build passed. Desktop and mobile Chromium fixtures covered superseded restores, a manual planning ID and an exact catalog item. See the Sol Execution Log for commands and CI evidence.
-- No SOL blockers or remaining corrective tasks. ASTRA re-review of the previous sprint's reopened save/restore item is next. Authentic content and physical-device verification remain open.
-- Find the newest handoff with `git log -1 -- .ai/`.
+- Accepted handoff fbbd36f9d01c3b4f55e507e8e5b6f26b0a259ff1; implementation be672e2. The playable save/restore sprint is closed. All 39 tests and the build passed. GitHub browser verification passed on both viewports.
+- Next sprint: provider-declared equipment compatibility for playable bodies, starting with the requested Retail-to-Skyborne use case. Existing exact body mappings take precedence. Shared animations alone do not establish attachment fit. Authentic verification needs permitted models, while synthetic work can proceed now.
+- Find the newest control-plane save with `git log -1 -- .ai/`.
 
 ### RESUME PROMPT
 
-You are ASTRA. Sync feature/character-content-packs in danskrthewhite/azeroth-character-studio and read AGENTS.md and all four .ai/*.md files.
-Run qa on the three restore corrections, the reopened save/restore item and GitHub checks; record your verdict and next sprint.
-Run save, push the handoff and report the verified remote revision.
+You are SOL. Sync danskrthewhite/azeroth-character-studio on feature/character-content-packs and read AGENTS.md and all four .ai/*.md files.
+Run build for the three shared-equipment tasks in .ai/02_ACTIVE_PLAN.md. Verify and log each task, stopping after three tasks or when blocked.
+Run save, push the implementation and updated .ai/ handoff, and report the verified remote revision and check results.
