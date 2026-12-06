@@ -96,3 +96,46 @@ test('declared Skyborne body inherits a weapon and rigid armor with exact item i
  assert.equal(unrelated.back.children.length,0);
  assert.deepEqual(status,{requested:2,ready:0,errors:0,available:0});
 });
+
+test('hosted equipment catalog validates both indexes and resolves compatible bodies',async()=>{
+ const {itemSources,loadEquipmentCatalog,parseEquipmentCatalog} = await import('../src/item-provider.js');
+ const bundled = itemSources(base);
+ const provider = {version:1,revision:'r1',
+  items:{version:1,sources:[{source:'retail',url:'items/retail.json'}]},
+  equipment:{version:1,entries:[sharedWeapon]}};
+ const loaded = await loadEquipmentCatalog(base,{base,fetcher:async()=>Response.json(provider)});
+ assert.equal(loaded.revision,'r1');
+ assert.equal(loaded.sources[0].url,new URL('items/retail.json',base).href);
+ assert.equal(resolveEquipmentAsset(loaded.equipment,skyborne,'mainHand',ref).url,new URL('shared.glb',base).href);
+ for(const invalid of [{items:{}},{equipment:{}},{revision:''},
+  {equipment:{version:1,entries:[{...sharedWeapon,compatibleBodies:[null]}]}}]){
+  assert.throws(()=>parseEquipmentCatalog({...provider,...invalid},base));
+ }
+ assert.deepEqual(itemSources(base),bundled);
+});
+
+test('replacing the attachment index reloads the same item and discards late assets',async()=>{
+ const {root,back} = model();
+ const next = parseEquipmentAssets({version:1,entries:[{...sharedWeapon,url:'updated.glb'}]},base);
+ const previous = parseEquipmentAssets({version:1,entries:[sharedWeapon]},base);
+ const pending = [];
+ const disposed = [];
+ const renderer = new EquipmentRenderer({index:previous,
+  load:(asset,signal)=>new Promise(resolve=>pending.push({asset,signal,resolve})),
+  dispose:object=>disposed.push(object)});
+ const outfit = emptyOutfit();
+ outfit.items.mainHand = ref;
+ renderer.setCharacter(root,skyborne);
+ renderer.setOutfit(outfit);
+ renderer.setIndex(next);
+ assert.equal(pending[0].signal.aborted,true);
+ assert.equal(pending[1].asset.url,new URL('updated.glb',base).href);
+ const latest = new THREE.Group();
+ pending[1].resolve(latest);
+ await Promise.resolve();
+ const stale = new THREE.Group();
+ pending[0].resolve(stale);
+ await Promise.resolve();
+ assert.deepEqual(back.children,[latest]);
+ assert.deepEqual(disposed,[stale]);
+});

@@ -15,6 +15,7 @@ import { initOutfitLibrary } from './outfit-library.js';
 import { characterCatalogUrl, fetchModel, loadCharacterCatalog, parseManifest } from './assets.js';
 import { BACKDROPS, makeBackdrop } from './studio-background.js';
 import {EquipmentRenderer} from './equipment-renderer.js';
+import {itemSources,loadEquipmentCatalog} from './item-provider.js';
 import {parseEquipmentAssets} from './equipment-assets.js';
 import equipmentManifest from '../public/assets/equipment-assets.json';
 import initialManifest from '../public/assets/manifest.json';
@@ -41,9 +42,18 @@ let videoSurface = null;
 let recordingRenderError = null;
 let catalog = mergeCatalog([]);
 let pendingDownload = null;
+const bundledEquipment = parseEquipmentAssets(equipmentManifest,new URL('./assets/equipment-assets.json',location.href).href);
+let hostedEquipment = false;
 const equipment = new EquipmentRenderer({
- index:parseEquipmentAssets(equipmentManifest,new URL('./assets/equipment-assets.json',location.href).href),
- load:async(asset,signal)=>(await loader.parseAsync(await fetchModel(asset.url,{signal,sha256:asset.sha256}),'')).scene,
+ index:bundledEquipment,
+ load:async(asset,signal)=>{
+  const options = {signal,sha256:asset.sha256};
+  if (hostedEquipment && !asset.sha256) {
+   options.cacheStorage = null;
+   options.fetcher = (url, init) => fetch(url,{...init,cache:'no-cache'});
+  }
+  return (await loader.parseAsync(await fetchModel(asset.url,options),'')).scene;
+ },
  dispose:disposeModel,
  onStatus:({requested,ready,errors,available})=>{$('equipment-render-status').textContent=requested?ready+' / '+requested+' equipment assets ready'+(errors?' · '+errors+' attachment errors':'')+(available<requested?' · some provider assets unavailable':''):'No equipment selected';}
 });
@@ -599,6 +609,46 @@ $('character-load').onclick = async () => {
     if (restoreRequest === request) restoreRequest = null;
   }
 };
+const equipmentCatalogKey = 'acs-equipment-catalog-url-v1';
+const equipmentCatalogInput = $('equipment-catalog-url');
+const equipmentCatalogStatus = $('equipment-catalog-status');
+let equipmentCatalogRequest;
+function applyEquipmentCatalog(sources, attachments, hosted) {
+  if (restoreRequest === requestId) savedSelectionChanged();
+  hostedEquipment = hosted;
+  outfits.setSources(sources);
+  equipment.setIndex(attachments);
+}
+async function refreshEquipmentCatalog() {
+  equipmentCatalogRequest?.abort();
+  const controller = new AbortController();
+  equipmentCatalogRequest = controller;
+  equipmentCatalogStatus.textContent = 'Loading equipment catalog…';
+  try {
+    const next = await loadEquipmentCatalog(equipmentCatalogInput.value.trim(),{signal:controller.signal});
+    if (controller.signal.aborted) return;
+    applyEquipmentCatalog(next.sources,next.equipment,true);
+    equipmentCatalogInput.value = next.url;
+    equipmentCatalogStatus.textContent = 'Equipment catalog loaded · '+next.revision;
+    try { localStorage.setItem(equipmentCatalogKey,next.url); } catch { /* Optional preference. */ }
+  } catch (error) {
+    if (!controller.signal.aborted) equipmentCatalogStatus.textContent = 'Could not load catalog: '+error.message;
+  }
+}
+$('equipment-catalog-form').onsubmit = event => {
+  event.preventDefault();
+  refreshEquipmentCatalog();
+};
+$('equipment-catalog-reset').onclick = () => {
+  equipmentCatalogRequest?.abort();
+  applyEquipmentCatalog(itemSources(),bundledEquipment,false);
+  equipmentCatalogInput.value = '';
+  equipmentCatalogStatus.textContent = 'Using the bundled equipment catalog.';
+  try { localStorage.removeItem(equipmentCatalogKey); } catch { /* Optional preference. */ }
+};
+try { equipmentCatalogInput.value = localStorage.getItem(equipmentCatalogKey) ?? ''; } catch { /* Optional preference. */ }
+if (equipmentCatalogInput.value) refreshEquipmentCatalog();
+
 $('preview-hide-equipment').onchange=()=>equipment.setSuppressed($('preview-hide-equipment').checked);
 const aspectSelect=$('capture-aspect');
 for(const ratio of ASPECT_RATIOS) aspectSelect.add(new Option(ratio,ratio));

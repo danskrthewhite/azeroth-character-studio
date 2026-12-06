@@ -112,12 +112,12 @@ export async function fetchManifest(url, fetcher = fetch) {
   return parseManifest(JSON.parse(new TextDecoder().decode(buffer)), response.url || absolute);
 }
 
-export function characterCatalogUrl(value, base = globalThis.location.href) {
+export function characterCatalogUrl(value, base = globalThis.location.href, kind = 'character') {
   const url = new URL(value);
   const app = new URL(base);
   if (url.username || url.password || (url.protocol !== 'https:'
     && !(url.protocol === 'http:' && url.origin === app.origin))) {
-    throw new Error('Use an HTTPS character catalog URL or the app’s own origin.');
+    throw new Error('Use an HTTPS ' + kind + ' catalog URL or the app’s own origin.');
   }
   url.hash = '';
   return url.href;

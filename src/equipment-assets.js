@@ -12,8 +12,10 @@ export function parseEquipmentAssets(data,base){
   if(index.has(id))throw Error('Duplicate equipment asset');
   if(typeof entry.url!=='string'||!entry.url)throw Error('Invalid equipment URL');
   const url=new URL(entry.url,base);
-  if(!(url.protocol==='https:'||url.origin===new URL(base).origin&&['http:','https:','file:'].includes(url.protocol)))throw Error('Invalid equipment URL');
-  if(entry.sha256!=null&&!/^[a-f0-9]{64}$/i.test(entry.sha256))throw Error('Invalid equipment digest');
+  const origin=new URL(base);
+  if(url.username||url.password||!(url.protocol==='https:'||url.protocol==='http:'&&url.origin===origin.origin
+    ||url.protocol==='file:'&&origin.protocol==='file:'))throw Error('Invalid equipment URL');
+  if(entry.sha256!=null&&(typeof entry.sha256!=='string'||!/^[a-f0-9]{64}$/i.test(entry.sha256)))throw Error('Invalid equipment digest');
   const poses={};
   for(const [pose,t] of Object.entries(entry.poses??{})){
    if(![...WEAPON_POSITIONS,'default'].includes(pose)||pose==='hidden'||typeof t.node!=='string'||!t.node)throw Error('Invalid attachment pose');

@@ -87,4 +87,19 @@ if(process.env.ACS_ITEM_FIXTURE==='1'){
  const entries=[{...bow,body:'retail:human:male'},
   {...bow,body:'retail:blood-elf:male',compatibleBodies:['forever:skyborne:male']}];
  fs.writeFileSync(path.join(dir,'equipment-assets.json'),JSON.stringify({version:1,entries}));
+ const retail=JSON.parse(fs.readFileSync(path.join(dir,'fixture-retail.json')));
+ retail.items[0].appearances.push({appearanceId:104,displayId:204,modifierId:3,acquisition:['trading-post']});
+ fs.writeFileSync(path.join(dir,'fixture-retail-updated.json'),JSON.stringify(retail));
+ model('fixture-weapon-updated.glb',[1,1,0,1],true);
+ for (const revision of ['r1','r2']) {
+  const attachmentEntries=entries.map(entry=>({...entry,url:'runtime-weapon.glb'}));
+  if (revision==='r2') {
+   attachmentEntries.push({...attachmentEntries[1],item:{...bow.item,appearanceId:104,displayId:204,modifierId:3}});
+  }
+  fs.writeFileSync(path.join(dir,'equipment-'+revision+'.json'),JSON.stringify({
+   version:1,revision,items:{version:1,sources:[{source:'retail',url:'runtime-retail.json'}]},
+   equipment:{version:1,entries:attachmentEntries}
+  }));
+ }
+
 }

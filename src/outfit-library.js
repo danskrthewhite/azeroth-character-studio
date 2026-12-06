@@ -181,5 +181,5 @@ export function initOutfitLibrary($, onChange = ()=>{}) {
   $('gear-hide-all').onclick = () => {hiddenSlots=[...EQUIPMENT_SLOTS];syncVisibility();status('All slots marked hidden.');onChange(readDraft());};
   showDraft(emptyOutfit());
   safely(() => refresh())();
-  return {readDraft, showDraft, verifyItems:browser.verifyItems};
+  return {readDraft, showDraft, verifyItems:browser.verifyItems, setSources:browser.setSources};
 }

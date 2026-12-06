@@ -87,6 +87,17 @@
       <p class="note" role="status" id="item-browser-status"></p><div id="item-results"></div>
       <div class="buttons"><button id="item-prev" type="button" disabled>Previous</button><button id="item-next" type="button" disabled>Next</button></div>
       </section>
+      <details>
+        <summary>Equipment catalog</summary>
+        <form id="equipment-catalog-form">
+          <label>Catalog URL<input id="equipment-catalog-url" type="url" required></label>
+          <div class="buttons">
+            <button type="submit" id="equipment-catalog-load">Load or refresh</button>
+            <button type="button" id="equipment-catalog-reset">Use bundled catalog</button>
+          </div>
+        </form>
+        <p class="note" id="equipment-catalog-status" role="status"></p>
+      </details>
       <h2>Transmog library</h2><p class="note" id="equipment-render-status" role="status">No equipment selected</p>
       <div class="buttons"><button id="gear-show-all" type="button">Show all</button><button id="gear-hide-all" type="button">Hide all</button></div>
       <p class="note">Save outfit plans locally. Item visuals require a connected native asset provider.</p>

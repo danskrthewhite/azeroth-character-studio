@@ -105,3 +105,32 @@ unknown. Use only confirmed origins for each variant. Keep the original game
 source and item, appearance, display and modifier IDs in outfit references.
 Origin metadata records where an appearance has been offered. Monthly rotations,
 current availability and reward requirements need separate provider evidence.
+
+## Hosted equipment catalog
+
+In Equipment, open **Equipment catalog** and enter an HTTPS catalog URL. The
+app's own HTTP origin is also supported for local preview. The hosted document
+uses the equipment sections of the v1 provider bootstrap contract.
+
+```json
+{
+  "version": 1,
+  "revision": "release-1",
+  "items": {"version": 1, "sources": [{"source": "retail", "url": "retail.json"}]},
+  "equipment": {"version": 1, "entries": []}
+}
+```
+
+Include the full item-source index and attachment manifest for each revision.
+Relative catalog and attachment URLs resolve against the hosted document, and
+relative icon URLs resolve against their item source. Cross-origin hosts must
+permit the app through CORS. Use authorized assets and publish the referenced
+files before publishing the catalog. For digest-pinned attachments, publish
+the new digest whenever the bytes change.
+
+**Load or refresh** validates both indexes before applying either. Item
+catalogs load when opened. A failed refresh keeps the active catalog and
+outfit. **Use bundled catalog** restores the shipped indexes. The app remembers
+the last successful URL where local storage is available and fetches it at
+startup, with bundled indexes available if that fetch fails. Equipment and
+character catalogs can be configured independently.

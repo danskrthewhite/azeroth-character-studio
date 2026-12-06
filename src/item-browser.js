@@ -6,8 +6,7 @@ const labels={expansionId:'Expansion ID',expansion:'Expansion',patch:'Patch',yea
 export function initItemBrowser($,onPick){
   const panel=$('item-browser'),source=$('item-source'),results=$('item-results'),status=$('item-browser-status');
   const catalogs=new Map();let entries=[],catalog=null,slot=null,offset=0,request=0,controller=null;
-  try{entries=itemSources();}catch(e){status.textContent=e.message;}
-  for(const entry of entries)source.add(new Option(entry.label,entry.source));
+  let revision = new AbortController();
   const controls=new Map();
   for(const key of KEYS){const label=document.createElement('label');label.textContent=labels[key];const select=document.createElement('select');select.dataset.filter=key;label.append(select);$('item-filters').append(label);controls.set(key,select);select.onchange=()=>{offset=0;render();};}
   const acquisitionLabel = document.createElement('label');
@@ -78,13 +77,29 @@ export function initItemBrowser($,onPick){
   $('item-next').onclick=()=>{offset+=PAGE;render();};
   $('item-close').onclick=close;
   $('item-clear').onclick=()=>{onPick(slot,null,'');close();};
+  function setSources(nextEntries) {
+    revision.abort();
+    revision = new AbortController();
+    request++;
+    controller?.abort();
+    catalogs.clear();
+    catalog = null;
+    const previous = source.value;
+    entries = nextEntries;
+    source.replaceChildren(...entries.map(entry=>new Option(entry.label,entry.source)));
+    if (entries.some(entry=>entry.source===previous)) source.value = previous;
+    if (!panel.hidden) load();
+  }
+  try { setSources(itemSources()); } catch (error) { status.textContent = error.message; }
   async function verifyItems(items) {
+    const {signal} = revision;
     for (const [slot, ref] of Object.entries(items)) {
       // Manual item IDs are planning notes with no catalog appearance to resolve.
       if (ref === null || typeof ref !== 'object') continue;
       const entry = entries.find(source => source.source === ref.source);
       if (!entry) throw new Error('Equipment source unavailable: '+ref.source);
-      const data = catalogs.get(entry.source) || await loadItemSource(entry);
+      const data = catalogs.get(entry.source) || await loadItemSource(entry,{signal});
+      signal.throwIfAborted();
       catalogs.set(entry.source, data);
       const item = data.byId.get(ref.itemId);
       const variants = item?.appearances.filter(a => a.appearanceId === ref.appearanceId &&
@@ -92,5 +107,5 @@ export function initItemBrowser($,onPick){
       if (!item?.slots.includes(slot) || variants.length !== 1) throw new Error('Saved equipment unavailable: '+slot);
     }
   }
-  return {verifyItems,available:entries.length>0,open(nextSlot,label){slot=nextSlot;panel.hidden=false;$('item-browser-title').textContent='Choose '+label;$('item-search').value='';for(const id of ['minItemLevel','maxItemLevel','minRequiredLevel','maxRequiredLevel'])$(id).value='';load();panel.scrollIntoView({block:'start'});},close};
+  return {verifyItems,setSources,get available(){return entries.length>0;},open(nextSlot,label){slot=nextSlot;panel.hidden=false;$('item-browser-title').textContent='Choose '+label;$('item-search').value='';for(const id of ['minItemLevel','maxItemLevel','minRequiredLevel','maxRequiredLevel'])$(id).value='';load();panel.scrollIntoView({block:'start'});},close};
 }

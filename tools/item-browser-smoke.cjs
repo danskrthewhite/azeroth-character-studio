@@ -67,8 +67,75 @@ const assert=require('node:assert/strict');
  saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('acs-outfits-v1')).entries.find(e=>e.name==='Restored retail').outfit.items.ranged);
  assert.deepEqual(saved,{source:'retail',itemId:42,appearanceId:101,displayId:201,modifierId:1});
  await page.waitForFunction(()=>document.querySelector('#equipment-render-status').textContent.includes('1 / 1 equipment assets ready'));
+ // Publish two snapshots at the same endpoint, with stable source and GLB URLs.
+ let revision='r1';
+ const base='http://127.0.0.1:4173/assets/';
+ await page.route(base+'runtime-equipment.json',async route=>{
+  if (revision==='bad') {
+   await route.fulfill({json:{version:1,revision,items:{version:1,sources:[]},equipment:{version:2}}});
+   return;
+  }
+  await route.fulfill({response:await route.fetch({url:base+'equipment-'+revision+'.json'})});
+ });
+ await page.route(base+'runtime-retail.json',async route=>{
+  const file=revision==='r1'?'fixture-retail.json':'fixture-retail-updated.json';
+  await route.fulfill({response:await route.fetch({url:base+file})});
+ });
+ let weaponRequests=0;
+ await page.route(base+'runtime-weapon.glb',async route=>{
+  weaponRequests++;
+  const file=revision==='r1'?'fixture-weapon.glb':'fixture-weapon-updated.glb';
+  await route.fulfill({response:await route.fetch({url:base+file})});
+ });
+ await page.getByText('Equipment catalog',{exact:true}).click();
+ await page.locator('#equipment-catalog-url').fill(base+'runtime-equipment.json');
+ const refresh=async expected=>{
+  await page.locator('#equipment-catalog-load').click();
+  await page.waitForFunction(text=>document.querySelector('#equipment-catalog-status').textContent.includes(text),expected);
+  await page.waitForFunction(()=>document.querySelector('#equipment-render-status').textContent.includes('1 / 1 equipment assets ready'));
+ };
+ const runtimeCapture=async()=>{
+  const style=await page.addStyleTag({content:'#status, #stage .view-tools, #gear-left, #gear-right, #gear-weapons { visibility:hidden !important; }'});
+  try {return await capture();} finally {await style.evaluate(el=>el.remove());}
+ };
+ await refresh('loaded · r1');
+ const openBow=()=>page.locator('#gear-weapons .gear-slot').filter({hasText:'Ranged'}).click();
+ const tradingPostVariants=async count=>{
+  await openBow();
+  await page.waitForFunction(()=>document.querySelector('select[data-filter=acquisition] option[value=trading-post]'));
+  await acquisition.selectOption('trading-post');
+  assert.equal((await variantLabels()).length,count);
+  await page.locator('#item-close').click();
+ };
+ await tradingPostVariants(1);
+ const firstAttachment=await runtimeCapture();
+ revision='r2';
+ await refresh('loaded · r2');
+ const updatedAttachment=await runtimeCapture();
+ assert.equal(weaponRequests,2);
+ assert.ok(!firstAttachment.equals(updatedAttachment),'refresh updates the equipped GLB at the same URL');
+ await tradingPostVariants(2);
+ revision='bad';
+ await refresh('Could not load catalog');
+ assert.equal(weaponRequests,2);
+ assert.ok(updatedAttachment.equals(await runtimeCapture()),'a malformed refresh preserves the displayed outfit');
+ await tradingPostVariants(2);
+ await openBow();
+ await acquisition.selectOption('trading-post');
+ await page.locator('.item-result select').selectOption({label:'Appearance 104 · modifier 3 · display 204'});
+ await page.locator('.item-result button').click();
+ await page.locator('#outfit-name').fill('Hosted variant');
+ await page.locator('#outfit-save').click();
+ saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('acs-outfits-v1')).entries.find(e=>e.name==='Hosted variant').outfit.items.ranged);
+ assert.deepEqual(saved,{source:'retail',itemId:42,appearanceId:104,displayId:204,modifierId:3});
+ await page.locator('#equipment-catalog-reset').click();
+ assert.equal(await page.locator('#equipment-catalog-url').inputValue(),'');
+ await openBow();
+ await page.waitForFunction(()=>document.querySelector('#item-source option[value=forever]')&&
+  document.querySelector('.item-result select')?.options.length===3);
+
  assert.deepEqual(errors,[]);
- console.log(JSON.stringify({viewport,acquisitionFilter:true,acquisitionSourceReset:true,sharedSkyborneAttachment:true,slotFilter:true,exactVariant:true,sourceCollisionSafe:true,renderedAttachment:true,drawSheathePixels:true,visibilityPixels:true,restored:true,errors}));
+ console.log(JSON.stringify({viewport,runtimeEquipmentRefresh:true,malformedRefreshPreserved:true,acquisitionFilter:true,acquisitionSourceReset:true,sharedSkyborneAttachment:true,slotFilter:true,exactVariant:true,sourceCollisionSafe:true,renderedAttachment:true,drawSheathePixels:true,visibilityPixels:true,restored:true,errors}));
  await page.close();
  }
  }finally{await browser.close();}
