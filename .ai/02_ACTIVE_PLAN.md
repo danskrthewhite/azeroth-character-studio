@@ -9,7 +9,13 @@
 - [x] Local character preset validation and storage helpers. NPC Studio browsing, animation and PNG capture are present on PR #10.
 - [x] Automated component and browser checks. Project records prior Android and Windows prototype builds.
 
-## Active Sprint — shared equipment for playable bodies
+## Active Sprint — Bazaar and Trading Post item discovery
+
+1. [ ] Extend the v1 item catalog in src/item-catalog.js with optional provider-supplied acquisition metadata for Bazaar and Trading Post appearances. Preserve exact game-source/item/variant identity, support multiple origins and unknown provenance, and keep old packs readable. Document scope and a minimal example in ASSETS.md. Test mixed origins and legacy packs in test/item-catalog.test.js with `node --test test/item-catalog.test.js`.
+2. [ ] In src/item-browser.js and the existing catalog query, expose an acquisition filter when the selected catalog provides provenance. Return the matching variants, preserve normal slot/search/pagination behavior, and clear stale filters on game-source changes. Cover same-item variants with different origins. Run `npm run check && npm run build`.
+3. [ ] Extend tools/appearance-fixture.cjs and tools/item-browser-smoke.cjs with synthetic Bazaar, Trading Post and unknown-origin examples. On both viewports filter, equip a matching variant, and verify its saved reference. Verify the appearance-runtime workflow. Report actual content coverage separately; only verified provider records establish real membership or monthly availability.
+
+## Previous sprint — shared equipment for playable bodies
 
 1. [x] In src/equipment-assets.js and test/equipment-renderer.test.js add an optional, provider-declared list of compatible recipient body IDs per attachment. Resolve the same slot and exact source-scoped item reference. Prefer direct body entries, reject ambiguous inherited matches, and preserve v1 manifests without declarations. Verify with `node --test test/equipment-renderer.test.js`.
 2. [x] Exercise the normal renderer path with synthetic Blood Elf and Skyborne body keys in test/equipment-renderer.test.js. Cover a weapon and a rigid armor attachment, missing attachment nodes, unrelated bodies and item-source collisions. Document the provider declaration and required fit/pose verification in ASSETS.md. Run `npm run check`.
@@ -65,4 +71,6 @@ No sprint blockers. Browser and renderer evidence is synthetic. Authentic Retail
 
 ## Astra QA Verdict
 
-PASS for the three restore corrections and the reopened playable save/restore item at fbbd36f (implementation be672e2). ASTRA reviewed request invalidation before model replacement and status updates, shared outfit validation, and separate plain/item-only CI fixture invocations. Local syntax, all 39 tests and the production build passed. GitHub implementation runs 47619283126 and 47619283156 passed, including the desktop/mobile restore smoke. Handoff run 47619453286 passed. Browser evidence is synthetic. No blocking maintainability findings.
+PASS on shared-equipment handoff cba8a8f (documentation update to 9463535), implementation 64493c1. Direct mappings win independently of entry order. Ambiguous inherited keys resolve unavailable, and lookup keeps the original slot, source and exact item variant. The existing renderer consumes the resolved asset without a separate Skyborne code path. No blocking maintainability findings.
+
+ASTRA reran all 41 tests and the production build. Verified successful GitHub implementation runs 47639985393 and 47639985333 and handoff run 47640236814. Renderer evidence covers rigid armor and weapons; browser evidence covers the synthetic bow on desktop and mobile. Authentic fit still needs authorized exports.
