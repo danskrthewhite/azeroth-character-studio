@@ -2,6 +2,9 @@ import {parseManifest,readBounded} from './assets.js';
 import {parseEquipmentAssets} from './equipment-assets.js';
 import {parseItemSources} from './item-provider.js';
 const CACHE='acs-provider-v1',LIMIT=64*1024*1024;
+export async function cachedProvider(value,base,cacheStorage=globalThis.caches){
+ const url=checkedUrl(value,base);try{const cache=await cacheStorage?.open(CACHE),response=await cache?.match(url);if(!response?.ok)return null;const bytes=await readBounded(response,LIMIT);return {...parseProvider(JSON.parse(new TextDecoder().decode(bytes)),url),offline:true};}catch{return null;}
+}
 function checkedUrl(value,base){
  if(typeof value!=='string'||!value.trim())throw Error('Missing provider URL');
  const url=new URL(value,base);

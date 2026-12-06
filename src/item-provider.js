@@ -1,7 +1,7 @@
 import { parseItemCatalog } from './item-catalog.js';
 import { readBounded } from './assets.js';
 
-const LIMIT=128*1024*1024;
+const LIMIT=128*1024*1024,CACHE='acs-item-catalogs-v1';
 export function parseItemSources(data,base) {
   if(data?.version!==1||!Array.isArray(data.sources))throw new Error('Invalid equipment source index.');
   const seen=new Set();
@@ -14,11 +14,23 @@ export function parseItemSources(data,base) {
   });
 }
 export function itemSources(config){return parseItemSources(config,new URL('./assets/item-sources.json',location.href).href);}
-export async function loadItemSource(entry,{signal,fetcher=fetch}={}){
-  const response=await fetcher(entry.url,{signal,credentials:'omit'});
-  if(!response.ok)throw new Error('Equipment catalog unavailable: HTTP '+response.status);
-  const bytes=await readBounded(response,LIMIT,signal);
+export async function loadItemSource(entry,{signal,fetcher=fetch,cacheStorage=globalThis.caches}={}){
+ let cache;try{cache=await cacheStorage?.open(CACHE);}catch{}
+ const key=entry.url;
+ async function checked(response,activeSignal){
+  if(!response?.ok)throw Error('Equipment catalog unavailable');
+  const bytes=await readBounded(response,LIMIT,activeSignal);
   const result=parseItemCatalog(JSON.parse(new TextDecoder().decode(bytes)));
-  if(result.source!==entry.source)throw new Error('Equipment catalog source mismatch.');
-  return result;
+  if(result.source!==entry.source)throw Error('Equipment catalog source mismatch.');
+  return {bytes,result};
+ }
+ try{
+  const {bytes,result}=await checked(await fetcher(entry.url,{signal,credentials:'omit',cache:'no-cache'}),signal);
+  try{await cache?.put(key,new Response(bytes,{headers:{'Content-Type':'application/json'}}));}catch{}
+  return {...result,offline:false};
+ }catch(error){
+  signal?.throwIfAborted();
+  try{const cached=await cache?.match(key);const {result}=await checked(cached,signal);return {...result,offline:true};}
+  catch{throw error;}
+ }
 }

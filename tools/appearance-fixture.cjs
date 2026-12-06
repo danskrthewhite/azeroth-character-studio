@@ -44,3 +44,13 @@ if(process.env.ACS_LIVE_FIXTURE==='1'){
  body.liveCustomization={version:1,baseAppearance:'default',options:[{optionID:10,choices:[{choiceID:20,operations:[]},{choiceID:21,operations:[{kind:'material',node:'fixture-skin',donor:'fixture-blue-donor'}]}]},{optionID:11,choices:[{choiceID:30,operations:[{kind:'visibility',node:'fixture-earring',visible:false}]},{choiceID:31,operations:[{kind:'visibility',node:'fixture-earring',visible:true}]}]}]};
  fs.writeFileSync(path.join(dir,'manifest.json'),JSON.stringify(manifest));
 }
+
+if(process.env.ACS_PROVIDER_FIXTURE==='1'){
+ const read=name=>JSON.parse(fs.readFileSync(path.join(dir,name),'utf8'));
+ const snapshot={version:1,revision:'fixture-offline-v1',characters:read('manifest.json'),items:read('item-sources.json'),equipment:read('equipment-assets.json')};
+ fs.writeFileSync(path.join(dir,'fixture-provider.json'),JSON.stringify(snapshot));
+ fs.writeFileSync(path.join(dir,'provider.json'),JSON.stringify({version:1,url:'./assets/fixture-provider.json'}));
+ fs.writeFileSync(path.join(dir,'manifest.json'),JSON.stringify({version:1,races:[]}));
+ fs.writeFileSync(path.join(dir,'item-sources.json'),JSON.stringify({version:1,sources:[]}));
+ fs.writeFileSync(path.join(dir,'equipment-assets.json'),JSON.stringify({version:1,entries:[]}));
+}

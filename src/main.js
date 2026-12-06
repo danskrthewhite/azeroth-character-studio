@@ -15,7 +15,7 @@ import {parseEquipmentAssets} from './equipment-assets.js';
 import equipmentManifest from '../public/assets/equipment-assets.json';
 import {LiveCustomization} from './live-customization.js';
 import {categoryIcon} from './customization-icons.js';
-import {loadProvider} from './provider-bootstrap.js';
+import {loadProvider,cachedProvider} from './provider-bootstrap.js';
 import providerConfig from '../public/assets/provider.json';
 import initialManifest from '../public/assets/manifest.json';
 
@@ -248,7 +248,7 @@ $('restore').onclick = () => {
 
 
 /** Catalog entries are visible even when the asset provider has no model yet. */
-function populateRaces() {
+function populateRaces(preferredBody=null) {
   const selector = $('race');
   const previous = selector.value;
   selector.replaceChildren();
@@ -263,17 +263,18 @@ function populateRaces() {
   }
   selector.value = catalog.some(race => race.id === previous && race.bodies.length) ? previous :
     (catalog.find(race => race.bodies.length) || catalog[0]).id;
-  selectRace();
+  selectRace(preferredBody);
 }
 
 function selectedRace() {
   return catalog.find(race => race.id === $('race').value);
 }
 
-function selectRace() {
+function selectRace(preferredBody=null) {
   const race = selectedRace();
   $('body').replaceChildren(...(race?.bodies || []).map(body => new Option(body.name, body.id)));
   $('body').disabled = !race?.bodies.length;
+  if(typeof preferredBody==='string'&&race?.bodies.some(b=>b.id===preferredBody))$('body').value=preferredBody;
   selectBody();
 }
 
@@ -411,17 +412,28 @@ const bundledReady=Promise.resolve().then(() => parseManifest(initialManifest, n
 });
 
 const outfitLibrary=initOutfitLibrary($,outfit=>equipment.setOutfit(outfit));
+let installedRevision=null;
+function installSnapshot(snapshot){
+ const body=$('body').value;
+ const next=mergeCatalog(snapshot.races);
+ // A changed revision must update the visible catalog and its asset references.
+ equipment.setIndex(snapshot.equipment);
+ outfitLibrary.setSources(snapshot.sources);
+ catalog=next;
+ populateRaces(body);
+ installedRevision=snapshot.revision;
+ $('provider-status').textContent='Content revision '+snapshot.revision+(snapshot.offline?' · cached offline':' · connected');
+}
 async function refreshProvider(){
  if(!providerConfig.url)return;
  $('provider-status').textContent='Checking content provider…';
  try{
+  const cached=await cachedProvider(providerConfig.url,location.href);
+  if(cached)installSnapshot(cached);
   const snapshot=await loadProvider(providerConfig.url,location.href);
-  equipment.setIndex(snapshot.equipment);
-  outfitLibrary.setSources(snapshot.sources);
-  catalog=mergeCatalog(snapshot.races);
-  populateRaces();
-  $('provider-status').textContent='Content revision '+snapshot.revision+(snapshot.offline?' · cached offline':' · connected');
- }catch(error){$('provider-status').textContent='Content provider unavailable: '+error.message+' · bundled content retained';}
+  if(snapshot.revision!==installedRevision)installSnapshot(snapshot);
+  else $('provider-status').textContent='Content revision '+snapshot.revision+(snapshot.offline?' · cached offline':' · connected');
+ }catch(error){$('provider-status').textContent='Content provider unavailable: '+error.message+(installedRevision?' · cached content retained':' · bundled content retained');}
 }
 bundledReady.then(refreshProvider);
 $('preview-hide-equipment').onchange=()=>equipment.setSuppressed($('preview-hide-equipment').checked);

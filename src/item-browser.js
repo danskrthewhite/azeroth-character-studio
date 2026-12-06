@@ -31,6 +31,7 @@ export function initItemBrowser($,onPick){
     const {total,items}=queryItems(catalog,filters(),offset,PAGE);
     results.classList.toggle('item-gallery',$('item-view').value==='gallery');
     status.textContent=total?((offset+1)+'–'+(offset+items.length)+' of '+total+' items'):'No matching items.';
+    if(catalog.offline)status.textContent+=' · cached offline';
     $('item-prev').disabled=offset===0;$('item-next').disabled=offset+PAGE>=total;
     for(const item of items){
       const card=document.createElement('article');card.className='item-result';
