@@ -2,12 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {parseItemCatalog,itemReference} from '../../src/item-catalog.js';
 import {parseNativeDisplays,resolveNativeDisplay,describeNativeDisplay} from '../../src/native-equipment.js';
+import {parseNativeResources,resolveResourceCandidates} from '../../src/native-resource-index.js';
 const directory=process.argv[2];
 const read=name=>JSON.parse(fs.readFileSync(path.join(directory,name),'utf8'));
 const catalog=parseItemCatalog(read('item-catalog.json')),index=parseNativeDisplays(read('native-displays.json'));
 if(catalog.source!==index.source)throw Error('Native source mismatch');
 const report={source:catalog.source,items:catalog.items.length,appearances:0,resolved:0,missing:0,uniqueDisplays:0,capabilities:{}};
 const seen=new Set();
+const resources=parseNativeResources(read('native-resources.json'));
+report.resources={modelComponents:0,modelResolved:0,modelAmbiguous:0,textureComponents:0,textureResolved:0,textureAmbiguous:0};
 for(const item of catalog.items)for(const appearance of item.appearances){
  report.appearances++;
  const display=resolveNativeDisplay(index,itemReference(catalog,item,appearance));
@@ -15,6 +18,13 @@ for(const item of catalog.items)for(const appearance of item.appearances){
  report.resolved++;
  if(seen.has(display.id))continue;
  seen.add(display.id);
+ const candidates=resolveResourceCandidates(resources,display,catalog.source);
+ for(const [kind,entries] of [['model',candidates.models],['texture',candidates.textures]])for(const entry of entries){
+  if(entry.resourceId<=0)continue;
+  report.resources[kind+'Components']++;
+  if(entry.candidates.length)report.resources[kind+'Resolved']++;
+  if(new Set(entry.candidates.map(c=>c.fileId)).size>1)report.resources[kind+'Ambiguous']++;
+ }
  for(const [key,value] of Object.entries(describeNativeDisplay(display)))if(value)report.capabilities[key]=(report.capabilities[key]??0)+1;
 }
 report.uniqueDisplays=seen.size;

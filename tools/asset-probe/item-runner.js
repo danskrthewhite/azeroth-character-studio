@@ -71,6 +71,28 @@ const export_item_catalog = async (job, result) => {
     try{if(!db[table]?.getAllRows){collectionTables[table]={available:false};continue;}const rows=await db[table].getAllRows();if(['TransmogSet','TransmogSetItem','PerksVendorItem'].includes(table))collectionRows[table]=rows;collectionTables[table]={available:true,count:rows.size,fields:Object.keys(rows.values().next().value??{})};}catch(error){collectionTables[table]={available:false,error:String(error.message).slice(0,200)};}
   }
   diagnostics.cosmeticCollectionTables=collectionTables;
+  // Resolve only the explicit DB2 resource/file relationship. File IDs are
+  // primary row IDs in ModelFileData and TextureFileData; never substitute
+  // a resource ID for a file ID. Preserve component selectors as candidates.
+  const resourceTables={},resourceRows={models:[],textures:[]};
+  for(const [kind,table,field] of [['models','ModelFileData','ModelResourcesID'],['textures','TextureFileData','MaterialResourcesID']]){
+    try{
+      if(!db[table]?.getAllRows){resourceTables[table]={available:false};continue;}
+      const rows=await db[table].getAllRows();
+      const fields=Object.keys(rows.values().next().value??{});
+      const report={available:true,count:rows.size,fields,mapped:0,skipped:0};
+      for(const [key,row] of rows){
+        const resourceId=row[field],fileId=row.FileDataID??row.ID??key;
+        if(!Number.isSafeInteger(resourceId)||resourceId<=0||!Number.isSafeInteger(fileId)||fileId<=0){report.skipped++;continue;}
+        const selector={};
+        for(const [name,value] of Object.entries(row))if(![field,'ID','FileDataID'].includes(name)&&Number.isSafeInteger(value))selector[name]=value;
+        resourceRows[kind].push({resourceId,fileId,selector});report.mapped++;
+      }
+      resourceTables[table]=report;
+    }catch(error){resourceTables[table]={available:false,error:String(error.message).slice(0,200)};}
+  }
+  diagnostics.nativeResourceTables=resourceTables;
+  fs.writeFileSync(path.join(job.export_dir,'native-resources.json'),JSON.stringify({version:1,source:process.env.ACS_PRODUCT==='wowf'?'forever':'retail',...resourceRows}));
   const source=process.env.ACS_PRODUCT==='wowf'?'forever':'retail';
   const byCatalogId=new Map(catalog.map(i=>[i.id,i]));
   const collections=[],nativeSets=[],coverage={vendorRecords:0,directWearableRecords:0,nonwearableRecords:0,zeroItemRecords:0,sets:0,setMembershipRows:0,resolvedSetMembers:0,unresolvedSetMembers:0};

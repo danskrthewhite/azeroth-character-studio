@@ -1,0 +1,3 @@
+# Native resource resolution
+
+The extraction probe attempts the explicit ModelFileData.ModelResourcesID and TextureFileData.MaterialResourcesID joins to native file identifiers, records available schemas and preserves numeric selectors rather than choosing an arbitrary body-specific variant. Coverage diagnostics report resolved, unresolved and ambiguous component counts for each source. A source-scoped resource index is validated independently. No game files or proprietary metadata dumps are uploaded, only aggregate diagnostics. The exact table fields and file-ID semantics still require verification on the pinned clients. A file candidate is not yet a rendered asset: native component selection, extraction, textures and character attachment mapping remain separate steps.

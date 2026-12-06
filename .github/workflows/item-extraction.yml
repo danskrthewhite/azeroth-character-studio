@@ -2,7 +2,7 @@ name: Native item catalog extraction
 on:
   push:
     branches: ['feature/native-item-extraction','feature/provider-bootstrap','main']
-    paths: ['tools/asset-probe/item-runner.js','.github/workflows/item-extraction.yml','src/item-catalog.js','src/native-equipment.js','tools/asset-probe/validate-native-equipment.mjs']
+    paths: ['tools/asset-probe/item-runner.js','.github/workflows/item-extraction.yml','src/item-catalog.js','src/native-equipment.js','src/native-resource-index.js','tools/asset-probe/validate-native-equipment.mjs']
   workflow_dispatch:
 permissions:
   contents: read
