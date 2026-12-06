@@ -9,12 +9,12 @@
 <body class="appearance-mode">
   <header>
     <strong>AZEROTH <span>CHARACTER STUDIO</span></strong>
-    <nav id="screen-modes" aria-label="Workspace"><button id="mode-editor" aria-pressed="false" type="button">Equipment</button><button id="mode-appearance" aria-pressed="true" type="button">Appearance</button><button id="mode-studio" aria-pressed="false" type="button">Studio</button></nav>
+    <nav id="screen-modes" aria-label="Workspace"><button id="mode-editor" aria-pressed="false" type="button">Equipment</button><button id="mode-appearance" aria-pressed="true" type="button">Appearance</button><button id="mode-studio" aria-pressed="false" type="button">Studio</button><button id="mode-npc" aria-pressed="false" type="button">NPC Studio</button></nav>
   </header>
   <main>
     <!-- The renderer mounts its canvas here, behind the import prompt. -->
     <section id="stage" aria-label="3D character preview">
-      <div id="empty">Choose a character race<br><small>Models load when a supported asset source is available</small></div>
+      <div id="empty"><span id="empty-title">Choose a character race</span><small>Models load when a supported asset source is available</small></div>
       <div class="view-tools" role="group" aria-label="Camera framing">
         <button id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in">+</button>
         <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out">−</button>
@@ -39,7 +39,7 @@
       <section id="appearance-settings">
       <h2>Character</h2><label><input id="preview-hide-equipment" type="checkbox"> Temporarily hide all equipment</label>
       <label>Race<select id="race"></select></label>
-      <label><span id="body-label">Body type</span><select id="body" disabled></select></label>
+      <label>Body type<select id="body" disabled></select></label>
       <label>Appearance<select id="appearance" disabled></select></label>
       <details id="native-customization" hidden>
         <summary>Native customization</summary>
@@ -98,6 +98,18 @@
       <p class="note" id="outfit-status" role="status"></p>
 
       </section>
+      </section>
+      <section id="npc-settings" hidden>
+        <h2>NPC and pet models</h2>
+        <fieldset id="npc-picker" aria-label="Browse models">
+          <label>Search models<input id="npc-search" type="search"></label>
+          <label>Model and appearance<select id="npc-model"></select></label>
+          <div class="buttons">
+            <button type="button" id="npc-previous" aria-label="Previous model">‹ Previous</button>
+            <button type="button" id="npc-next" aria-label="Next model">Next ›</button>
+          </div>
+        </fieldset>
+        <p id="npc-status" class="note" role="status"></p>
       </section>
       <section id="studio-settings">
       <h2>Animation</h2>

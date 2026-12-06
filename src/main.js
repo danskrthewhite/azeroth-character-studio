@@ -6,7 +6,8 @@ import { bindMaterialEffects } from './material-effects.js';
 import { renderPng, savePng, screenshotName, recordShowcase, createVideoSurface } from './export.js';
 import { ASPECT_RATIOS, captureDimensions } from './capture-config.js';
 import { saveSettings, restoreSettings } from './settings.js';
-import { mergeCatalog } from './catalog.js';
+import { isNpcEntry, mergeCatalog } from './catalog.js';
+import { createNpcBrowser } from './npc-browser.js';
 import { indexAppearances, resolveAppearance } from './appearance-resolution.js';
 import { restoreCustomization, serializeCustomization, selectCustomization } from './customization.js';
 import { initOutfitLibrary } from './outfit-library.js';
@@ -23,10 +24,12 @@ const view = createScene($('stage'));
 const loader = new GLTFLoader();
 const files = [];
 let model = null;
+let modelName = '';
 let player = null;
 const effectClock = new EffectClock();
 let materialEffects = null;
 let current = -1;
+let activeWorkspace = 'appearance';
 let requestId = 0;
 let exporting = false;
 let stopRecording = null;
@@ -58,6 +61,42 @@ function syncEffects() {
   $('effect-time').value = effectClock.time;
 }
 
+function disposePreview() {
+  equipment.clear();
+  player?.dispose();
+  player = null;
+  materialEffects?.dispose();
+  materialEffects = null;
+  if (model) {
+    view.scene.remove(model);
+    disposeModel(model);
+    model = null;
+  }
+}
+
+function clearPreview(title) {
+  ++requestId;
+  pendingDownload?.abort();
+  disposePreview();
+  $('empty-title').textContent = title;
+  $('empty').hidden = false;
+  $('clip').replaceChildren();
+  $('effect-status').textContent = 'No animated textures available.';
+  effectClock.seek(0);
+  syncAnimation();
+  syncEffects();
+  syncCaptureAvailability();
+  status('No model loaded');
+}
+
+function syncCaptureAvailability() {
+  const unavailable = !model || (activeWorkspace === 'npc' && pendingDownload !== null);
+  $('shot').disabled = unavailable || exporting;
+  if (!recordingBusy) {
+    $('record').disabled = unavailable || !view.renderer.domElement.captureStream || !globalThis.MediaRecorder;
+  }
+}
+
 function selectClip() {
   player?.select(Number($('clip').value), $('loop').checked);
   syncAnimation();
@@ -85,6 +124,7 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = n
   pendingDownload?.abort();
   const controller = new AbortController();
   pendingDownload = controller;
+  syncCaptureAvailability();
   status('Loading model...');
   try {
     const gltf = await loader.parseAsync(await getBytes(controller.signal), '');
@@ -94,14 +134,9 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = n
       return;
     }
     const nextEffects = bindMaterialEffects(gltf, effects);
-    equipment.clear();
-    player?.dispose();
-    materialEffects?.dispose();
-    if (model) {
-      view.scene.remove(model);
-      disposeModel(model);
-    }
+    disposePreview();
     model = gltf.scene;
+    modelName = name;
     materialEffects = nextEffects;
     effectClock.seek(0);
     materialEffects?.apply(0);
@@ -112,8 +147,11 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = n
     syncEffects();
     view.scene.add(model);
     player = new AnimationPlayer(model, gltf.animations, syncAnimation);
-    current = index;
-    $('variants').value = String(index);
+    if (activeWorkspace !== 'npc') {
+      current = index;
+      $('variants').value = String(index);
+      equipment.setCharacter(model, bodyKey);
+    }
     $('clip').replaceChildren(...gltf.animations.map(
       (clip, i) => new Option(clip.name || 'Animation ' + (i + 1), i)
     ));
@@ -121,16 +159,16 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = n
     $('empty').hidden = true;
     selectClip();
     view.frame(model);
-    equipment.setCharacter(model,bodyKey);
-    $('shot').disabled = exporting;
-    $('record').disabled = recordingBusy || !view.renderer.domElement.captureStream || !globalThis.MediaRecorder;
     status(name + ' · ' + gltf.animations.length + ' animations');
   } catch (error) {
     if (request !== requestId) return;
     $('variants').value = String(current);
     status('Model load failed: ' + error.message);
   } finally {
-    if (pendingDownload === controller) pendingDownload = null;
+    if (pendingDownload === controller) {
+      pendingDownload = null;
+      syncCaptureAvailability();
+    }
   }
 }
 
@@ -190,12 +228,18 @@ function finishRecording() {
   videoSurface = null;
   recordingRenderError = null;
   $('video-res').disabled = $('record-duration').disabled = false;
-  for(const id of ['capture-aspect','custom-aspect','flip-aspect','mode-editor','mode-appearance']) $(id).disabled=false;
+  setRecordingControls(false);
   stopRecording = null;
   recordingBusy = false;
   $('record').textContent = 'Record showcase';
-  $('record').disabled = !model;
+  syncCaptureAvailability();
 }
+function setRecordingControls(disabled) {
+  for (const id of ['capture-aspect', 'custom-aspect', 'flip-aspect', 'mode-editor', 'mode-appearance', 'mode-npc', 'npc-picker']) {
+    $(id).disabled = disabled;
+  }
+}
+const captureName = () => activeWorkspace === 'npc' ? modelName : $('name').value;
 $('record').onclick = () => {
   if (stopRecording) {
     stopRecording();
@@ -206,6 +250,7 @@ $('record').onclick = () => {
   if (!model || recordingBusy) return;
   try {
     const preset = captureDimensions(captureRatio(),Number($('video-res').value));
+    const outputName = screenshotName(captureName(), preset.width, preset.height);
     videoSurface = createVideoSurface(view.scene, view.camera, preset, $('grayscale').checked);
     recordingRenderError = null;
     stopRecording = recordShowcase(videoSurface.canvas, Number($('record-duration').value), async (blob, extension) => {
@@ -213,14 +258,14 @@ $('record').onclick = () => {
       videoSurface = null;
       try {
         if (recordingRenderError) throw recordingRenderError;
-        const name = screenshotName($('name').value, preset.width, preset.height).replace(/\.png$/, '.' + extension);
+        const name = outputName.replace(/\.png$/, '.' + extension);
         await savePng(blob, name);
         status('Showcase video saved.');
       } catch (error) { status('Video export failed: ' + error.message); }
       finally { finishRecording(); }
     }, error => { finishRecording(); status(error.message); }, preset.bitrate);
     $('video-res').disabled = $('record-duration').disabled = true;
-    for(const id of ['capture-aspect','custom-aspect','flip-aspect','mode-editor','mode-appearance']) $(id).disabled=true;
+    setRecordingControls(true);
     recordingBusy = true;
     $('record').textContent = 'Stop recording';
     status('Recording showcase...');
@@ -237,14 +282,15 @@ $('shot').onclick = async () => {
   $('shot').disabled = true;
   try {
     const {width,height} = captureDimensions(captureRatio(),Number($('res').value));
+    const name = screenshotName(captureName(), width, height);
     const blob = await renderPng(view.scene, view.camera, width, height, $('grayscale').checked);
-    await savePng(blob, screenshotName($('name').value, width, height));
+    await savePng(blob, name);
     status('PNG generated: ' + width + ' × ' + height);
   } catch (error) {
     status('Export failed: ' + error.message);
   } finally {
     exporting = false;
-    $('shot').disabled = !model;
+    syncCaptureAvailability();
   }
 };
 
@@ -266,12 +312,13 @@ $('restore').onclick = () => {
 
 /** Catalog entries are visible even when the asset provider has no model yet. */
 function populateRaces() {
+  const characters = catalog.filter(entry => !isNpcEntry(entry));
   const selector = $('race');
   const previous = selector.value;
   const previousBody = $('body').value;
   const previousAppearance = $('appearance').value;
   selector.replaceChildren();
-  for (const race of catalog) {
+  for (const race of characters) {
     let group = [...selector.children].find(node => node.label === race.group);
     if (!group) {
       group = document.createElement('optgroup');
@@ -280,8 +327,8 @@ function populateRaces() {
     }
     group.append(new Option(race.name + (race.bodies.length ? '' : ' — unavailable'), race.id));
   }
-  selector.value = catalog.some(race => race.id === previous && race.bodies.length) ? previous :
-    (catalog.find(race => race.bodies.length) || catalog[0]).id;
+  selector.value = characters.some(race => race.id === previous && race.bodies.length) ? previous :
+    (characters.find(race => race.bodies.length) || characters[0]).id;
   if (selector.value === previous) selectRace(previousBody, previousAppearance);
   else selectRace();
 }
@@ -292,7 +339,6 @@ function selectedRace() {
 
 function selectRace(preferredBody, preferredAppearance) {
   const race = selectedRace();
-  $('body-label').textContent = race?.group === 'NPC' ? 'Model' : 'Body type';
   $('body').replaceChildren(...(race?.bodies || []).map(body => new Option(body.name, body.id)));
   if (race?.bodies.some(body => body.id === preferredBody)) $('body').value = preferredBody;
   $('body').disabled = !race?.bodies.length;
@@ -376,6 +422,7 @@ function selectAppearance() {
   const body = race?.bodies.find(body => body.id === $('body').value);
   const appearance = body?.appearances.find(item => item.id === $('appearance').value);
   showNativeOptions(body, appearance);
+  if (activeWorkspace === 'npc') return;
   if (!appearance) {
     ++requestId;
     pendingDownload?.abort();
@@ -393,6 +440,16 @@ $('body').onchange = () => selectBody();
 $('appearance').onchange = selectAppearance;
 populateRaces();
 
+const npcBrowser = createNpcBrowser($, variant => {
+  if (!variant) {
+    clearPreview('Choose an NPC or pet model');
+    return;
+  }
+  const { appearance } = variant;
+  loadModel(variant.name, signal => fetchModel(appearance.url, { signal, sha256: appearance.sha256 }),
+    -1, null, appearance.effects);
+});
+
 const catalogUrlKey = 'acs-character-catalog-url-v1';
 const catalogInput = $('character-catalog-url');
 const catalogStatus = $('character-catalog-status');
@@ -401,6 +458,7 @@ let bundledEntries = [];
 function applyCatalog(entries = []) {
   catalog = mergeCatalog([...bundledEntries, ...entries]);
   populateRaces();
+  npcBrowser.setCatalog(catalog, activeWorkspace === 'npc');
 }
 
 async function updateCharacterCatalog() {
@@ -471,23 +529,34 @@ $('flip-aspect').onclick=()=>{
   updateComposition();
 };
 function switchWorkspace(mode) {
-  const studio = mode === 'studio';
+  const wasNpc = activeWorkspace === 'npc';
+  const npc = mode === 'npc';
+  const studio = mode === 'studio' || npc;
   const appearance = mode === 'appearance';
+  activeWorkspace = mode;
   document.body.classList.toggle('appearance-mode',appearance);
   $('appearance-settings').hidden = !appearance;
   $('equipment-settings').hidden = mode !== 'equipment';
+  $('npc-settings').hidden = !npc;
   $('mode-appearance').setAttribute('aria-pressed',String(appearance));
   document.body.classList.toggle('studio-mode',studio);
-  document.body.classList.remove('studio-controls-open');
+  document.body.classList.toggle('studio-controls-open', npc);
   $('mode-editor').setAttribute('aria-pressed',String(mode === 'equipment'));
-  $('mode-studio').setAttribute('aria-pressed',String(studio));
+  $('mode-studio').setAttribute('aria-pressed',String(mode === 'studio'));
+  $('mode-npc').setAttribute('aria-pressed',String(npc));
   $('studio-actions').hidden = !studio;
-  $('studio-controls').setAttribute('aria-expanded','false');
+  $('studio-controls').setAttribute('aria-expanded',String(npc));
   updateComposition();
+  if (npc === wasNpc) return;
+  clearPreview(npc ? 'Choose an NPC or pet model' : 'Choose a character race');
+  if (npc) npcBrowser.open();
+  else if (current >= 0) load(current);
+  else selectAppearance();
 }
 $('mode-editor').onclick = () => switchWorkspace('equipment');
 $('mode-appearance').onclick = () => switchWorkspace('appearance');
 $('mode-studio').onclick = () => switchWorkspace('studio');
+$('mode-npc').onclick = () => switchWorkspace('npc');
 $('studio-controls').onclick = () => {
   const open = document.body.classList.toggle('studio-controls-open');
   $('studio-controls').setAttribute('aria-expanded',String(open));

@@ -62,6 +62,8 @@ Use one or more content packs to update the character catalog independently of t
 
 For a request such as Northrend dryads, first identify the relevant creature displays in the available client data and collect their verified exports. Give the family a stable project ID and set `group` to `NPC`. Use `bodies` for distinct models and `appearances` for each model’s fixed variants. Omit `customization` for fixed models. When the source provides editable options, add their native IDs, defaults, and exported choice combinations to that model using the existing customization schema. The same editor can display newly defined choices without app changes.
 
+Open **NPC Studio** to browse the fixed appearances in NPC packs, including pet packs. The model list supports search and previous/next navigation. Each export’s animation clips and the shared photo tools are available in this workspace. The playable character editor remains the startup workspace.
+
 Assemble packs with Node.js 22 or later. This checks catalog structure, rejects duplicate IDs, validates local GLB containers, and writes hashed model files alongside the combined manifest.
 
 ```sh

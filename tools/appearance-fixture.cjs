@@ -45,12 +45,13 @@ if (process.env.ACS_EFFECT_FIXTURE === '1') {
 fs.writeFileSync(path.join(dir,'manifest.json'),JSON.stringify({version:1,races:[{id:'retail:human',name:'Human',source:'fixture',bodies:[{id:'male',name:'Male',customization:{race:1,body:2,options:[{id:10,label:'Color',choices:[{id:20,label:'Red'},{id:21,label:alternate.name},{id:22,label:'Unavailable'}]}],defaults:[{optionID:10,choiceID:20}]},appearances:[{id:'default',name:'Red',url:'fixture-red.glb',customization:[]},alternate]}]}]}));
 
 if (process.env.ACS_EFFECT_FIXTURE !== '1') {
+ model('fixture-npc-animated.glb',[0,0,0,1],false,true);
  const pack = {
   version: 1,
   races: [{ id:'npc:fixture-dryad', name:'Fixture dryads', source:'fixture', group:'NPC', bodies:[{
    id:'dryad', name:'Dryad', appearances:[
     { id:'red', name:'Red', url:'../fixture-red.glb' },
-    { id:'blue', name:'Blue', url:'../fixture-blue.glb' },
+    { id:'blue', name:'Blue', url:'../fixture-npc-animated.glb' },
    ],
   }] }],
  };
