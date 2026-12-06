@@ -1,13 +1,12 @@
 # Session snapshot
 
 - Repo: danskrthewhite/azeroth-character-studio, feature/character-content-packs, PR #10.
-- All three combined native customization tasks passed on implementation a01da29596b55a3f3bebc8f644e2442857b794a1. The Sol Execution Log records the exact local tree, checks and export evidence.
-- Retail build 12.1.7.71319, Human Type 1, race/body 1/1. Skin Color option 9 changed 1 to 2 and Hair Style option 11 changed 44 to 45. Default, both individual alternates and their combination produced four distinct GLB digests. Both editor selection orders matched and reset restored the original pixels exactly.
-- GitHub authentic probe 47714384105 and independent feature checks 47714384149 passed. Handoff run 47715376558 passed on 31525d3. All 45 local tests and the production build passed. Game files stayed in CI.
-- ASTRA QA is next. Broader customization, authentic equipment fit and current Trading Post inventory remain open. Latest save: `git log -1 -- .ai/`.
+- Accepted implementation a01da29596b55a3f3bebc8f644e2442857b794a1 and handoff 69d8ebe4ba8ba4ec027f799fc5ec5eaa9943d779. On Retail build 12.1.7.71319, Human Type 1 skin 1/2 and hair 44/45 produced four distinct exports. Both selection orders and exact reset passed in probe 47714384105.
+- Next: verify one authentic Retail weapon on a specific Skyborne body, using Blood Elf donor evidence and native attachment records. Shared animation and synthetic compatibility tests alone cannot establish fit. Asset access and usable pose data are dependencies.
+- Broader customization, real equipment coverage and current Trading Post availability remain open. Latest save: `git log -1 -- .ai/`.
 
 ### RESUME PROMPT
 
-You are ASTRA. Sync feature/character-content-packs in danskrthewhite/azeroth-character-studio and read AGENTS.md and all four .ai/*.md files.
-Run qa on the three combined native customization tasks and their GitHub checks, then record your verdict and next sprint.
-Run save, push the handoff and report the verified remote revision.
+You are SOL. Sync danskrthewhite/azeroth-character-studio on feature/character-content-packs and read AGENTS.md and all four .ai/*.md files.
+Run build for the three authentic Skyborne weapon tasks in .ai/02_ACTIVE_PLAN.md. Verify and log each task, stopping after three tasks or when blocked.
+Run save, push the implementation and updated .ai/ handoff, and report the verified remote revision and check results.

@@ -9,7 +9,13 @@
 - [x] Local character preset validation and storage helpers. NPC Studio browsing, animation and PNG capture are present on PR #10.
 - [x] Automated component and browser checks. Project records prior Android and Windows prototype builds.
 
-## Active Sprint — combine two native choices on one playable body
+## Active Sprint — verify one authentic Retail weapon on Skyborne
+
+1. [ ] Inspect origin/feature/native-item-extraction and the existing playable probe. In tools/asset-probe/ and .github/workflows/asset-probe.yml, obtain one verified Retail weapon appearance, its Blood Elf donor body and one matching Skyborne recipient body in the gated runner. Record both client builds, body IDs, exact source/item/appearance/display/modifier IDs and available attachment metadata. Run the gated extraction job. If required exports or native attachment data are unavailable, record the precise blocker.
+2. [ ] Assemble runner-local character and equipment catalogs using the existing manifest contracts. Map only verified drawn/sheathed nodes and transforms for the selected bodies. In the gated workflow and tools/asset-probe/render-smoke.cjs verify the donor attachment first, then inspect recipient fit and motion before endorsing compatibleBodies. Record unsupported poses or clipping explicitly. Keep game binaries and images runner-local.
+3. [ ] Exercise the actual editor on the verified recipient: equip, draw, sheathe, hide and restore the exact Retail reference. Compare rendered frames at a fixed camera and pose, check attachment alignment while animating, and record fit evidence or a bounded failure in the execution log. Run the gated job and `npm run check && npm run build`. Report coverage only for the tested body, item and poses.
+
+## Previous sprint — combine two native choices on one playable body
 
 1. [x] Extend the gated Human Type 1 probe in tools/asset-probe/playable-runner.js and .github/workflows/asset-probe.yml to exercise Skin Color and a second verified visual option, preferably Hair Style. Discover IDs from the active build. Export default, each alternate alone, and both together when supported. Record actual selections and dependent changes. Run the gated extraction job and record source build, IDs and any unavailable combination.
 2. [x] Replace the hard-coded two-file temporary pack construction in .github/workflows/asset-probe.yml with assembly from the verified export records. Reuse tools/assemble-character-catalog.mjs. Validate a unique complete native selection and digest for each emitted appearance. Keep the existing single-option probe usable and game binaries runner-local. Verify with the gated assembly step.
@@ -133,6 +139,6 @@ All three tasks verified. Authentic evidence covers one Retail body and the reco
 
 ## Astra QA Verdict
 
-PASS on implementation f518cfd and handoff 3a07143. Retail build 12.1.7.71319, Human Type 1, native race/body 1/1: option 9 changed from choice 1 to 2 with other choices held constant. The gated test requires distinct GLB digests, changed canvas pixels, and exact default pixels after reset. Only diagnostic outputs are designated for upload. Successful implementation runs 47703015416 (authentic probe) and 47703015517 (feature checks); final handoff check 47711524366 passed. ASTRA independently reran all 45 local tests and the production build.
+PASS on implementation a01da29 and handoff 69d8ebe. The gated Human Type 1 run on Retail 12.1.7.71319 assembled four distinct complete appearances. Both Skin Color/Hair Style orders reached the same combined selection and canvas pixels at a fixed pose. Each reset restored the original pixels. Coverage is one body and two specific alternate choices.
 
-Scope is one body and one option. The workflow currently names the Human export files explicitly; use the actual export records when expanding to combined choices.
+ASTRA reviewed the assembly and browser assertions, reran probe syntax checks, all 45 unit tests and the production build. Verified successful implementation runs 47714384105 and 47714384149 and final handoff check 47715738146. No blocking findings.
