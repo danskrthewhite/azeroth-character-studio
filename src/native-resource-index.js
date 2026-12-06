@@ -12,10 +12,12 @@ export function parseNativeResources(data){
    const selector=row.selector??{};
    if(typeof selector!=='object'||Array.isArray(selector)||Object.values(selector).some(v=>!Number.isSafeInteger(v)))throw Error('Invalid native selector');
    const canonical=Object.fromEntries(Object.entries(selector).sort(([a],[b])=>a.localeCompare(b)));
-   const key=JSON.stringify([row.resourceId,row.fileId,canonical]);
+   const component=row.component??null;
+   if(component!==null&&(!['RaceID','GenderIndex','ClassID','PositionIndex'].every(k=>Number.isSafeInteger(component[k]))))throw Error('Invalid native component metadata');
+   const key=JSON.stringify([row.resourceId,row.fileId,canonical,component]);
    if(seen.has(key))continue;seen.add(key);
    const list=index.get(row.resourceId)??[];
-   list.push({fileId:row.fileId,selector:canonical});index.set(row.resourceId,list);
+   list.push({fileId:row.fileId,selector:canonical,component});index.set(row.resourceId,list);
   }
   result[kind]=index;
  }

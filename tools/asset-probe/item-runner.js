@@ -91,6 +91,33 @@ const export_item_catalog = async (job, result) => {
       resourceTables[table]=report;
     }catch(error){resourceTables[table]={available:false,error:String(error.message).slice(0,200)};}
   }
+  const componentReport={available:false,count:0,linked:0,fields:[]};
+  try{
+    const rows=await db.ComponentModelFileData.getAllRows();
+    componentReport.available=true;componentReport.count=rows.size;
+    componentReport.fields=Object.keys(rows.values().next().value??{});
+    for(const entry of resourceRows.models){
+      const row=rows.get(entry.fileId);
+      if(!row)continue;
+      const fields=['RaceID','GenderIndex','ClassID','PositionIndex'];
+      if(!fields.every(k=>Number.isSafeInteger(row[k])))continue;
+      entry.component=Object.fromEntries(fields.map(k=>[k,row[k]]));componentReport.linked++;
+    }
+  }catch(error){componentReport.error=String(error.message).slice(0,200);}
+  diagnostics.componentModelMetadata=componentReport;
+  // Display-specific texture resource records complement the component
+  // material IDs on ItemDisplayInfo. Preserve their original relation.
+  const displayMaterials=[];
+  try{
+    const rows=await db.ItemDisplayInfoModelMatRes.getAllRows();
+    const counts={rows:rows.size,linked:0,fields:Object.keys(rows.values().next().value??{})};
+    for(const row of rows.values()){
+      if(!usedDisplays.has(row.ItemDisplayInfoID)||!Number.isSafeInteger(row.MaterialResourcesID)||row.MaterialResourcesID<=0)continue;
+      displayMaterials.push({displayId:row.ItemDisplayInfoID,resourceId:row.MaterialResourcesID});counts.linked++;
+    }
+    diagnostics.displayMaterialMetadata=counts;
+  }catch(error){diagnostics.displayMaterialMetadata={error:String(error.message).slice(0,200)};}
+  fs.writeFileSync(path.join(job.export_dir,'native-display-materials.json'),JSON.stringify(displayMaterials));
   diagnostics.nativeResourceTables=resourceTables;
   fs.writeFileSync(path.join(job.export_dir,'native-resources.json'),JSON.stringify({version:1,source:process.env.ACS_PRODUCT==='wowf'?'forever':'retail',...resourceRows}));
   const source=process.env.ACS_PRODUCT==='wowf'?'forever':'retail';
