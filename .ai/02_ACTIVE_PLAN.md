@@ -11,9 +11,9 @@
 
 ## Active Sprint — Bazaar and Trading Post item discovery
 
-1. [ ] Extend the v1 item catalog in src/item-catalog.js with optional provider-supplied acquisition metadata for Bazaar and Trading Post appearances. Preserve exact game-source/item/variant identity, support multiple origins and unknown provenance, and keep old packs readable. Document scope and a minimal example in ASSETS.md. Test mixed origins and legacy packs in test/item-catalog.test.js with `node --test test/item-catalog.test.js`.
-2. [ ] In src/item-browser.js and the existing catalog query, expose an acquisition filter when the selected catalog provides provenance. Return the matching variants, preserve normal slot/search/pagination behavior, and clear stale filters on game-source changes. Cover same-item variants with different origins. Run `npm run check && npm run build`.
-3. [ ] Extend tools/appearance-fixture.cjs and tools/item-browser-smoke.cjs with synthetic Bazaar, Trading Post and unknown-origin examples. On both viewports filter, equip a matching variant, and verify its saved reference. Verify the appearance-runtime workflow. Report actual content coverage separately; only verified provider records establish real membership or monthly availability.
+1. [x] Extend the v1 item catalog in src/item-catalog.js with optional provider-supplied acquisition metadata for Bazaar and Trading Post appearances. Preserve exact game-source/item/variant identity, support multiple origins and unknown provenance, and keep old packs readable. Document scope and a minimal example in ASSETS.md. Test mixed origins and legacy packs in test/item-catalog.test.js with `node --test test/item-catalog.test.js`.
+2. [x] In src/item-browser.js and the existing catalog query, expose an acquisition filter when the selected catalog provides provenance. Return the matching variants, preserve normal slot/search/pagination behavior, and clear stale filters on game-source changes. Cover same-item variants with different origins. Run `npm run check && npm run build`.
+3. [x] Extend tools/appearance-fixture.cjs and tools/item-browser-smoke.cjs with synthetic Bazaar, Trading Post and unknown-origin examples. On both viewports filter, equip a matching variant, and verify its saved reference. Verify the appearance-runtime workflow. Report actual content coverage separately; only verified provider records establish real membership or monthly availability.
 
 ## Previous sprint — shared equipment for playable bodies
 
@@ -68,6 +68,15 @@ Implementation `64493c1b88ee8f751fcb8e826a86228fb62341d9` matches the locally te
 GitHub independent feature checks run 47640236814 passed on handoff 9463535.
 
 No sprint blockers. Browser and renderer evidence is synthetic. Authentic Retail-to-Skyborne fit and pose verification awaits authorized exports.
+
+### Bazaar and Trading Post discovery
+
+Implementation `42662fb9158d6ad8760cea30eef61adf0ab2967f` matches the locally tested tree at `2f05cd8231a0514b1664fdbfd27298e56b661715`.
+1. `node --test test/item-catalog.test.js` passed four tests after the schema change. Verified legacy packs, unknown provenance, multiple origins and exact item identity. ASSETS.md documents the provider format and an example.
+2. `npm run check && npm run build` passed all 43 tests and the production build. Verified same-item variants, slot and search composition, and pagination after filtering.
+3. Ran `ACS_ITEM_FIXTURE=1 ACS_EFFECT_FIXTURE=1 node tools/appearance-fixture.cjs` and `npm run build` in a disposable checkout, then ran `node tools/item-browser-smoke.cjs` with workspace Chromium against Vite preview on 127.0.0.1:4173. Both viewports verified Bazaar, Trading Post and unknown variants, filter reset on game-source changes, and the exact saved Retail reference with zero page errors. GitHub appearance runtime run 47679223334 and independent feature checks run 47679223386 passed.
+
+The bundled item-source index is empty. Authentic origin membership and current monthly availability still require verified provider records. No implementation blockers.
 
 ## Astra QA Verdict
 
