@@ -15,3 +15,15 @@ test('reject ambiguous choices and incomplete equipment references',()=>{
  assert.throws(()=>validatePreset({...fixture,customization:[fixture.customization[0],fixture.customization[0]]}));
  assert.throws(()=>validatePreset({...fixture,outfit:{items:{head:12},weaponPosition:'back'}}));
 });
+
+test('v2 round-trips fixed catalog appearances alongside existing v1 records', () => {
+  let raw = JSON.stringify({version:1, presets:[fixture]});
+  const storage = {getItem:()=>raw, setItem:(_, value)=>{ raw=value; }};
+  const fixed = {id:'b', name:'Fixed', source:'pack', raceId:'pack:elf', bodyId:'body-a',
+    appearanceId:'variant-2', customization:[], outfit:fixture.outfit};
+  savePreset(fixed, storage);
+  assert.equal(JSON.parse(raw).version, 2);
+  assert.deepEqual(readPresets(storage), [validatePreset(fixture), validatePreset(fixed)]);
+  assert.equal(readPresets(storage)[1].appearanceId, 'variant-2');
+  assert.throws(()=>validatePreset({...fixed, bodyId:undefined}));
+});

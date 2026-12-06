@@ -10,6 +10,7 @@ import { isNpcEntry, mergeCatalog } from './catalog.js';
 import { createNpcBrowser } from './npc-browser.js';
 import { indexAppearances, resolveAppearance } from './appearance-resolution.js';
 import { restoreCustomization, serializeCustomization, selectCustomization } from './customization.js';
+import { readPresets, savePreset } from './character-presets.js';
 import { initOutfitLibrary } from './outfit-library.js';
 import { characterCatalogUrl, fetchModel, loadCharacterCatalog, parseManifest } from './assets.js';
 import { BACKDROPS, makeBackdrop } from './studio-background.js';
@@ -24,6 +25,7 @@ const view = createScene($('stage'));
 const loader = new GLTFLoader();
 const files = [];
 let model = null;
+let displayedPlayable = null;
 let modelName = '';
 let player = null;
 const effectClock = new EffectClock();
@@ -62,6 +64,7 @@ function syncEffects() {
 }
 
 function disposePreview() {
+  displayedPlayable = null;
   equipment.clear();
   player?.dispose();
   player = null;
@@ -119,7 +122,7 @@ function applySettings() {
 }
 
 // Keep the current character visible if a replacement fails to load.
-async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = null) {
+async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = null, onReady = null) {
   const request = ++requestId;
   pendingDownload?.abort();
   const controller = new AbortController();
@@ -160,10 +163,13 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = n
     selectClip();
     view.frame(model);
     status(name + ' · ' + gltf.animations.length + ' animations');
+    onReady?.();
+    return true;
   } catch (error) {
     if (request !== requestId) return;
     $('variants').value = String(current);
     status('Model load failed: ' + error.message);
+    return false;
   } finally {
     if (pendingDownload === controller) {
       pendingDownload = null;
@@ -339,10 +345,13 @@ function selectedRace() {
 
 function selectRace(preferredBody, preferredAppearance) {
   const race = selectedRace();
+  populateBodies(race, preferredBody);
+  selectBody(preferredAppearance);
+}
+function populateBodies(race, preferredBody) {
   $('body').replaceChildren(...(race?.bodies || []).map(body => new Option(body.name, body.id)));
   if (race?.bodies.some(body => body.id === preferredBody)) $('body').value = preferredBody;
   $('body').disabled = !race?.bodies.length;
-  selectBody(preferredAppearance);
 }
 
 let nativeSelection = new Map();
@@ -412,10 +421,13 @@ function applyNativeSelection(body) {
 }
 function selectBody(preferredAppearance) {
   const body = selectedRace()?.bodies.find(body => body.id === $('body').value);
+  populateAppearances(body, preferredAppearance);
+  selectAppearance();
+}
+function populateAppearances(body, preferredAppearance) {
   $('appearance').replaceChildren(...(body?.appearances || []).map(appearance => new Option(appearance.name, appearance.id)));
   if (body?.appearances.some(appearance => appearance.id === preferredAppearance)) $('appearance').value = preferredAppearance;
   $('appearance').disabled = !body?.appearances.length;
-  selectAppearance();
 }
 function selectAppearance() {
   const race = selectedRace();
@@ -431,8 +443,20 @@ function selectAppearance() {
     return;
   }
   $('asset-status').textContent = 'Automatic model loading enabled.';
-  loadModel(race.name + ' · ' + body.name + ' · ' + appearance.name,
-    signal => fetchModel(appearance.url, { signal, sha256: appearance.sha256 }), -1, race.id+':'+body.id, appearance.effects);
+  loadPlayable(race, body, appearance);
+}
+function nativeChoices(body, appearance) {
+  return body.customization
+    ? serializeCustomization(restoreCustomization(body.customization, appearance.customization))
+    : [];
+}
+function loadPlayable(race, body, appearance, onReady) {
+  return loadModel(race.name + ' · ' + body.name + ' · ' + appearance.name,
+    signal => fetchModel(appearance.url, { signal, sha256: appearance.sha256 }), -1, race.id+':'+body.id, appearance.effects, () => {
+      displayedPlayable = {source:race.source, raceId:race.id, bodyId:body.id,
+        appearanceId:appearance.id, customization:nativeChoices(body, appearance)};
+      onReady?.();
+    });
 }
 
 $('race').onchange = () => selectRace();
@@ -499,7 +523,69 @@ try {
 try { catalogInput.value = localStorage.getItem(catalogUrlKey) ?? ''; } catch { /* Optional preference. */ }
 if (catalogInput.value) updateCharacterCatalog();
 
-initOutfitLibrary($,outfit=>equipment.setOutfit(outfit));
+const outfits = initOutfitLibrary($,outfit=>equipment.setOutfit(outfit));
+const savedCharacters = $('character-library');
+const characterStatus = message => { $('character-status').textContent = message; };
+function refreshCharacters(selected = '') {
+  savedCharacters.replaceChildren(new Option('Choose a character', ''));
+  for (const entry of readPresets()) savedCharacters.add(new Option(entry.name, entry.id));
+  savedCharacters.value = selected;
+  $('character-load').disabled = !savedCharacters.value;
+}
+try { refreshCharacters(); } catch (error) { characterStatus(error.message); }
+savedCharacters.onchange = () => { $('character-load').disabled = !savedCharacters.value; };
+$('character-save').onclick = () => {
+  try {
+    if (!displayedPlayable || activeWorkspace === 'npc') throw new Error('Load a playable appearance first.');
+    const name = $('name').value.trim();
+    if (!name) throw new Error('Enter a character name.');
+    const existing = readPresets().find(p => p.name === name);
+    if (existing && !confirm('Replace the saved character "'+name+'"?')) return;
+    const id = existing?.id ?? crypto.randomUUID();
+    savePreset({...displayedPlayable, id, name, outfit:outfits.readDraft()});
+    refreshCharacters(id);
+    characterStatus('Character saved locally.');
+  } catch (error) { characterStatus(error.message); }
+};
+function resolvePlayable(entry) {
+  const matches = [];
+  for (const race of catalog) {
+    if (isNpcEntry(race) || race.source !== entry.source || (entry.raceId && race.id !== entry.raceId)) continue;
+    for (const body of race.bodies) {
+      if (entry.bodyId ? body.id !== entry.bodyId :
+          body.customization?.race !== entry.race || body.customization?.body !== entry.body) continue;
+      for (const appearance of body.appearances) {
+        if (entry.appearanceId && appearance.id !== entry.appearanceId) continue;
+        const choices = entry.raceId ? entry.customization :
+          serializeCustomization(restoreCustomization(body.customization, entry.customization));
+        if (JSON.stringify(nativeChoices(body, appearance)) === JSON.stringify(choices)) matches.push({race,body,appearance});
+      }
+    }
+  }
+  if (matches.length !== 1) throw new Error('Saved appearance unavailable in the current catalog.');
+  return matches[0];
+}
+let restoreAttempt = 0;
+$('character-load').onclick = async () => {
+  const attempt = ++restoreAttempt, previousRequest = requestId;
+  try {
+    const entry = readPresets().find(p => p.id === savedCharacters.value);
+    if (!entry) return;
+    const {race,body,appearance} = resolvePlayable(entry);
+    await outfits.verifyItems(entry.outfit.items);
+    if (attempt !== restoreAttempt || previousRequest !== requestId || entry.id !== savedCharacters.value) return;
+    const loaded = await loadPlayable(race, body, appearance, () => {
+      $('race').value = race.id;
+      populateBodies(race, body.id);
+      populateAppearances(body, appearance.id);
+      showNativeOptions(body, appearance);
+      outfits.showDraft(entry.outfit);
+      $('name').value = entry.name;
+      characterStatus('Character restored.');
+    });
+    if (loaded === false) characterStatus('Saved model unavailable. '+$('status').textContent);
+  } catch (error) { if (attempt === restoreAttempt) characterStatus(error.message); }
+};
 $('preview-hide-equipment').onchange=()=>equipment.setSuppressed($('preview-hide-equipment').checked);
 const aspectSelect=$('capture-aspect');
 for(const ratio of ASPECT_RATIOS) aspectSelect.add(new Option(ratio,ratio));

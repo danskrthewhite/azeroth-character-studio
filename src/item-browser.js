@@ -58,5 +58,18 @@ export function initItemBrowser($,onPick){
   $('item-next').onclick=()=>{offset+=PAGE;render();};
   $('item-close').onclick=close;
   $('item-clear').onclick=()=>{onPick(slot,null,'');close();};
-  return {available:entries.length>0,open(nextSlot,label){slot=nextSlot;panel.hidden=false;$('item-browser-title').textContent='Choose '+label;$('item-search').value='';for(const id of ['minItemLevel','maxItemLevel','minRequiredLevel','maxRequiredLevel'])$(id).value='';load();panel.scrollIntoView({block:'start'});},close};
+  async function verifyItems(items) {
+    for (const [slot, ref] of Object.entries(items)) {
+      if (!ref) continue;
+      const entry = entries.find(source => source.source === ref.source);
+      if (!entry) throw new Error('Equipment source unavailable: '+ref.source);
+      const data = catalogs.get(entry.source) || await loadItemSource(entry);
+      catalogs.set(entry.source, data);
+      const item = data.byId.get(ref.itemId);
+      const variants = item?.appearances.filter(a => a.appearanceId === ref.appearanceId &&
+        (ref.displayId == null || a.displayId === ref.displayId) && a.modifierId === (ref.modifierId ?? null));
+      if (!item?.slots.includes(slot) || variants.length !== 1) throw new Error('Saved equipment unavailable: '+slot);
+    }
+  }
+  return {verifyItems,available:entries.length>0,open(nextSlot,label){slot=nextSlot;panel.hidden=false;$('item-browser-title').textContent='Choose '+label;$('item-search').value='';for(const id of ['minItemLevel','maxItemLevel','minRequiredLevel','maxRequiredLevel'])$(id).value='';load();panel.scrollIntoView({block:'start'});},close};
 }
