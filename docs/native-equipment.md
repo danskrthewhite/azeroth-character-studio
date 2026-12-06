@@ -1,0 +1,5 @@
+# Native equipment integration
+
+Native item appearance references resolve to the original source-specific ItemDisplayInfo record. Resource IDs, material resource IDs, geoset selections, attachment geosets, helmet visibility, sheathe transforms and native effect IDs remain distinct. The extraction workflow validates every catalog appearance against the display index and records coverage counts. Game metadata and geometry are not uploaded as public artifacts; only diagnostic counts are retained.
+
+A display record is not a renderable mesh. The next stage must resolve ModelResourcesID and ModelMaterialResourcesID through the client's actual resource tables and extract the original meshes and textures, then derive attachment transforms from native data. The current equipment renderer still requires a provider-supplied GLB and named-node pose mapping. No arbitrary file IDs, transforms or armor geometry are generated.

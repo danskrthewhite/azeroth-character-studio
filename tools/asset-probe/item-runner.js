@@ -1,0 +1,76 @@
+// Developer-side probe; retains metadata only, never exports item meshes.
+const export_item_catalog = async (job, result) => {
+  if (typeof require_db2 !== 'function') throw new Error('Pinned DB2 module factory unavailable');
+  const db = require_db2();
+  const [sparse, items, modified, appearances, displays] = await Promise.all([
+    db.ItemSparse.getAllRows(), db.Item.getAllRows(), db.ItemModifiedAppearance.getAllRows(),
+    db.ItemAppearance.getAllRows(), db.ItemDisplayInfo.getAllRows()
+  ]);
+  const slots = {1:['head'],3:['shoulders'],4:['shirt'],5:['chest'],6:['waist'],7:['legs'],8:['feet'],9:['wrists'],10:['hands'],13:['mainHand','offHand'],14:['offHand'],15:['mainHand','ranged'],16:['back'],17:['mainHand'],19:['tabard'],20:['chest'],21:['mainHand'],22:['offHand'],23:['offHand'],25:['mainHand','ranged'],26:['mainHand','ranged']};
+  const materials = {1:'cloth',2:'leather',3:'mail',4:'plate'};
+  const weapons = {0:'axe',1:'axe',2:'bow',3:'gun',4:'mace',5:'mace',6:'polearm',7:'sword',8:'sword',9:'warglaive',10:'staff',13:'fist weapon',14:'miscellaneous',15:'dagger',16:'thrown',18:'crossbow',19:'wand',20:'fishing pole'};
+  const byItem = new Map();
+  let unresolved = 0;
+  const diagnostics = {source:process.env.ACS_PRODUCT,tableCounts:{sparse:sparse.size,items:items.size,modified:modified.size,appearances:appearances.size,displays:displays.size},fields:Object.fromEntries(Object.entries({sparse,items,modified,appearances,displays}).map(([name,table])=>[name,Object.keys(table.values().next().value||{})])),unresolvedReasons:{missingAppearance:0,missingDisplay:0,invalidId:0},inventoryTypes:{},expansionIds:{},skipped:{slot:0,appearance:0,name:0}};
+  for (const row of modified.values()) {
+    const appearance = appearances.get(row.ItemAppearanceID);
+    if (!appearance || !displays.has(appearance.ItemDisplayInfoID)) { unresolved++; diagnostics.unresolvedReasons[!appearance?'missingAppearance':'missingDisplay']++; continue; }
+    const a = {appearanceId:row.ItemAppearanceID,displayId:appearance.ItemDisplayInfoID,modifierId:Number.isSafeInteger(row.ItemAppearanceModifierID)?row.ItemAppearanceModifierID:null};
+    if (!Number.isSafeInteger(a.appearanceId)||a.appearanceId<=0||!Number.isSafeInteger(a.displayId)||a.displayId<=0) {unresolved++;diagnostics.unresolvedReasons.invalidId++;continue;}
+    if (!byItem.has(row.ItemID)) byItem.set(row.ItemID,new Map());
+    byItem.get(row.ItemID).set(JSON.stringify(a),a);
+  }
+  // Inspect native display records rather than treating a display ID as a mesh file ID.
+  const displayFields = new Set();
+  const fieldCoverage = {};
+  const usedDisplays = new Set();
+  for(const variants of byItem.values())for(const variant of variants.values())usedDisplays.add(variant.displayId);
+  for(const id of usedDisplays){
+    const row=displays.get(id);
+    for(const [field,value] of Object.entries(row??{})){
+      displayFields.add(field);
+      const values=Array.isArray(value)?value:[value];
+      if(values.some(v=>Number.isSafeInteger(v)&&v>0))fieldCoverage[field]=(fieldCoverage[field]||0)+1;
+    }
+  }
+  diagnostics.nativeDisplayCoverage={uniqueDisplays:usedDisplays.size,fields:[...displayFields].sort(),nonzeroIntegerFields:fieldCoverage};
+  const catalog=[];
+  const nativeFields=['ModelResourcesID','ModelMaterialResourcesID','ModelType','GeosetGroup','AttachmentGeosetGroup','HelmetGeosetVis','GeosetGroupOverride','SheatheTransformMatrixID','ItemVisual','ParticleColorID','ItemRangedDisplayInfoID','StateSpellVisualKitID','SheathedSpellVisualKitID','UnsheathedSpellVisualKitID'];
+  const nativeDisplays=[];
+  for(const id of usedDisplays){
+    const row=displays.get(id),record={id};
+    for(const field of nativeFields){
+      const value=row[field];
+      if(Number.isSafeInteger(value))record[field]=value;
+      else if(Array.isArray(value)||ArrayBuffer.isView(value)){const values=Array.from(value);if(values.every(Number.isSafeInteger))record[field]=values;}
+    }
+    nativeDisplays.push(record);
+  }
+  fs.writeFileSync(path.join(job.export_dir,'native-displays.json'),JSON.stringify({version:1,source:process.env.ACS_PRODUCT==='wowf'?'forever':'retail',displays:nativeDisplays}));
+  for(const [id,row] of sparse) {
+    const native=items.get(id), variants=byItem.get(id);
+    const baseSlots=slots[row.InventoryType];
+    const slot=baseSlots && [...new Set([...baseSlots,...(native?.ClassID===2&&[2,3,16,18,19].includes(native.SubclassID)?['ranged']:[])])];
+    diagnostics.inventoryTypes[row.InventoryType]=(diagnostics.inventoryTypes[row.InventoryType]||0)+1;
+    if(!slot){diagnostics.skipped.slot++;continue;}
+    if(!variants?.size){diagnostics.skipped.appearance++;continue;}
+    if(typeof row.Display_lang!=='string'||!row.Display_lang.trim()){diagnostics.skipped.name++;continue;}
+    if(Number.isSafeInteger(row.ExpansionID)&&row.ExpansionID>=0)diagnostics.expansionIds[row.ExpansionID]=(diagnostics.expansionIds[row.ExpansionID]||0)+1;
+    const cls=native?.ClassID, sub=native?.SubclassID;
+    const nonnegative=v=>Number.isFinite(v)&&v>=0?v:null;
+    catalog.push({id,name:row.Display_lang,slots:slot,appearances:[...variants.values()],
+      itemLevel:nonnegative(row.ItemLevel),requiredLevel:nonnegative(row.RequiredLevel),
+      material:cls===4?materials[sub]??null:null,weaponType:cls===2?weapons[sub]??null:null,
+      handedness:[17].includes(row.InventoryType)?'two-handed':[13,21,22].includes(row.InventoryType)&&cls===2?'one-handed':null,
+      quality:nonnegative(row.OverallQualityID),expansionId:nonnegative(row.ExpansionID),iconFileDataId:nonnegative(native?.IconFileDataID),expansion:null,patch:null,year:null});
+  }
+  // Older products need not have multiple modifier rows per item. Require actual resolved equipment, not a Retail-specific distribution.
+  const output={version:1,source:process.env.ACS_PRODUCT==='wowf'?'forever':'retail',items:catalog};
+  fs.writeFileSync(path.join(job.export_dir,'item-catalog.json'),JSON.stringify(output));
+  const summary={...diagnostics,ranged:catalog.filter(i=>i.slots.includes('ranged')).length,items:catalog.length,appearances:catalog.reduce((n,i)=>n+i.appearances.length,0),multipleAppearances:catalog.filter(i=>i.appearances.length>1).length,unresolved,fieldNames:Object.keys(sparse.values().next().value||{})};
+  log('Native item catalog summary:',JSON.stringify(summary));
+  fs.writeFileSync(path.join(job.export_dir,'item-summary.json'),JSON.stringify(summary,null,2));
+  if(!catalog.length)throw new Error('No resolved native equipment items; inspect item-summary.json');
+  if(process.env.ACS_PRODUCT==='wow'&&!catalog.some(i=>i.appearances.length>1))throw new Error('Retail modifier coverage missing');
+  result.assets.push({key:'item-catalog',file:'item-catalog.json'});
+};
