@@ -9,10 +9,18 @@
 - [x] Local character preset validation and storage helpers. NPC Studio browsing, animation and PNG capture are present on PR #10.
 - [x] Automated component and browser checks. Project records prior Android and Windows prototype builds.
 
-## Active Sprint — playable character saves
+## Active Sprint — restore corrections
+
+1. [ ] In src/main.js, invalidate pending character restores when the saved selection changes or a newer restore starts. Check ownership before replacing the scene, outfit, name or status, including error paths. Exercise a delayed GLB and competing selections in tools/character-screen-smoke.cjs. Verify with the browser command below.
+2. [ ] In src/character-presets.js and src/item-browser.js, preserve valid manual outfit item IDs as planning notes through character save/load. Reuse the outfit format's validation, keep exact source/appearance checks for native references, and reject malformed legacy values. Extend test/character-presets.test.js and tools/character-screen-smoke.cjs to save with the existing manual ID instead of clearing it. Run `node --test test/character-presets.test.js test/equipment.test.js` and the plain browser fixture.
+3. [ ] In .github/workflows/appearance-runtime.yml run tools/character-screen-smoke.cjs against both plain and equipment-enabled fixtures in CI. Use an item-only fixture for assertions that expect Blue (the effects fixture renames it Animated). Verify both viewport results include hasItems:false and hasItems:true respectively. Run `npm run check && npm run build` and inspect the pushed workflow.
+
+Browser verification in a disposable checkout: run `node tools/appearance-fixture.cjs && npm run build` (prefix the generator with `ACS_ITEM_FIXTURE=1` for equipment). Serve with `npx vite preview --host 127.0.0.1 --port 4173 --strictPort`, then run `node tools/character-screen-smoke.cjs`.
+
+## Previous sprint — playable character saves
 
 1. [x] Extend src/character-presets.js and test/character-presets.test.js to round-trip stable catalog race/body/appearance IDs, including fixed playable appearances, while reading existing v1 records. Verify with `node --test test/character-presets.test.js`.
-2. [x] Wire named character saving and selection into index.html, src/main.js and src/outfit-library.js. Capture the displayed playable appearance, native choices and current outfit. Restore only resolvable selections and surface unavailable records without partially applying them. Verify with `npm run check && npm run build`.
+2. [ ] Wire named character saving and selection into index.html, src/main.js and src/outfit-library.js. Capture the displayed playable appearance, native choices and current outfit. Restore only resolvable selections and surface unavailable records without partially applying them. Verify with `npm run check && npm run build`.
 3. [x] Extend tools/character-screen-smoke.cjs to save, change, reload and restore a character and its outfit on both viewports. In a disposable checkout with Playwright/Chromium installed run `node tools/appearance-fixture.cjs && npm run build`, serve with `npx vite preview --host 127.0.0.1 --port 4173 --strictPort`, then run `node tools/character-screen-smoke.cjs`.
 
 ## Remaining milestones
@@ -31,4 +39,8 @@ GitHub Actions: appearance runtime run 47616455871 passed on implementation 29d1
 
 ## Astra QA Verdict
 
-Baseline pass at GitHub 2199b1d. Local syntax and 37 tests passed. GitHub push runs 47614355440 and 47614355445 passed. Browser evidence uses fixtures. The completed sprint awaits ASTRA review.
+Changes requested on handoff 384cdff (implementation 29d118c). Storage compatibility and the ordinary save/restore flow passed. ASTRA reran 38 tests, production build and the equipment-enabled browser smoke at 1200×900 and 390×844. Missing appearance rejection and exact bow restoration passed. GitHub appearance run 47616455871 passed on the implementation. Its independent run was cancelled. Independent run 47617085984 passed on the handoff with identical implementation files.
+
+Reproduced in Chromium: display Blue, start restoring Red, delay its GLB, clear the saved-character selection, then release the response. Red replaced Blue and the UI reported “Character restored.” The preflight guard expires before the download completes. The manual ID field also produces a valid outfit draft that character validation rejects; the plain smoke explicitly clears it. CI currently exercises the character-save smoke only before enabling the equipment fixture.
+
+Maintainability: reuse the existing request lifecycle and outfit validators. The nested restore callbacks and repeated JSON serialization in the catalog scan complicate review. No new state-management framework is warranted. Evidence covers fixtures, not authentic assets or physical devices.
