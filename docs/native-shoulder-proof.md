@@ -1,0 +1,3 @@
+# Native multipart shoulder proof
+
+A dedicated Blood Elf male/female proof selects a display with two distinct native side-specific models, matches race/sex/position metadata, and requires exact skin IDs in both previews. Each part is exported separately and linked by its recorded export path, then attached to the original left/right shoulder bones in the actual editor. Browser checks cover visibility, pose changes, restoration, and one download per part. Only diagnostic metadata is retained. The candidate search is deliberately strict and bounded; no successful native pair is claimed until CI confirms it. Skyborne fitted armor compatibility remains a separate verification step.

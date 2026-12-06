@@ -213,6 +213,58 @@ const export_item_catalog = async (job, result) => {
     job.models=[{fdid:selected.modelFileId,display:selected.exportDisplayId,format:'GLB'}];
     job.creatures=[];
   }
+  if(process.env.ACS_SHOULDER_PROBE==='1'){
+    // A strict first proof: two distinct native side-specific files, with
+    // exact preview display IDs on both. Do not mirror a single mesh.
+    const modelIndex=new Map();
+    for(const entry of resourceRows.models){
+      const list=modelIndex.get(entry.resourceId)??[];list.push(entry);modelIndex.set(entry.resourceId,list);
+    }
+    const race=Number(process.env.ACS_RACE_BATCH),gender=process.env.ACS_BODY==='Type 2'?1:0;
+    const select=(rows,side)=>{
+      const eligible=rows.filter(r=>r.component?.PositionIndex===side&&r.component.ClassID===0);
+      for(const [r,g] of [[race,gender],[race,2],[0,gender],[0,2]]){
+        const ids=[...new Set(eligible.filter(x=>x.component.RaceID===r&&x.component.GenderIndex===g).map(x=>x.fileId))];
+        if(ids.length)return ids.length===1?ids[0]:null;
+      }
+      return null;
+    };
+    const candidates=[],seen=new Set();
+    for(const item of catalog){
+      if(!item.slots.includes('shoulders'))continue;
+      for(const a of item.appearances){
+        if(seen.has(a.displayId))continue;seen.add(a.displayId);
+        const row=displays.get(a.displayId);
+        const ids=[row?.ModelResourcesID??[]].flat().filter(x=>x>0);
+        if(ids.length!==2)continue;
+        const rows=ids.flatMap(id=>modelIndex.get(id)??[]);
+        const left=select(rows,0),right=select(rows,1);
+        if(!left||!right||left===right)continue;
+        // Both components must originate from the display's resource list.
+        candidates.push({itemId:item.id,...a,parts:[{side:'left',attachmentId:6,fileId:left},{side:'right',attachmentId:5,fileId:right}]});
+      }
+    }
+    modules.tab_models.setActive();
+    await wait_for('native shoulder model list',()=>core.view.modelViewerContext&&core.view.listfileModels?.length>0&&!core.view.isBusy,600000,500);
+    const entries=new Map(core.view.listfileModels.map(e=>[Number(String(e).match(/\[(\d+)\]$/)?.[1]),e]));
+    let selected=null,checked=0;
+    for(const c of candidates){
+      if(!c.parts.every(p=>entries.has(p.fileId)))continue;
+      if(++checked>40)break;
+      let valid=true;
+      for(const part of c.parts){
+        core.view.selectionModels=[entries.get(part.fileId)];
+        await wait_preview('native shoulder '+part.fileId);
+        if(!(core.view.modelViewerSkins??[]).some(s=>String(s.label).endsWith('('+c.displayId+')'))){valid=false;break;}
+      }
+      if(valid){selected=c;break;}
+    }
+    const audit={source,race,gender,eligible:candidates.length,checked,selected};
+    fs.writeFileSync(path.join(job.export_dir,'shoulder-selection.json'),JSON.stringify(audit,null,2));
+    log('Native shoulder selection:',JSON.stringify(audit));
+    if(!selected)throw Error('No exact two-sided shoulder skin available in inspected candidates');
+    job.models=selected.parts.map(p=>({fdid:p.fileId,display:selected.displayId,format:'GLB'}));job.creatures=[];
+  }
   const summary={...diagnostics,ranged:catalog.filter(i=>i.slots.includes('ranged')).length,items:catalog.length,appearances:catalog.reduce((n,i)=>n+i.appearances.length,0),multipleAppearances:catalog.filter(i=>i.appearances.length>1).length,unresolved,fieldNames:Object.keys(sparse.values().next().value||{})};
   log('Native item catalog summary:',JSON.stringify(summary));
   fs.writeFileSync(path.join(job.export_dir,'item-summary.json'),JSON.stringify(summary,null,2));
