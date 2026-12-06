@@ -11,9 +11,9 @@
 
 ## Active Sprint — verify one authentic playable customization end to end
 
-1. [ ] Inspect origin/feature/authentic-variants and the existing extraction workflow before editing. In tools/asset-probe/playable-runner.js and .github/workflows/asset-probe.yml, reuse the verified exporter path for one Retail playable body, its default appearance and one genuinely different native choice. Preserve native choice IDs and source build. Verify the runner syntax and run the gated probe for that body. Record the run or exact source/access blocker.
-2. [ ] Use the two verified exports to assemble a temporary v1 character catalog with the native choices and exact appearances (tools/assemble-character-catalog.mjs, tools/asset-probe/ and ASSETS.md). Reuse existing assembly and validation; change tools only where needed. Verify local GLB digests and that each choice resolves to its intended export. Keep game binaries out of Git and public artifacts.
-3. [ ] Drive the existing playable UI against that temporary catalog in tools/asset-probe/render-smoke.cjs or the existing authentic-variants smoke path. Select the alternate choice, verify a visible model change, restore the default and verify its original pixels. Record source build, IDs, CI run and outcome in the execution log; run `npm run check && npm run build`. If authorized exports are unavailable, record the blocker and stop before claiming authentic verification.
+1. [x] Inspect origin/feature/authentic-variants and the existing extraction workflow before editing. In tools/asset-probe/playable-runner.js and .github/workflows/asset-probe.yml, reuse the verified exporter path for one Retail playable body, its default appearance and one genuinely different native choice. Preserve native choice IDs and source build. Verify the runner syntax and run the gated probe for that body. Record the run or exact source/access blocker.
+2. [x] Use the two verified exports to assemble a temporary v1 character catalog with the native choices and exact appearances (tools/assemble-character-catalog.mjs, tools/asset-probe/ and ASSETS.md). Reuse existing assembly and validation; change tools only where needed. Verify local GLB digests and that each choice resolves to its intended export. Keep game binaries out of Git and public artifacts.
+3. [x] Drive the existing playable UI against that temporary catalog in tools/asset-probe/render-smoke.cjs or the existing authentic-variants smoke path. Select the alternate choice, verify a visible model change, restore the default and verify its original pixels. Record source build, IDs, CI run and outcome in the execution log; run `npm run check && npm run build`. If authorized exports are unavailable, record the blocker and stop before claiming authentic verification.
 
 ## Previous sprint — update equipment catalogs without rebuilding
 
@@ -102,6 +102,15 @@ Implementation `0920ecee68694ba1c59ab7f13178503587c2ac7e` matches the locally te
 GitHub independent feature checks run 47685061564 passed on handoff a5c5013.
 
 No implementation blockers. Browser coverage is synthetic. Authentic equipment coverage and current availability still require verified provider records.
+
+### Authentic playable customization
+
+Implementation `f518cfd674c4e4daf9b0c2b9a515a125ef6a7a55` matches the locally tested tree at `f54eec514b9a2b5e95f7d4a6f9e577a4014b9599`.
+1. Inspected `feature/authentic-variants` at `0e87705` and its successful Human job from run 47566255195. Reused the pinned exporter and restricted the branch probe to Retail Human Type 1. `node --check tools/asset-probe/playable-runner.js` passed. New run 47703015416 extracted both appearances on Retail build `12.1.7.71319`, native race/body `1/1`. Skin Color option `9` changed from choice `1` to `2` with all other native choices unchanged.
+2. The same run used `tools/assemble-character-catalog.mjs` to validate and assemble one temporary v1 catalog containing the two local GLBs. CI confirmed distinct SHA-256 digests and loaded each appearance through the app. Workflow artifacts contain diagnostic metadata only.
+3. `node --check tools/asset-probe/render-smoke.cjs` passed. The authentic editor smoke in job 146251134908 reported `nativeVariantChanged: true` and `nativeDefaultRestored: true` at the same camera and animation pose. The feature run 47703015517 passed. Local `npm run check && npm run build` passed all 45 tests and the production build.
+
+All three tasks verified. Authentic evidence covers one Retail body and one native option.
 
 ## Astra QA Verdict
 
