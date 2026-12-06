@@ -51,7 +51,10 @@ const export_playable = async (job, result) => {
       !state.isBusy && state.chrCustModelSelection[0]?.id === body.id && state.chrCustModelSelection[0]?.label === body.label &&
       state.chrModelViewerContext?.getActiveRenderer?.(), 180000);
     await sleep(2000);
+    const requested = process.env.ACS_VARIANT_OPTION;
+    if (requested && !result.build) throw new Error('Missing native source build');
     const customization = {
+      sourceBuild: result.build,
       race: race.id, body: body.id, label: body.label,
       options: state.chrCustOptions.map(o => ({
         id: o.id, label: o.label ?? o.name,
@@ -62,45 +65,72 @@ const export_playable = async (job, result) => {
     metadata.push(customization);
     fs.writeFileSync(path.join(job.export_dir, 'customization-metadata.json'), JSON.stringify(metadata, null, 2));
     log('Customization metadata:', JSON.stringify(customization));
-    const before = Date.now() - 500;
-    log('Starting export:', targetRace.name, body.label, body.id);
-    // The pinned tab method starts an async export but does not return its promise.
-    // ExportHelper.mark writes caught exception stacks to the developer console.
-    // Forward those stacks into the batch report without altering native data.
-    const originalConsoleLog = console.log;
-    const nativeStacks = [];
-    console.log = function (...args) {
-      for (const arg of args) {
-        const message = String(arg?.stack || arg);
-        if (/\b(?:TypeError|RangeError|ReferenceError|Error):[\s\S]*\bat\s/.test(message)) {
-          nativeStacks.push(message);
+    const exportVariant = async (suffix, choices) => {
+      const before = Date.now() - 500;
+      log('Starting export:', targetRace.name, body.label, body.id);
+      // The pinned tab method starts an async export but does not return its promise.
+      // ExportHelper.mark writes caught exception stacks to the developer console.
+      // Forward those stacks into the batch report without altering native data.
+      const originalConsoleLog = console.log;
+      const nativeStacks = [];
+      console.log = function (...args) {
+        for (const arg of args) {
+          const message = String(arg?.stack || arg);
+          if (/\b(?:TypeError|RangeError|ReferenceError|Error):[\s\S]*\bat\s/.test(message)) {
+            nativeStacks.push(message);
+          }
         }
-      }
-      return originalConsoleLog.apply(this, args);
-    };
-    try {
-      ctx.export_character();
-      await sleep(1500);
-      await wait_for('export completion ' + body.label, () => !state.isBusy, 600000, 500);
-    } finally {
-      console.log = originalConsoleLog;
-      for (const stack of nativeStacks) log('Native exception stack:', stack);
-    }
-    if (!files_since(job.export_dir, before).some(f => f.endsWith('.glb'))) {
-      log('Exporter completed without GLB; inspecting native runtime log');
+        return originalConsoleLog.apply(this, args);
+      };
       try {
-        if (typeof getErrorDump === 'function') log('Native exporter log tail:', String(await getErrorDump()).slice(-18000));
-      } catch (e) { log('Runtime log unavailable:', e.message); }
-      throw new Error('Native exporter returned without creating a GLB for ' + targetRace.name + ' ' + body.label);
+        ctx.export_character();
+        await sleep(1500);
+        await wait_for('export completion ' + body.label, () => !state.isBusy, 600000, 500);
+      } finally {
+        console.log = originalConsoleLog;
+        for (const stack of nativeStacks) log('Native exception stack:', stack);
+      }
+      if (!files_since(job.export_dir, before).some(f => f.endsWith('.glb'))) {
+        log('Exporter completed without GLB; inspecting native runtime log');
+        try {
+          if (typeof getErrorDump === 'function') log('Native exporter log tail:', String(await getErrorDump()).slice(-18000));
+        } catch (e) { log('Runtime log unavailable:', e.message); }
+        throw new Error('Native exporter returned without creating a GLB for ' + targetRace.name + ' ' + body.label);
+      }
+      const outputs = files_since(job.export_dir, before).filter(f => f.endsWith('.glb'));
+      if (outputs.length !== 1) throw new Error('Expected one GLB for ' + body.label + ', got ' + outputs.length);
+      const sexLabel = race.id === 52 ? 'Dragon' : ({ 'Type 1': 'Male', 'Type 2': 'Female' })[body.label];
+      if (!sexLabel) throw new Error('Unrecognized body label: ' + body.label);
+      const target = path.join(job.export_dir, stem + '-' + sexLabel + suffix + '.glb');
+      if (outputs[0] !== target) fs.renameSync(outputs[0], target);
+      result.assets.push({ key: 'playable:' + race.id + ':' + body.id + suffix, file: path.basename(target), bodyName: sexLabel, modelId: body.id, customization: choices });
+      log('Exported playable body:', targetRace.name, sexLabel, body.id, path.basename(target));
+    };
+    await exportVariant('', customization.defaults);
+    if (requested) {
+      const option = customization.options.find(o => o.label === requested);
+      const old = customization.defaults.find(c => c.optionID === option?.id);
+      const next = option?.choices.find(c => c.id !== old?.choiceID);
+      if (!old || !next) throw new Error('No alternative native choice for ' + requested);
+      if (typeof ctx.update_choice_for_option !== 'function') throw new Error('Native selection adapter unavailable');
+      ctx.update_choice_for_option(option.id, next.id);
+      // The pinned exporter refreshes texture/geoset data asynchronously.
+      // Wait for the selected value and a quiet period before exporting.
+      await sleep(5000);
+      await wait_for('native variant selected', () => !state.chrModelLoading && !state.isBusy &&
+        state.chrCustActiveChoices.some(c => c.optionID === option.id && c.choiceID === next.id), 180000, 500);
+      await sleep(5000);
+      const actual = state.chrCustActiveChoices.map(c => ({optionID:c.optionID, choiceID:c.choiceID}));
+      const expected = new Map(customization.defaults.map(c => [c.optionID, c.choiceID]));
+      expected.set(option.id, next.id);
+      if (actual.length !== expected.size || actual.some(c => expected.get(c.optionID) !== c.choiceID)) {
+        throw new Error('Native selection changed more than one option');
+      }
+      log('Native variant:', JSON.stringify({race:race.id,body:body.id,option:option.label,previous:old.choiceID,selected:next.id,choices:actual}));
+      customization.variant = {option:option.label,optionID:option.id,choiceID:next.id,choices:actual};
+      fs.writeFileSync(path.join(job.export_dir, 'customization-metadata.json'), JSON.stringify(metadata, null, 2));
+      await exportVariant('-Variant', actual);
     }
-    const outputs = files_since(job.export_dir, before).filter(f => f.endsWith('.glb'));
-    if (outputs.length !== 1) throw new Error('Expected one GLB for ' + body.label + ', got ' + outputs.length);
-    const sexLabel = race.id === 52 ? 'Dragon' : ({ 'Type 1': 'Male', 'Type 2': 'Female' })[body.label];
-    if (!sexLabel) throw new Error('Unrecognized body label: ' + body.label);
-    const target = path.join(job.export_dir, stem + '-' + sexLabel + '.glb');
-    if (outputs[0] !== target) fs.renameSync(outputs[0], target);
-    result.assets.push({ key: 'playable:' + race.id + ':' + body.id, file: path.basename(target), bodyName: sexLabel, modelId: body.id });
-    log('Exported playable body:', targetRace.name, sexLabel, body.id, path.basename(target));
   }
   }
 };

@@ -1,10 +1,11 @@
 name: Asset extraction compatibility
 on:
   push:
-    branches: [main]
+    branches: [main, feature/character-content-packs]
     paths:
       - 'tools/asset-probe/**'
       - '.github/workflows/asset-probe.yml'
+      - 'tools/assemble-character-catalog.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,15 +15,7 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        include:
-          - batch: mechagnome-female
-            races: '37'
-            body: 'Type 2'
-            product: wow
-          - batch: skyborne-windshaper
-            races: '96'
-            body: all
-            product: wowf
+        include: ${{ fromJSON(github.ref_name == 'feature/character-content-packs' && '[{"batch":"human-skin","races":"1","body":"Type 1","product":"wow","option":"Skin Color"}]' || '[{"batch":"mechagnome-female","races":"37","body":"Type 2","product":"wow"},{"batch":"skyborne-windshaper","races":"96","body":"all","product":"wowf"}]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 110
     steps:
@@ -146,6 +139,7 @@ jobs:
           ACS_RACE_BATCH: ${{ matrix.races }}
           ACS_BODY: ${{ matrix.body }}
           ACS_PRODUCT: ${{ matrix.product }}
+          ACS_VARIANT_OPTION: ${{ matrix.option }}
         shell: bash
         run: |
           set -euo pipefail
@@ -217,9 +211,10 @@ jobs:
           ACS_RACE_BATCH: ${{ matrix.races }}
           ACS_BODY: ${{ matrix.body }}
           ACS_PRODUCT: ${{ matrix.product }}
+          ACS_VARIANT_OPTION: ${{ matrix.option }}
         run: |
           python3 - <<'PY'
-          import json, os, pathlib, shutil, re
+          import json, os, pathlib, shutil, re, subprocess
           assets = pathlib.Path('public/assets')
           manifest = {"version":1,"races":[]}
           playable = pathlib.Path(os.environ['RUNNER_TEMP']) / 'playable-output'
@@ -228,6 +223,33 @@ jobs:
               raise SystemExit('Playable report missing')
           report = json.loads(report_path.read_text())
           verified = {m['file']: m for m in report['models'] if m['within_app_size_limit'] and m['skin_count'] and m['image_count'] and m['animation_count']}
+          variant_option = os.environ.get('ACS_VARIANT_OPTION')
+          if variant_option:
+              metadata = json.loads((playable / 'customization-metadata.json').read_text())
+              if len(metadata) != 1:
+                  raise SystemExit('Expected one native body')
+              native = metadata[0]
+              variant = native['variant']
+              if (native['race'], native['label'], variant['option']) != (1, 'Type 1', variant_option):
+                  raise SystemExit('Unexpected native customization metadata')
+              files = ['Human-Male.glb', 'Human-Male-Variant.glb']
+              if any(file not in verified for file in files):
+                  raise SystemExit('Missing verified GLB')
+              appearances = [
+                  {"id":"default","name":"Default","url":files[0],"customization":native['defaults']},
+                  {"id":"variant","name":"Native variant","url":files[1],"customization":variant['choices']},
+              ]
+              manifest['races'].append({"id":"retail:human","name":"Human","source":"retail",
+                  "bodies":[{"id":"male","name":"Male","customization":native,"appearances":appearances}]})
+              pack = playable / 'playable-pack.json'
+              pack.write_text(json.dumps(manifest))
+              subprocess.run(['node', 'tools/assemble-character-catalog.mjs', str(assets), str(pack)], check=True)
+              assembled = json.loads((assets / 'manifest.json').read_text())
+              digests = {a['sha256'] for a in assembled['races'][0]['bodies'][0]['appearances']}
+              if len(digests) != 2:
+                  raise SystemExit('Default and native variant have identical GLB digests')
+              print('Verified source build and asset digests:', native['sourceBuild'], sorted(digests))
+              raise SystemExit(0)
           names = {1:'Human',10:'Blood Elf',4:'Night Elf',86:'Haranir',2:'Orc',5:'Undead',11:'Draenei',3:'Dwarf',7:'Gnome',8:'Troll',6:'Tauren',9:'Goblin',22:'Worgen',24:'Pandaren',27:'Nightborne',28:'Highmountain Tauren',29:'Void Elf',30:'Lightforged Draenei',31:'Zandalari Troll',32:'Kul Tiran',34:'Dark Iron Dwarf',35:'Vulpera',36:"Mag'har Orc",37:'Mechagnome',84:'Earthen',52:'Dracthyr',75:'Visage',23:'Gilnean',95:'High Order Skyborne',96:'Windshaper Skyborne'}
           for race_id in map(int, os.environ['ACS_RACE_BATCH'].split(',')):
               race_name = names[race_id]

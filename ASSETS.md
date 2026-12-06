@@ -134,3 +134,16 @@ outfit. **Use bundled catalog** restores the shipped indexes. The app remembers
 the last successful URL where local storage is available and fetches it at
 startup, with bundled indexes available if that fetch fails. Equipment and
 character catalogs can be configured independently.
+
+## Authentic playable customization probe
+
+The Asset extraction compatibility workflow on `feature/character-content-packs`
+uses the pinned exporter to check one Retail Human Type 1 body. The exporter
+records its source build and native selections before and after the Skin Color
+change. The runner assembles a temporary v1 catalog from both exports, computes
+distinct SHA-256 digests, and loads the models through the playable editor.
+The browser compares pixels at the same pose before changing the native choice,
+after changing it, and after restoring the default.
+
+Keep the generated GLBs, temporary catalog and rendered images in the isolated
+runner. Only diagnostic metadata and test results are uploaded.
