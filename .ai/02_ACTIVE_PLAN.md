@@ -11,9 +11,9 @@
 
 ## Active Sprint — combine two native choices on one playable body
 
-1. [ ] Extend the gated Human Type 1 probe in tools/asset-probe/playable-runner.js and .github/workflows/asset-probe.yml to exercise Skin Color and a second verified visual option, preferably Hair Style. Discover IDs from the active build. Export default, each alternate alone, and both together when supported. Record actual selections and dependent changes. Run the gated extraction job and record source build, IDs and any unavailable combination.
-2. [ ] Replace the hard-coded two-file temporary pack construction in .github/workflows/asset-probe.yml with assembly from the verified export records. Reuse tools/assemble-character-catalog.mjs. Validate a unique complete native selection and digest for each emitted appearance. Keep the existing single-option probe usable and game binaries runner-local. Verify with the gated assembly step.
-3. [ ] In tools/asset-probe/render-smoke.cjs select the two options in both orders through the playable editor. Verify the same supported combined appearance and matching pixels at fixed framing and pose, then reset and compare with the original. Record coverage and any dependency blocker. Run the gated browser job and `npm run check && npm run build`.
+1. [x] Extend the gated Human Type 1 probe in tools/asset-probe/playable-runner.js and .github/workflows/asset-probe.yml to exercise Skin Color and a second verified visual option, preferably Hair Style. Discover IDs from the active build. Export default, each alternate alone, and both together when supported. Record actual selections and dependent changes. Run the gated extraction job and record source build, IDs and any unavailable combination.
+2. [x] Replace the hard-coded two-file temporary pack construction in .github/workflows/asset-probe.yml with assembly from the verified export records. Reuse tools/assemble-character-catalog.mjs. Validate a unique complete native selection and digest for each emitted appearance. Keep the existing single-option probe usable and game binaries runner-local. Verify with the gated assembly step.
+3. [x] In tools/asset-probe/render-smoke.cjs select the two options in both orders through the playable editor. Verify the same supported combined appearance and matching pixels at fixed framing and pose, then reset and compare with the original. Record coverage and any dependency blocker. Run the gated browser job and `npm run check && npm run build`.
 
 ## Previous sprint — verify one authentic playable customization end to end
 
@@ -119,6 +119,15 @@ Implementation `f518cfd674c4e4daf9b0c2b9a515a125ef6a7a55` matches the locally te
 GitHub independent feature checks run 47703667240 passed on handoff 68eea2a.
 
 All three tasks verified. Authentic evidence covers one Retail body and one native option.
+
+### Combined native customization — 2026-12-07
+
+Implementation `a01da29596b55a3f3bebc8f644e2442857b794a1` matches the locally tested tree at `cdae2e0873f0cc2274c8da43bea46b235f9e4c0a`.
+1. `node --check tools/asset-probe/playable-runner.js` passed. Gated run 47714384105, job 146287141768, verified Retail build `12.1.7.71319`, Human Type 1, native race/body `1/1`. Skin Color option `9` changed `1 → 2` and Hair Style option `11` changed `44 → 45`. All four combinations exported. Each selection contained 11 native choices, with no dependent changes or unavailable cases.
+2. The same job assembled the temporary v1 catalog from the verified records. All four complete selections and GLB SHA-256 digests were distinct. Digest prefixes: default `c796d5f3`, Skin Color `7d88366f`, Hair Style `61583416`, combined `773c0cac`. Game binaries remained runner-local. Manual single-option mode remains available via the workflow input.
+3. `node --check tools/asset-probe/render-smoke.cjs` passed. The gated editor smoke reported `nativeCombinedOrderIndependent: true` and `nativeDefaultRestored: true`. Both orders matched the combined appearance and its canvas pixels, and reset restored the original pixels after each order. `npm run check && npm run build` passed all 45 tests and the production build. Independent GitHub feature checks run 47714384149 passed.
+
+All three tasks verified. Authentic evidence covers one Retail body and the recorded combination.
 
 ## Astra QA Verdict
 
