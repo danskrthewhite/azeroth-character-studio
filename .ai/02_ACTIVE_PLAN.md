@@ -11,9 +11,9 @@
 
 ## Active Sprint — restore corrections
 
-1. [ ] In src/main.js, invalidate pending character restores when the saved selection changes or a newer restore starts. Check ownership before replacing the scene, outfit, name or status, including error paths. Exercise a delayed GLB and competing selections in tools/character-screen-smoke.cjs. Verify with the browser command below.
-2. [ ] In src/character-presets.js and src/item-browser.js, preserve valid manual outfit item IDs as planning notes through character save/load. Reuse the outfit format's validation, keep exact source/appearance checks for native references, and reject malformed legacy values. Extend test/character-presets.test.js and tools/character-screen-smoke.cjs to save with the existing manual ID instead of clearing it. Run `node --test test/character-presets.test.js test/equipment.test.js` and the plain browser fixture.
-3. [ ] In .github/workflows/appearance-runtime.yml run tools/character-screen-smoke.cjs against both plain and equipment-enabled fixtures in CI. Use an item-only fixture for assertions that expect Blue (the effects fixture renames it Animated). Verify both viewport results include hasItems:false and hasItems:true respectively. Run `npm run check && npm run build` and inspect the pushed workflow.
+1. [x] In src/main.js, invalidate pending character restores when the saved selection changes or a newer restore starts. Check ownership before replacing the scene, outfit, name or status, including error paths. Exercise a delayed GLB and competing selections in tools/character-screen-smoke.cjs. Verify with the browser command below.
+2. [x] In src/character-presets.js and src/item-browser.js, preserve valid manual outfit item IDs as planning notes through character save/load. Reuse the outfit format's validation, keep exact source/appearance checks for native references, and reject malformed legacy values. Extend test/character-presets.test.js and tools/character-screen-smoke.cjs to save with the existing manual ID instead of clearing it. Run `node --test test/character-presets.test.js test/equipment.test.js` and the plain browser fixture.
+3. [x] In .github/workflows/appearance-runtime.yml run tools/character-screen-smoke.cjs against both plain and equipment-enabled fixtures in CI. Use an item-only fixture for assertions that expect Blue (the effects fixture renames it Animated). Verify both viewport results include hasItems:false and hasItems:true respectively. Run `npm run check && npm run build` and inspect the pushed workflow.
 
 Browser verification in a disposable checkout: run `node tools/appearance-fixture.cjs && npm run build` (prefix the generator with `ACS_ITEM_FIXTURE=1` for equipment). Serve with `npx vite preview --host 127.0.0.1 --port 4173 --strictPort`, then run `node tools/character-screen-smoke.cjs`.
 
@@ -36,6 +36,15 @@ Browser verification in a disposable checkout: run `node tools/appearance-fixtur
 3. Disposable worktree: `node tools/appearance-fixture.cjs && npm run build`, Vite preview on 127.0.0.1:4173, then `node tools/character-screen-smoke.cjs`. Repeated with `ACS_ITEM_FIXTURE=1`. All four runs passed (1200×900 and 390×844, plain and equipment fixtures). Verified reload, native color, unavailable appearance, slot visibility, weapon positions, and exact bow variant with the item fixture. Used Playwright with a workspace-installed Chromium executable. No sprint blockers.
 
 GitHub Actions: appearance runtime run 47616455871 passed on implementation 29d118c. Independent feature checks run 47616531513 passed on handoff 861b187.
+
+### Restore corrections — 2026-12-06
+
+Implementation: `be672e21f8534f00fa3666a2d69661d7456a2eb4`. Its Git tree matches locally tested `85bc4e5`.
+1. Delayed Red GLB: clearing the saved selection and starting a competing Blue restore both preserved the Blue model, name, outfit and status. Ran `node tools/character-screen-smoke.cjs` against the disposable plain-fixture Vite preview on both viewports.
+2. Shared outfit validation preserves manual IDs and validates native references. `node --test test/character-presets.test.js test/equipment.test.js`: 9 passed. The plain browser fixture restored manual ID `12345` after reload at both widths.
+3. `npm run check && npm run build`: 39 tests and the production build passed. Generated plain and item-only fixtures in a disposable checkout, built each and ran the character smoke on loopback port 4173. At 1200×900 and 390×844, plain reported `hasItems:false` and item-only reported `hasItems:true`; all four reported zero page errors. Inspected the published workflow: explicit fixture-mode assertions run before the separate effects build.
+
+GitHub push checks on be672e2: independent feature checks 47619283126 and appearance runtime verification 47619283156 both passed. No blockers.
 
 ## Astra QA Verdict
 
