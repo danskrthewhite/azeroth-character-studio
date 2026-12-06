@@ -11,9 +11,9 @@
 
 ## Active Sprint — update equipment catalogs without rebuilding
 
-1. [ ] Define and validate a hosted equipment catalog containing the item-source index and attachment manifest. Reuse src/item-provider.js and src/equipment-assets.js parsers and inspect the existing feature/provider-bootstrap work before adding helpers. Document the contract in ASSETS.md. Test relative URLs, malformed sections, compatible bodies, and unchanged bundled defaults in test/equipment-renderer.test.js or a focused provider test. Verify with `npm run check`.
-2. [ ] Connect catalog loading, refresh, and bundled reset in index.html, src/main.js, src/item-browser.js, src/outfit-library.js and src/equipment-renderer.js. Validate both indexes before replacing either. Invalidate stale in-flight work and cached source data on revision changes, preserve saved outfit references, and refresh already-equipped assets even when their item IDs stay the same. Keep v1 hosted character catalogs working. Run `npm run check && npm run build`.
-3. [ ] Extend tools/appearance-fixture.cjs and tools/item-browser-smoke.cjs to serve two equipment revisions to the same built app. Verify a new acquisition-tagged variant becomes selectable, the updated attachment renders, and a malformed refresh preserves the working catalog and outfit on desktop and mobile. Run appearance-runtime CI and report the run and tested revision.
+1. [x] Define and validate a hosted equipment catalog containing the item-source index and attachment manifest. Reuse src/item-provider.js and src/equipment-assets.js parsers and inspect the existing feature/provider-bootstrap work before adding helpers. Document the contract in ASSETS.md. Test relative URLs, malformed sections, compatible bodies, and unchanged bundled defaults in test/equipment-renderer.test.js or a focused provider test. Verify with `npm run check`.
+2. [x] Connect catalog loading, refresh, and bundled reset in index.html, src/main.js, src/item-browser.js, src/outfit-library.js and src/equipment-renderer.js. Validate both indexes before replacing either. Invalidate stale in-flight work and cached source data on revision changes, preserve saved outfit references, and refresh already-equipped assets even when their item IDs stay the same. Keep v1 hosted character catalogs working. Run `npm run check && npm run build`.
+3. [x] Extend tools/appearance-fixture.cjs and tools/item-browser-smoke.cjs to serve two equipment revisions to the same built app. Verify a new acquisition-tagged variant becomes selectable, the updated attachment renders, and a malformed refresh preserves the working catalog and outfit on desktop and mobile. Run appearance-runtime CI and report the run and tested revision.
 
 ## Previous sprint — Bazaar and Trading Post item discovery
 
@@ -85,6 +85,15 @@ Implementation `42662fb9158d6ad8760cea30eef61adf0ab2967f` matches the locally te
 GitHub independent feature checks run 47679539749 passed on handoff c9ace00.
 
 The bundled item-source index is empty. Authentic origin membership and current monthly availability still require verified provider records. No implementation blockers.
+
+### Runtime equipment catalog delivery
+
+Implementation `0920ecee68694ba1c59ab7f13178503587c2ac7e` matches the locally tested tree at `6e72804ed1c3e3a299f2d1e2a963881ae485f8b5`.
+1. Inspected provider-bootstrap at `3caf831` and reused its v1 revision, items and equipment sections. `npm run check` passed 44 tests after the contract change. Verified relative URLs, malformed sections, compatible bodies and bundled defaults. ASSETS.md documents hosted delivery.
+2. `npm run check && npm run build` passed. Refresh applies both validated indexes together, invalidates prior loads and source caches and reloads existing attachments. Reset restores bundled indexes. Final suite passed 45 tests, including a late attachment completion after an index change.
+3. In a disposable checkout, ran `ACS_ITEM_FIXTURE=1 ACS_EFFECT_FIXTURE=1 node tools/appearance-fixture.cjs` and `npm run build`, then ran `node tools/item-browser-smoke.cjs` with workspace Chromium against Vite preview on 127.0.0.1:4173. Both viewports verified same-URL refresh, changed equipment pixels, a new Trading Post variant and its exact saved reference, preservation after malformed refresh, bundled reset and zero page errors. GitHub appearance runtime run 47684809162 and independent feature checks run 47684809144 passed.
+
+No implementation blockers. Browser coverage is synthetic. Authentic equipment coverage and current availability still require verified provider records.
 
 ## Astra QA Verdict
 

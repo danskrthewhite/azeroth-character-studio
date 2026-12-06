@@ -1,13 +1,13 @@
 # Session snapshot
 
 - Repo: danskrthewhite/azeroth-character-studio, feature/character-content-packs, PR #10.
-- Accepted handoff ebd7ae031bc1facd682c4dfb0c6487df2d1c6fb0, implementation 42662fb. All 43 tests, production build and GitHub checks passed. Bazaar and Trading Post discovery works with appearance-level provider metadata.
-- Next: three runtime equipment delivery tasks. Item sources and attachments are currently bundled at build time. Enable hosted updates with legacy compatibility and atomic refresh. Inspect existing provider-bootstrap work first.
-- Authentic item coverage, current monthly availability and game-model fit remain open. No live asset host was supplied. Fixture verification can proceed.
-- Latest save: `git log -1 -- .ai/`.
+- All three runtime equipment catalog tasks from f1cf5f5 are implemented in 0920ecee68694ba1c59ab7f13178503587c2ac7e. The Sol Execution Log records the matching local commit and GitHub checks.
+- Equipment now accepts a hosted v1 catalog and can refresh or reset to bundled indexes without a rebuild. Failed catalog validation preserves both active indexes and the current outfit.
+- All 45 tests and the production build passed. Chromium fixtures verified two revisions, an updated attachment at the same URL, a newly selectable Trading Post appearance, exact saved identity, rejection of a malformed refresh, and bundled reset on both viewports.
+- ASTRA QA is next. Authentic asset coverage and monthly availability still require verified provider records. Find the latest save with `git log -1 -- .ai/`.
 
 ### RESUME PROMPT
 
-You are SOL. Sync danskrthewhite/azeroth-character-studio on feature/character-content-packs and read AGENTS.md and all four .ai/*.md files.
-Run build for the three runtime equipment catalog tasks in .ai/02_ACTIVE_PLAN.md. Verify and log each task, stopping after three tasks or when blocked.
-Run save, push the implementation and updated .ai/ handoff, and report the verified remote revision and check results.
+You are ASTRA. Sync feature/character-content-packs in danskrthewhite/azeroth-character-studio and read AGENTS.md and all four .ai/*.md files.
+Run qa on the three runtime equipment catalog tasks and their GitHub checks, then record your verdict and next sprint.
+Run save, push the handoff and report the verified remote revision.
