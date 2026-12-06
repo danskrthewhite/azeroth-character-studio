@@ -30,7 +30,37 @@ const assert=require('node:assert/strict');
   await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Human · Male · Red ·'));
   await settle();
   assert.ok(red.equals(await capture()),'Reset must restore exact default appearance');
+  const catalogUrl = 'http://127.0.0.1:4173/assets/fixture-character-catalog/manifest.json';
+  let includeNewVariant = false;
+  await page.route(catalogUrl, async route => {
+    const response = await route.fetch();
+    const manifest = await response.json();
+    if (!includeNewVariant) manifest.races[0].bodies[0].appearances.pop();
+    await route.fulfill({ response, json:manifest });
+  });
+  await page.getByText('Character catalog', { exact:true }).click();
+  await page.locator('#character-catalog-url').fill(catalogUrl);
+  await page.locator('#character-catalog-load').click();
+  await page.locator('#race option[value="npc:fixture-dryad"]').waitFor({ state:'attached' });
+  await page.locator('#race').selectOption('npc:fixture-dryad');
+  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('Fixture dryads · Dryad · Red'));
+  assert.equal(await page.locator('#body-label').textContent(), 'Model');
+  assert.equal(await page.locator('#native-customization').isVisible(), false);
+  assert.equal(await page.locator('#appearance option').count(), 1);
+
+  includeNewVariant = true;
+  await page.reload();
+  await page.locator('#race option[value="npc:fixture-dryad"]').waitFor({ state:'attached' });
+  await page.locator('#race').selectOption('npc:fixture-dryad');
+  assert.equal(await page.locator('#appearance option').count(), 2);
+  await page.locator('#appearance').selectOption('blue');
+  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('Fixture dryads · Dryad · Blue'));
+  assert.equal(await page.locator('#race option[value="retail:human"]').count(), 1);
+
+  await page.getByText('Character catalog', { exact:true }).click();
+  await page.locator('#character-catalog-reset').click();
+  assert.equal(await page.locator('#race option[value="npc:fixture-dryad"]').count(), 0);
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({appearanceChanged:true,unavailableRetained:true,defaultRestored:true,errors}));
+  console.log(JSON.stringify({appearanceChanged:true,unavailableRetained:true,defaultRestored:true,contentPackUpdatedWithoutRebuild:true,errors}));
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

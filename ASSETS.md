@@ -33,3 +33,41 @@ This example is illustrative, not a supplied asset. Relative URLs resolve agains
 The next milestone is a real provider based on permitted game-data extraction and customization metadata (e.g. wow.export). Its desktop/Node architecture requires adaptation or an external build-time conversion pipeline. Do not copy proprietary Wowhead scripts, bypass access controls or distribute Blizzard or other copyrighted game assets without permission.
 
 This contract supports exported appearances, not arbitrary combinations of hairstyle, skin and geometry yet. A future renderer must interpret actual game customization rules.
+
+## Animated material textures
+
+An appearance can include an `effects` object alongside its GLB URL. Use it when the provider has exported the original texture frames into an atlas and knows their timing and UV transforms.
+
+```json
+{
+  "duration": 2,
+  "tracks": [
+    {
+      "material": 0,
+      "texture": "emissive",
+      "frames": [
+        {"time": 0, "offset": [0, 0], "scale": [0.5, 1]},
+        {"time": 1, "offset": [0.5, 0], "scale": [0.5, 1]}
+      ]
+    }
+  ]
+}
+```
+
+`material` is the zero-based GLB material index. `texture` selects an existing `baseColor` or `emissive` texture. Each material and texture pair can appear once. All tracks loop over the same `duration` in seconds. Each track starts at zero and switches frames at strictly increasing times below `duration`. The frame scales and offsets the UVs after the GLB texture transform. Scrubbing to the end shows the last frame.
+
+## Adding races, NPC families, and model variants
+
+Use one or more content packs to update the character catalog independently of the app. A pack is a version 1 character manifest with local GLB paths relative to that pack, or URLs for models already on an authorized HTTPS host. Keep one owner for each race or NPC family ID across packs. Update the pack that owns the entry when adding a model, appearance or choice to it.
+
+For a request such as Northrend dryads, first identify the relevant creature displays in the available client data and collect their verified exports. Give the family a stable project ID and set `group` to `NPC`. Use `bodies` for distinct models and `appearances` for each model’s fixed variants. Omit `customization` for fixed models. When the source provides editable options, add their native IDs, defaults, and exported choice combinations to that model using the existing customization schema. The same editor can display newly defined choices without app changes.
+
+Assemble packs with Node.js 22 or later. This checks catalog structure, rejects duplicate IDs, validates local GLB containers, and writes hashed model files alongside the combined manifest.
+
+```sh
+npm run catalog:assemble -- ./content-release ./packs/existing/pack.json ./packs/new-family/pack.json
+```
+
+Serve the output from an authorized HTTPS host with CORS enabled for the app. Publish `models/` before replacing `manifest.json`. In the studio, open **Character catalog**, enter the manifest URL, and select **Load catalog**. The app remembers the URL and checks it on launch. Later content additions use the same URL. Use **Load catalog** again to refresh while the app is open. If the catalog is unreachable, the app can use the last valid copy where local browser storage is available. The character listing and the GLBs have separate caches.
+
+For coverage, verification, release notes, and rollback, follow [CONTENT-RELEASES.md](CONTENT-RELEASES.md).

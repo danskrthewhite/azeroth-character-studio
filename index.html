@@ -39,7 +39,7 @@
       <section id="appearance-settings">
       <h2>Character</h2><label><input id="preview-hide-equipment" type="checkbox"> Temporarily hide all equipment</label>
       <label>Race<select id="race"></select></label>
-      <label>Body type<select id="body" disabled></select></label>
+      <label><span id="body-label">Body type</span><select id="body" disabled></select></label>
       <label>Appearance<select id="appearance" disabled></select></label>
       <details id="native-customization" hidden>
         <summary>Native customization</summary>
@@ -49,6 +49,17 @@
       </details>
       <p class="note" id="asset-status" role="status">Checking character assets…</p>
       <label>Character name<input id="name" value="My character"></label>
+      <details>
+        <summary>Character catalog</summary>
+        <form id="character-catalog-form">
+          <label>Catalog URL<input id="character-catalog-url" type="url" required></label>
+          <div class="buttons">
+            <button type="submit" id="character-catalog-load">Load catalog</button>
+            <button type="button" id="character-catalog-reset">Use bundled catalog</button>
+          </div>
+        </form>
+        <p class="note" id="character-catalog-status" role="status"></p>
+      </details>
       <details>
         <summary>Advanced: local model preview</summary>
         <label>Import character (.glb)<input id="file" type="file" accept=".glb"></label>
@@ -105,6 +116,12 @@
         </select>
       </label>
       <label><input id="loop" type="checkbox" checked> Loop animation</label>
+      <button id="freeze-motion" type="button" disabled>Freeze pose &amp; effects</button>
+
+      <h2>Material effects</h2>
+      <p class="note" id="effect-status">No animated textures available.</p>
+      <button id="effect-play" type="button" disabled>Play effects</button>
+      <label>Effects timeline<input id="effect-time" type="range" min="0" max="1" step="any" value="0" disabled></label>
 
       <h2>Camera & showcase</h2>
       <label>Auto rotation

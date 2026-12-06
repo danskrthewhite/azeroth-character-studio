@@ -1,6 +1,8 @@
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createScene, disposeModel } from './scene.js';
 import { AnimationPlayer } from './animation.js';
+import { EffectClock, freezeAll } from './effect-clock.js';
+import { bindMaterialEffects } from './material-effects.js';
 import { renderPng, savePng, screenshotName, recordShowcase, createVideoSurface } from './export.js';
 import { ASPECT_RATIOS, captureDimensions } from './capture-config.js';
 import { saveSettings, restoreSettings } from './settings.js';
@@ -8,7 +10,7 @@ import { mergeCatalog } from './catalog.js';
 import { indexAppearances, resolveAppearance } from './appearance-resolution.js';
 import { restoreCustomization, serializeCustomization, selectCustomization } from './customization.js';
 import { initOutfitLibrary } from './outfit-library.js';
-import { fetchModel, parseManifest } from './assets.js';
+import { characterCatalogUrl, fetchModel, loadCharacterCatalog, parseManifest } from './assets.js';
 import { BACKDROPS, makeBackdrop } from './studio-background.js';
 import {EquipmentRenderer} from './equipment-renderer.js';
 import {parseEquipmentAssets} from './equipment-assets.js';
@@ -22,6 +24,8 @@ const loader = new GLTFLoader();
 const files = [];
 let model = null;
 let player = null;
+const effectClock = new EffectClock();
+let materialEffects = null;
 let current = -1;
 let requestId = 0;
 let exporting = false;
@@ -43,6 +47,15 @@ function syncAnimation() {
   $('play').disabled = $('reset').disabled = $('time').disabled = !player?.action;
   $('time').max = player?.duration || 1;
   $('time').value = player?.time || 0;
+  $('freeze-motion').disabled = !player?.action && !materialEffects?.duration;
+}
+
+function syncEffects() {
+  const duration = materialEffects?.duration;
+  $('effect-play').textContent = duration && effectClock.playing ? 'Pause effects' : 'Play effects';
+  $('effect-play').disabled = $('effect-time').disabled = !duration;
+  $('effect-time').max = duration || 1;
+  $('effect-time').value = effectClock.time;
 }
 
 function selectClip() {
@@ -67,7 +80,7 @@ function applySettings() {
 }
 
 // Keep the current character visible if a replacement fails to load.
-async function loadModel(name, getBytes, index = -1, bodyKey = null) {
+async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = null) {
   const request = ++requestId;
   pendingDownload?.abort();
   const controller = new AbortController();
@@ -80,13 +93,23 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null) {
       disposeModel(gltf.scene);
       return;
     }
+    const nextEffects = bindMaterialEffects(gltf, effects);
     equipment.clear();
     player?.dispose();
+    materialEffects?.dispose();
     if (model) {
       view.scene.remove(model);
       disposeModel(model);
     }
     model = gltf.scene;
+    materialEffects = nextEffects;
+    effectClock.seek(0);
+    materialEffects?.apply(0);
+    const unavailable = materialEffects?.unavailable ?? 0;
+    $('effect-status').textContent = unavailable
+      ? `${unavailable} effect ${unavailable === 1 ? 'track has' : 'tracks have'} no matching texture.`
+      : materialEffects?.duration ? '' : 'No animated textures available.';
+    syncEffects();
     view.scene.add(model);
     player = new AnimationPlayer(model, gltf.animations, syncAnimation);
     current = index;
@@ -129,6 +152,20 @@ $('clip').onchange = selectClip;
 $('reset').onclick = selectClip;
 $('play').onclick = () => { player?.toggle(); syncAnimation(); };
 $('time').oninput = () => { player?.seek(Number($('time').value)); syncAnimation(); };
+$('effect-play').onclick = () => {
+  effectClock.setPlaying(!effectClock.playing);
+  syncEffects();
+};
+$('effect-time').oninput = () => {
+  effectClock.setPlaying(false);
+  materialEffects?.apply(effectClock.seek(Number($('effect-time').value)));
+  syncEffects();
+};
+$('freeze-motion').onclick = () => {
+  freezeAll(player, effectClock);
+  syncAnimation();
+  syncEffects();
+};
 $('loop').onchange = applySettings;
 $('backdrop').onchange = applySettings;
 $('grayscale').onchange = applySettings;
@@ -231,6 +268,8 @@ $('restore').onclick = () => {
 function populateRaces() {
   const selector = $('race');
   const previous = selector.value;
+  const previousBody = $('body').value;
+  const previousAppearance = $('appearance').value;
   selector.replaceChildren();
   for (const race of catalog) {
     let group = [...selector.children].find(node => node.label === race.group);
@@ -243,18 +282,21 @@ function populateRaces() {
   }
   selector.value = catalog.some(race => race.id === previous && race.bodies.length) ? previous :
     (catalog.find(race => race.bodies.length) || catalog[0]).id;
-  selectRace();
+  if (selector.value === previous) selectRace(previousBody, previousAppearance);
+  else selectRace();
 }
 
 function selectedRace() {
   return catalog.find(race => race.id === $('race').value);
 }
 
-function selectRace() {
+function selectRace(preferredBody, preferredAppearance) {
   const race = selectedRace();
+  $('body-label').textContent = race?.group === 'NPC' ? 'Model' : 'Body type';
   $('body').replaceChildren(...(race?.bodies || []).map(body => new Option(body.name, body.id)));
+  if (race?.bodies.some(body => body.id === preferredBody)) $('body').value = preferredBody;
   $('body').disabled = !race?.bodies.length;
-  selectBody();
+  selectBody(preferredAppearance);
 }
 
 let nativeSelection = new Map();
@@ -322,9 +364,10 @@ function applyNativeSelection(body) {
   $('appearance').value = result.appearance.id;
   selectAppearance();
 }
-function selectBody() {
+function selectBody(preferredAppearance) {
   const body = selectedRace()?.bodies.find(body => body.id === $('body').value);
   $('appearance').replaceChildren(...(body?.appearances || []).map(appearance => new Option(appearance.name, appearance.id)));
+  if (body?.appearances.some(appearance => appearance.id === preferredAppearance)) $('appearance').value = preferredAppearance;
   $('appearance').disabled = !body?.appearances.length;
   selectAppearance();
 }
@@ -342,20 +385,61 @@ function selectAppearance() {
   }
   $('asset-status').textContent = 'Automatic model loading enabled.';
   loadModel(race.name + ' · ' + body.name + ' · ' + appearance.name,
-    signal => fetchModel(appearance.url, { signal, sha256: appearance.sha256 }), -1, race.id+':'+body.id);
+    signal => fetchModel(appearance.url, { signal, sha256: appearance.sha256 }), -1, race.id+':'+body.id, appearance.effects);
 }
 
-$('race').onchange = selectRace;
-$('body').onchange = selectBody;
+$('race').onchange = () => selectRace();
+$('body').onchange = () => selectBody();
 $('appearance').onchange = selectAppearance;
 populateRaces();
-// Vite embeds the initial manifest so Electron file:// does not require fetch.
-Promise.resolve().then(() => parseManifest(initialManifest, new URL('./assets/manifest.json', window.location.href).href)).then(entries => {
-  catalog = mergeCatalog(entries);
+
+const catalogUrlKey = 'acs-character-catalog-url-v1';
+const catalogInput = $('character-catalog-url');
+const catalogStatus = $('character-catalog-status');
+let bundledEntries = [];
+
+function applyCatalog(entries = []) {
+  catalog = mergeCatalog([...bundledEntries, ...entries]);
   populateRaces();
-}).catch(error => {
+}
+
+async function updateCharacterCatalog() {
+  $('character-catalog-load').disabled = $('character-catalog-reset').disabled = catalogInput.disabled = true;
+  catalogStatus.textContent = 'Loading character catalog…';
+  try {
+    const url = characterCatalogUrl(catalogInput.value.trim());
+    const { entries, cached } = await loadCharacterCatalog(url);
+    applyCatalog(entries);
+    catalogInput.value = url;
+    catalogStatus.textContent = cached ? 'Using the last saved copy of this catalog.' : 'Character catalog loaded.';
+    try { localStorage.setItem(catalogUrlKey, url); } catch { /* The catalog still works for this session. */ }
+  } catch (error) {
+    catalogStatus.textContent = 'Could not load catalog: ' + error.message;
+  } finally {
+    $('character-catalog-load').disabled = $('character-catalog-reset').disabled = catalogInput.disabled = false;
+  }
+}
+
+$('character-catalog-form').onsubmit = event => {
+  event.preventDefault();
+  updateCharacterCatalog();
+};
+$('character-catalog-reset').onclick = () => {
+  try { localStorage.removeItem(catalogUrlKey); } catch { /* The bundled catalog is still available. */ }
+  catalogInput.value = '';
+  applyCatalog();
+  catalogStatus.textContent = 'Using the bundled catalog.';
+};
+
+// Vite embeds the initial manifest so Electron file:// does not require fetch.
+try {
+  bundledEntries = parseManifest(initialManifest, new URL('./assets/manifest.json', location.href).href);
+  applyCatalog();
+} catch (error) {
   $('asset-status').textContent = error.message;
-});
+}
+try { catalogInput.value = localStorage.getItem(catalogUrlKey) ?? ''; } catch { /* Optional preference. */ }
+if (catalogInput.value) updateCharacterCatalog();
 
 initOutfitLibrary($,outfit=>equipment.setOutfit(outfit));
 $('preview-hide-equipment').onchange=()=>equipment.setSuppressed($('preview-hide-equipment').checked);
@@ -430,6 +514,12 @@ view.renderer.setAnimationLoop(time => {
   previous = time;
   player?.update(delta, Number($('speed').value));
   if (player?.playing) $('time').value = player.time;
+  if (materialEffects?.duration && effectClock.playing && delta > 0) {
+    const time = effectClock.update(delta) % materialEffects.duration;
+    effectClock.seek(time);
+    materialEffects.apply(time);
+    $('effect-time').value = time;
+  }
   view.controls.update(delta);
   view.renderer.render(view.scene, view.camera);
   if (videoSurface && !recordingRenderError) {
