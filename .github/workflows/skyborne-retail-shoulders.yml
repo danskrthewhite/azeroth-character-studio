@@ -1,0 +1,290 @@
+name: Cross-source Skyborne shoulder proof
+on:
+  push:
+    branches: [feature/provider-bootstrap]
+    paths:
+      - '.github/workflows/skyborne-retail-shoulders.yml'
+      - 'tools/asset-probe/prepare_cross_source_shoulders.py'
+      - 'tools/native-shoulder-smoke.cjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  equipped:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - batch: high-order-male
+            races: '95'
+            body: 'Type 1'
+            product: wowf
+          - batch: high-order-female
+            races: '95'
+            body: 'Type 2'
+            product: wowf
+          - batch: windshaper-male
+            races: '96'
+            body: 'Type 1'
+            product: wowf
+          - batch: windshaper-female
+            races: '96'
+            body: 'Type 2'
+            product: wowf
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch pinned exporter
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/wx" "$RUNNER_TEMP/probe-output"
+          # Pin the publisher SHA-256 recorded by successful CI runs. No release API request.
+          curl --fail --location --retry 5 --retry-all-errors --connect-timeout 30 'https://github.com/Kruithne/wow.export/releases/download/0.2.21/portable-wow-export-linux-x64-0.2.21.tar.gz' -o "$RUNNER_TEMP/wx.tar.gz"
+          printf '%s  %s\n' '13649e97ee66716d695485a99b4719d075a60bfed898ad1a9df02feaff31b9d4' "$RUNNER_TEMP/wx.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/wx.tar.gz" -C "$RUNNER_TEMP/wx"
+          git clone https://github.com/Ravgus/wowexport-batch.git "$RUNNER_TEMP/batch"
+          git -C "$RUNNER_TEMP/batch" checkout --detach ea6f768984ee062ca3a5c8cbb0d0fb7a80e6a6fc
+          command -v xvfb-run
+      - name: Prepare exporter adapter
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Archive layout:"
+          find "$RUNNER_TEMP/wx" -maxdepth 3 -type f -printf '%p\n' | sed -n '1,100p'
+          binary=$(find "$RUNNER_TEMP/wx" \( -type f -o -type l \) \( -iname 'wow.export' -o -iname 'wow-export' -o -iname 'wowexport' \) -print -quit)
+          if [[ -z "$binary" ]]; then
+            echo "::error::Exporter executable not found; inspect archive layout above."
+            exit 1
+          fi
+          file "$binary"
+          ls -l "$binary"
+          ldd "$binary" || true
+          test -x "$binary"
+          export WOWEXPORT_HOME="$(dirname "$binary")"
+          export XDG_CACHE_HOME="$RUNNER_TEMP/probe-cache"
+          export PYTHONUNBUFFERED=1
+          free -h
+          cat /sys/fs/cgroup/memory.max 2>/dev/null || true
+          # NW.js Chromium renderer has a separate V8 heap from the Python driver.
+          # The adapter suppresses child output; expose it for startup diagnosis.
+          python3 -c 'from pathlib import Path; import sys; p=Path(sys.argv[1]); s=p.read_text(); p.write_text(s.replace("stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL", "stdout=None, stderr=None"))' "$RUNNER_TEMP/batch/run_job.py"
+          python3 - "$RUNNER_TEMP/batch/run_job.py" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          needle = '"--disable-auto-update"'
+          assert needle in s, "Batch launcher changed"
+          s = s.replace(needle, needle + ', "--js-flags=--max-old-space-size=8192"')
+          p.write_text(s)
+          PY
+          # Resolve an actual creature display entry from the loaded client, not an NPC ID.
+          python3 - "$RUNNER_TEMP/batch/runner.js" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          needle = "const ctx = make_ctx(modules.tab_creatures);"
+          assert s.count(needle) == 1, "Creature adapter changed"
+          s = s.replace(needle, needle + """
+            const candidates = core.view.listfileCreatures.filter(e => /taunka/i.test(String(e)));
+            log('Taunka catalog entries:', JSON.stringify(candidates.slice(0, 100)));
+            const matches = candidates.filter(e => /\\[\\d+\\]$/.test(String(e)));
+            if (!matches.length) {
+                result.errors.push('No named Taunka display entries in client catalog');
+                return;
+            }
+            const preferred = matches.find(e => /brave/i.test(String(e))) || matches[0];
+            const displayID = Number(String(preferred).match(/\\[(\\d+)\\]$/)[1]);
+            log('Selected display entry:', preferred, displayID);
+            job.creatures = [{ ...job.creatures[0], id: displayID }];
+          """)
+          p.write_text(s)
+          PY
+          # Patch only the pinned developer-side bundle. Preserve all populated tracks.
+          python3 - "$WOWEXPORT_HOME/src/app.js" <<'PY'
+          from pathlib import Path
+          import sys, re
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          lines = s.splitlines()
+          assert len(lines) > 70837, 'Unexpected exporter bundle'
+          line = lines[70836]
+          print('Original GLTFWriter failure line:', repr(line))
+          # Missing sparse track slots have no keyframes. Normalize only holes
+          # where both timestamps and values are absent; never discard populated data.
+          assert 'bone.translation.timestamps[i].length' in line, 'Unexpected GLTF failure location'
+          candidates = [i for i in range(70836-30, 70836) if re.search(r'for\s*\(\s*(?:var|let)\s+animationIndex\s*=\s*0;.*this\.animations\.length', lines[i])]
+          assert len(candidates) == 1, 'Unexpected GLTF writer loop: ' + repr(lines[70820:70837])
+          needle = lines[candidates[0]]
+          assert s.count(needle) == 1, 'Ambiguous GLTF writer loop'
+          patch = """
+          for (const bone of this.bones) {
+            for (const channel of ['translation', 'rotation', 'scale']) {
+              const track = bone[channel];
+              if (!track || !Array.isArray(track.timestamps) || !Array.isArray(track.values)) continue;
+              const n = Math.max(track.timestamps.length, track.values.length);
+              for (let i = 0; i < n; i++) {
+                const t = track.timestamps[i], v = track.values[i];
+                if (t == null && (v == null || v.length === 0)) track.timestamps[i] = [];
+                if (v == null && (t == null || t.length === 0)) track.values[i] = [];
+                if ((track.timestamps[i]?.length || 0) !== (track.values[i]?.length || 0))
+                  throw new Error('Unpaired animation keyframes: ' + channel + ' index ' + i);
+              }
+            }
+          }
+          """
+          if '${{ matrix.product }}' == 'wow':
+              s = s.replace(needle, patch + '\n' + needle, 1)
+          # The upstream race selector hides races sharing a native model ID.
+          # Keep each race ID while preserving its original database mapping.
+          if '${{ matrix.product }}' == 'wowf':
+              pattern = r'if\s*\(listed_model_ids\.includes\(chr_model_id\)\)'
+              s, count = re.subn(pattern, 'if (listed_model_ids.includes(chr_model_id) && chr_race_id !== 96)', s)
+              assert count == 1, 'Unexpected race discovery implementation'
+          p.write_text(s)
+          PY
+          # Taunka is already verified; do not make playable retries depend on its export.
+      - name: Extract selected playable race batch
+        env:
+          ACS_RACE_BATCH: ${{ matrix.races }}
+          ACS_BODY: ${{ matrix.body }}
+          ACS_PRODUCT: ${{ matrix.product }}
+          ACS_VARIANT_OPTION: ''
+          ACS_SECOND_OPTION: ''
+          ACS_WEAPON_PROBE: '0'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export WOWEXPORT_HOME="$(dirname "$(find "$RUNNER_TEMP/wx" -type f -iname 'wow.export' -print -quit)")"
+          export XDG_CACHE_HOME="$RUNNER_TEMP/probe-cache"
+          export PYTHONUNBUFFERED=1
+          mkdir -p "$RUNNER_TEMP/playable-output"
+          python3 - "$RUNNER_TEMP/batch/runner.js" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          needle = 'const PRODUCT_TITLES = {'
+          assert s.count(needle) == 1
+          s = s.replace(needle, needle + "\n\t\twowf: 'World of Warcraft Forever',")
+          needle = 'const run = async () => {'
+          assert s.count(needle) == 1
+          s = s.replace(needle, Path('tools/asset-probe/item-runner.js').read_text() + '\n' + Path('tools/asset-probe/live-material-runner.js').read_text() + '\n' + needle)
+          needle = 'if (job.creatures?.length)'
+          assert s.count(needle) == 1
+          s = s.replace(needle, 'await export_playable(job, result);\n\t\t\tif (false && job.creatures?.length)')
+          p.write_text(s)
+          PY
+          # Match the job manifest product to the requested CDN product.
+          python3 - <<'PY'
+          import json, os, pathlib
+          job = json.loads(pathlib.Path('tools/asset-probe/taunka.json').read_text())
+          product = os.environ['ACS_PRODUCT']
+          job['product'] = product
+          for entry in job.get('creatures', []) + job.get('models', []):
+              entry['product'] = product
+          pathlib.Path(os.environ['RUNNER_TEMP'], 'playable-job.json').write_text(json.dumps(job))
+          PY
+          # Retry initialization failures in a fresh exporter process, never overwrite a completed body.
+          for attempt in 1 2 3; do
+            echo "Playable extraction attempt $attempt"
+            if xvfb-run -a -e /dev/stderr python3 "$RUNNER_TEMP/batch/run_job.py" "$RUNNER_TEMP/playable-job.json" --cdn eu --product "$ACS_PRODUCT" --export-dir "$RUNNER_TEMP/playable-output" --timeout 1200; then
+              break
+            fi
+            if find "$RUNNER_TEMP/playable-output" -type f -name '*.glb' -print -quit | grep -q .; then
+              echo "::error::Partial export; inspect individual model diagnostics."
+              exit 1
+            fi
+            if [[ "$attempt" == 3 ]]; then exit 1; fi
+            sleep 15
+          done
+          cp "$RUNNER_TEMP/playable-output/customization-metadata.json" customization-metadata.json
+          python3 tools/asset-probe/compact_glb.py "$RUNNER_TEMP/playable-output"
+          python3 tools/asset-probe/inspect_glb.py "$RUNNER_TEMP/playable-output" playable-report.json
+          python3 tools/asset-probe/compile_native_attachments.py "$RUNNER_TEMP/playable-output"
+          cp "$RUNNER_TEMP/batch/runner.js" "$RUNNER_TEMP/character-runner.js"
+      - name: Extract exact Retail shoulder pair in separate client session
+        env:
+          ACS_PRODUCT: wow
+          ACS_WEAPON_PROBE: '0'
+          ACS_SHOULDER_PROBE: '1'
+          ACS_RACE_BATCH: '10'
+          ACS_BODY: ${{ matrix.body }}
+          ACS_SHOULDER_ITEM: '1445'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export WOWEXPORT_HOME="$(dirname "$(find "$RUNNER_TEMP/wx" -type f -iname 'wow.export' -print -quit)")"
+          export XDG_CACHE_HOME="$RUNNER_TEMP/retail-probe-cache"
+          export PYTHONUNBUFFERED=1
+          mkdir -p "$RUNNER_TEMP/retail-output"
+          python3 - "$RUNNER_TEMP/batch/runner.js" <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1])
+          s=p.read_text()
+          needle='await export_playable(job, result);'
+          assert s.count(needle)==1
+          s=s.replace(needle,'await export_item_catalog(job, result);')
+          needle='await export_models(job, result);'
+          assert s.count(needle)==1
+          s=s.replace(needle,'{ await export_models(job, result); fs.writeFileSync(path.join(job.export_dir, "shoulder-export-files.json"), JSON.stringify(result.assets.filter(a => a.key.startsWith("model:")))); }')
+          p.write_text(s)
+          PY
+          python3 - <<'PY'
+          import json,os,pathlib
+          job=json.loads(pathlib.Path('tools/asset-probe/taunka.json').read_text())
+          job['product']='wow'
+          for entry in job.get('creatures',[]): entry['product']='wow'
+          pathlib.Path(os.environ['RUNNER_TEMP'],'retail-job.json').write_text(json.dumps(job))
+          PY
+          xvfb-run -a -e /dev/stderr python3 "$RUNNER_TEMP/batch/run_job.py" "$RUNNER_TEMP/retail-job.json" --cdn eu --product wow --export-dir "$RUNNER_TEMP/retail-output" --timeout 1200
+          python3 tools/asset-probe/compact_glb.py "$RUNNER_TEMP/retail-output"
+      - name: Collect diagnostic logs
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p probe-diagnostics
+          find "$RUNNER_TEMP/probe-cache" -type f -path '*/runs/*/log.txt' -print0 2>/dev/null | while IFS= read -r -d '' log; do
+            cp "$log" "probe-diagnostics/$(basename "$(dirname "$log")").txt"
+          done
+          if [[ -d "$RUNNER_TEMP/probe-output" ]]; then
+            find "$RUNNER_TEMP/probe-output" -type f -printf '%P %s bytes\n' > probe-diagnostics/file-inventory.txt
+          fi
+      - uses: actions/setup-node@v4
+        if: always() && !cancelled()
+        with:
+          node-version: '22'
+      - name: Assemble temporary native character and equipment provider
+        run: python3 tools/asset-probe/prepare_cross_source_equipped.py "$RUNNER_TEMP/playable-output" "$RUNNER_TEMP/retail-output" public/assets
+      - name: Verify native shoulder pair in the actual character editor
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: |
+          set -euo pipefail
+          npm install
+          npm install --no-save playwright@1.56.1
+          npx playwright install --with-deps chromium
+          npm run build
+          npx vite preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/acs-equipped.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4173/ >/dev/null; then break; fi
+            sleep 1
+          done
+          node tools/native-shoulder-smoke.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: skyborne-shoulder-diagnostics-${{ matrix.batch }}
+          path: |
+            native-attachment-report.json
+            native-shoulder-report.json
+            ${{ runner.temp }}/retail-output/shoulder-selection.json
+          if-no-files-found: warn

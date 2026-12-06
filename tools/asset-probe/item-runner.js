@@ -231,7 +231,7 @@ const export_item_catalog = async (job, result) => {
     };
     const candidates=[],seen=new Set();
     for(const item of catalog){
-      if(!item.slots.includes('shoulders'))continue;
+      if(!item.slots.includes('shoulders')||(process.env.ACS_SHOULDER_ITEM&&item.id!==Number(process.env.ACS_SHOULDER_ITEM)))continue;
       for(const a of item.appearances){
         if(seen.has(a.displayId))continue;seen.add(a.displayId);
         const row=displays.get(a.displayId);
