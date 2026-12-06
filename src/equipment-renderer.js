@@ -1,5 +1,6 @@
 import {EQUIPMENT_SLOTS,WEAPON_SLOTS,normalizeWeaponPositions} from './equipment.js';
 import {equipmentKey,resolveEquipmentAsset} from './equipment-assets.js';
+import {captureCharacterBindMatrices,planSkinBinding,applySkinBinding} from './skinned-equipment.js';
 // Provider-supplied named nodes and transforms only. Never guess a game's attachment offsets.
 export class EquipmentRenderer{
  constructor({index,load,dispose,onStatus=()=>{}}){Object.assign(this,{index,load,dispose,onStatus});this.active=new Map();this.root=null;this.body=null;this.outfit=null;this.suppressed=false;this.nodes=new Map();}
@@ -12,7 +13,7 @@ export class EquipmentRenderer{
   this.active.delete(slot);record.controller.abort();
   for(const object of record.objects??[]){object.removeFromParent();this.dispose(object);}
  }
- setCharacter(root,body){this.clear();this.root=root;this.body=body;root?.traverse(node=>{const list=this.nodes.get(node.name)??[];list.push(node);this.nodes.set(node.name,list);});this.apply();}
+ setCharacter(root,body){this.clear();this.root=root;this.body=body;root?.traverse(node=>{const list=this.nodes.get(node.name)??[];list.push(node);this.nodes.set(node.name,list);});if(root)captureCharacterBindMatrices(root);this.apply();}
  setIndex(index){for(const slot of [...this.active.keys()])this.remove(slot);this.index=index;this.apply();}
  setOutfit(outfit){this.outfit=outfit;this.apply();}
  setSuppressed(value){this.suppressed=!!value;this.apply();}
@@ -46,6 +47,11 @@ export class EquipmentRenderer{
     if(failure&&this.active.get(slot)===record)throw failure.reason;
     return;
    }
+   // Validate every skinned component before mutating the scene.
+   let plans;
+   try{plans=objects.map((object,i)=>parts[i].binding==='skinned'?planSkinBinding(object,this.nodes):null);}
+   catch(error){for(const object of objects)this.dispose(object);throw error;}
+   for(const plan of plans)if(plan)applySkinBinding(plan);
    record.objects=objects;this.place(record);
   }catch(error){if(this.active.get(slot)===record){record.error=error.message;}}
   this.report();
@@ -54,7 +60,8 @@ export class EquipmentRenderer{
   if(!record.objects)return;
   const parts=record.asset.parts??[record.asset];
   const placements=parts.map(part=>{
-   const transform=part.poses[record.pose],matches=transform?this.nodes.get(transform.node)??[]:[];
+   const transform=part.poses[record.pose],matches=transform?(part.binding==='skinned'?[this.root]:this.nodes.get(transform.node)??[]):[];
+   if(part.binding==='skinned'&&transform&&(transform.translation.some(v=>v!==0)||transform.rotation.some((v,i)=>v!==[0,0,0,1][i])||transform.scale.some(v=>v!==1)))return null;
    return matches.length===1?{node:matches[0],transform}:null;
   });
   if(placements.some(p=>!p)){

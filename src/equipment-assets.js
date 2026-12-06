@@ -17,6 +17,9 @@ export function parseEquipmentAssets(data,base){
   const url=new URL(part.url,base);
   if(!(url.protocol==='https:'||url.origin===new URL(base).origin&&['http:','https:','file:'].includes(url.protocol)))throw Error('Invalid equipment URL');
   if(part.sha256!=null&&!/^[a-f0-9]{64}$/i.test(part.sha256))throw Error('Invalid equipment digest');
+  const binding=part.binding??'rigid';
+  if(!['rigid','skinned'].includes(binding))throw Error('Invalid equipment binding');
+  if(binding==='skinned'&&WEAPON_POSITIONS.some(p=>Object.hasOwn(part.poses??{},p)))throw Error('Skinned armor requires default pose');
   const poses={};
   for(const [pose,t] of Object.entries(part.poses??{})){
    if(![...WEAPON_POSITIONS,'default'].includes(pose)||pose==='hidden'||typeof t.node!=='string'||!t.node)throw Error('Invalid attachment pose');
@@ -25,7 +28,7 @@ export function parseEquipmentAssets(data,base){
    poses[pose]={node:t.node,translation:vector(t.translation,3,[0,0,0]),rotation,scale};
   }
   if(!Object.keys(poses).length)throw Error('Missing attachment poses');
-  return {url:url.href,sha256:part.sha256,poses};
+  return {url:url.href,sha256:part.sha256,poses,binding};
   });
   const poseNames=Object.keys(parts[0].poses).sort().join(',');
   if(parts.some(p=>Object.keys(p.poses).sort().join(',')!==poseNames))throw Error('Incomplete multipart pose');

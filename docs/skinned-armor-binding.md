@@ -1,0 +1,3 @@
+# Fitted armor skeletal binding
+
+Equipment parts may explicitly declare binding: skinned. Unlike rigid shoulder or weapon attachments, fitted meshes reuse the character's animated joints. The binder validates unique joint names and matching inverse bind matrices before rebinding any component. Incompatible body geometry is rejected rather than silently stretched. The existing multipart loader remains atomic. Tests exercise actual Three.js skinning with synthetic meshes, not authentic game armor. Native collection geometry extraction, geoset masks, layered skin textures and body-specific fit validation remain necessary. No Skyborne-to-Blood-Elf geometry equivalence is assumed.
