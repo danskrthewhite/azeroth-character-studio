@@ -9,7 +9,13 @@
 - [x] Local character preset validation and storage helpers. NPC Studio browsing, animation and PNG capture are present on PR #10.
 - [x] Automated component and browser checks. Project records prior Android and Windows prototype builds.
 
-## Active Sprint — verify one authentic playable customization end to end
+## Active Sprint — combine two native choices on one playable body
+
+1. [ ] Extend the gated Human Type 1 probe in tools/asset-probe/playable-runner.js and .github/workflows/asset-probe.yml to exercise Skin Color and a second verified visual option, preferably Hair Style. Discover IDs from the active build. Export default, each alternate alone, and both together when supported. Record actual selections and dependent changes. Run the gated extraction job and record source build, IDs and any unavailable combination.
+2. [ ] Replace the hard-coded two-file temporary pack construction in .github/workflows/asset-probe.yml with assembly from the verified export records. Reuse tools/assemble-character-catalog.mjs. Validate a unique complete native selection and digest for each emitted appearance. Keep the existing single-option probe usable and game binaries runner-local. Verify with the gated assembly step.
+3. [ ] In tools/asset-probe/render-smoke.cjs select the two options in both orders through the playable editor. Verify the same supported combined appearance and matching pixels at fixed framing and pose, then reset and compare with the original. Record coverage and any dependency blocker. Run the gated browser job and `npm run check && npm run build`.
+
+## Previous sprint — verify one authentic playable customization end to end
 
 1. [x] Inspect origin/feature/authentic-variants and the existing extraction workflow before editing. In tools/asset-probe/playable-runner.js and .github/workflows/asset-probe.yml, reuse the verified exporter path for one Retail playable body, its default appearance and one genuinely different native choice. Preserve native choice IDs and source build. Verify the runner syntax and run the gated probe for that body. Record the run or exact source/access blocker.
 2. [x] Use the two verified exports to assemble a temporary v1 character catalog with the native choices and exact appearances (tools/assemble-character-catalog.mjs, tools/asset-probe/ and ASSETS.md). Reuse existing assembly and validation; change tools only where needed. Verify local GLB digests and that each choice resolves to its intended export. Keep game binaries out of Git and public artifacts.
@@ -116,6 +122,6 @@ All three tasks verified. Authentic evidence covers one Retail body and one nati
 
 ## Astra QA Verdict
 
-PASS on implementation 0920ece, final handoff a0155e4. Both indexes validate before installation. Source refresh invalidates prior loads, rebuilds attachment state, and keeps saved item references. The desktop/mobile fixture exercises same-URL replacement, a new Trading Post variant, malformed refresh and bundled reset. No blocking maintainability findings.
+PASS on implementation f518cfd and handoff 3a07143. Retail build 12.1.7.71319, Human Type 1, native race/body 1/1: option 9 changed from choice 1 to 2 with other choices held constant. The gated test requires distinct GLB digests, changed canvas pixels, and exact default pixels after reset. Only diagnostic outputs are designated for upload. Successful implementation runs 47703015416 (authentic probe) and 47703015517 (feature checks); final handoff check 47711524366 passed. ASTRA independently reran all 45 local tests and the production build.
 
-ASTRA reran all 45 tests and the production build. Verified successful implementation runs 47684809144 and 47684809162 and final handoff run 47699023166. Real item membership, live monthly availability and physical-device behavior remain unverified.
+Scope is one body and one option. The workflow currently names the Human export files explicitly; use the actual export records when expanding to combined choices.
