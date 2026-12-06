@@ -1,0 +1,3 @@
+# Native weapon extraction proof
+
+The dedicated workflow selects a one-handed sword with one native model and texture resource, each mapping to a unique file ID, and verifies that the model exists in the actual client listfile. It prefers a directly linked Trading Post item when available. The pinned adapter exports the explicitly requested ItemDisplayInfo skin, refusing missing skins rather than substituting a default. The GLB is checked for geometry and embedded images, then loaded in Three.js for a visible-pixel and textured-mesh smoke test. All game assets are temporary; only numerical diagnostics are uploaded. This is a standalone weapon-rendering proof, not a character attachment test. Exact bone attachment and native drawn/sheathed transforms remain outstanding.

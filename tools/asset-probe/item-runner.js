@@ -126,6 +126,41 @@ const export_item_catalog = async (job, result) => {
   diagnostics.cosmeticCoverage={...coverage,wearableCollections:collections.length,resolvedNativeSets:nativeSets.length};
   const output={version:1,source,items:catalog,cosmetics:{version:1,source,collections,nativeSets}};
   fs.writeFileSync(path.join(job.export_dir,'item-catalog.json'),JSON.stringify(output));
+  if(process.env.ACS_WEAPON_PROBE==='1'){
+    // Choose only an unambiguous single-component native sword, with one
+    // resolved texture resource. The pinned model adapter applies its exact
+    // ItemDisplayInfo skin; no default skin substitution is permitted.
+    const modelIndex=new Map(),textureIndex=new Map();
+    for(const [rows,index] of [[resourceRows.models,modelIndex],[resourceRows.textures,textureIndex]])for(const r of rows){
+      const ids=index.get(r.resourceId)??new Set();ids.add(r.fileId);index.set(r.resourceId,ids);
+    }
+    const displayIndex=new Map(nativeDisplays.map(r=>[r.id,r]));
+    const trading=new Set(collections.flatMap(c=>c.members.map(m=>m.itemId)));
+    const candidates=[];
+    for(const item of catalog){
+      if(item.weaponType!=='sword'||item.handedness!=='one-handed')continue;
+      for(const a of item.appearances){
+        const row=displayIndex.get(a.displayId);
+        const models=[row?.ModelResourcesID??[]].flat().filter(x=>x>0);
+        const textures=[row?.ModelMaterialResourcesID??[]].flat().filter(x=>x>0);
+        if(models.length!==1||textures.length!==1)continue;
+        const m=modelIndex.get(models[0]),t=textureIndex.get(textures[0]);
+        if(m?.size!==1||t?.size!==1)continue;
+        candidates.push({itemId:item.id,appearanceId:a.appearanceId,modifierId:a.modifierId,displayId:a.displayId,modelResourceId:models[0],textureResourceId:textures[0],modelFileId:[...m][0],textureFileId:[...t][0],tradingPost:trading.has(item.id)});
+      }
+    }
+    candidates.sort((a,b)=>Number(b.tradingPost)-Number(a.tradingPost)||a.itemId-b.itemId||a.appearanceId-b.appearanceId);
+    if(!candidates.length)throw Error('No unambiguous native sword candidate');
+    modules.tab_models.setActive();
+    await wait_for('native weapon model list',()=>core.view.modelViewerContext&&core.view.listfileModels?.length>0&&!core.view.isBusy,600000,500);
+    const entries=new Set(core.view.listfileModels.map(e=>Number(String(e).match(/\[(\d+)\]$/)?.[1])).filter(Number.isSafeInteger));
+    const selected=candidates.find(c=>entries.has(c.modelFileId));
+    if(!selected)throw Error('No native sword candidate in actual model list');
+    fs.writeFileSync(path.join(job.export_dir,'weapon-selection.json'),JSON.stringify({source,eligible:candidates.length,selected},null,2));
+    log('Native weapon selection:',JSON.stringify(selected));
+    job.models=[{fdid:selected.modelFileId,display:selected.displayId,format:'GLB'}];
+    job.creatures=[];
+  }
   const summary={...diagnostics,ranged:catalog.filter(i=>i.slots.includes('ranged')).length,items:catalog.length,appearances:catalog.reduce((n,i)=>n+i.appearances.length,0),multipleAppearances:catalog.filter(i=>i.appearances.length>1).length,unresolved,fieldNames:Object.keys(sparse.values().next().value||{})};
   log('Native item catalog summary:',JSON.stringify(summary));
   fs.writeFileSync(path.join(job.export_dir,'item-summary.json'),JSON.stringify(summary,null,2));
