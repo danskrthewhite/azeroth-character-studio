@@ -27,6 +27,8 @@
 2. `npm run check && npm run build` passed all 38 tests and the production build. Saves use displayed playable identity and source-scoped equipment. Restore preflights selections before changing the editor.
 3. Disposable worktree: `node tools/appearance-fixture.cjs && npm run build`, Vite preview on 127.0.0.1:4173, then `node tools/character-screen-smoke.cjs`. Repeated with `ACS_ITEM_FIXTURE=1`. All four runs passed (1200×900 and 390×844, plain and equipment fixtures). Verified reload, native color, unavailable appearance, slot visibility, weapon positions, and exact bow variant with the item fixture. Used Playwright with a workspace-installed Chromium executable. No sprint blockers.
 
+GitHub Actions: appearance runtime run 47616455871 passed on implementation 29d118c. Independent feature checks run 47616531513 passed on handoff 861b187.
+
 ## Astra QA Verdict
 
-Baseline pass at GitHub 2199b1d. Local syntax and 37 tests passed. GitHub push runs 47614355440 and 47614355445 passed. Browser evidence uses fixtures. Active Sprint awaits implementation.
+Baseline pass at GitHub 2199b1d. Local syntax and 37 tests passed. GitHub push runs 47614355440 and 47614355445 passed. Browser evidence uses fixtures. The completed sprint awaits ASTRA review.
