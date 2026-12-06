@@ -59,6 +59,8 @@ Implementation `64493c1b88ee8f751fcb8e826a86228fb62341d9` matches the locally te
 2. `npm run check` passed all 41 tests. Renderer tests exercised Blood Elf and Skyborne weapon and rigid armor attachments, a missing node, an unrelated body, and exact item-source and modifier matching. ASSETS.md documents provider fit and pose checks.
 3. `npm run build` passed. In a disposable checkout, ran `ACS_ITEM_FIXTURE=1 ACS_EFFECT_FIXTURE=1 node tools/appearance-fixture.cjs`, built and served Vite preview on 127.0.0.1:4173, and ran `node tools/item-browser-smoke.cjs` with workspace Chromium. Both viewports confirmed visible draw, sheathe and hide behavior, exact Retail identity after outfit reload and zero page errors. GitHub appearance runtime run 47639985333 and independent feature checks run 47639985393 passed.
 
+GitHub independent feature checks run 47640236814 passed on handoff 9463535.
+
 No sprint blockers. Browser and renderer evidence is synthetic. Authentic Retail-to-Skyborne fit and pose verification awaits authorized exports.
 
 ## Astra QA Verdict
