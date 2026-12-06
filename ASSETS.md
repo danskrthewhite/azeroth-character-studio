@@ -139,11 +139,13 @@ character catalogs can be configured independently.
 
 The Asset extraction compatibility workflow on `feature/character-content-packs`
 uses the pinned exporter to check one Retail Human Type 1 body. The exporter
-records its source build and native selections before and after the Skin Color
-change. The runner assembles a temporary v1 catalog from both exports, computes
-distinct SHA-256 digests, and loads the models through the playable editor.
-The browser compares pixels at the same pose before changing the native choice,
-after changing it, and after restoring the default.
+records its source build and native selections for the default, each Skin Color
+and Hair Style alternate, and their combination. Any dependent changes that
+prevent an exact selection are recorded as unavailable. The runner assembles a
+temporary v1 catalog from the verified export records and checks distinct
+SHA-256 digests. The editor checks both selection orders at the same pose,
+compares their combined pixels, and checks that reset restores the default.
+Set the workflow's `single_option` input to run the Skin Color probe alone.
 
 Keep the generated GLBs, temporary catalog and rendered images in the isolated
 runner. Only diagnostic metadata and test results are uploaded.

@@ -51,8 +51,8 @@ const export_playable = async (job, result) => {
       !state.isBusy && state.chrCustModelSelection[0]?.id === body.id && state.chrCustModelSelection[0]?.label === body.label &&
       state.chrModelViewerContext?.getActiveRenderer?.(), 180000);
     await sleep(2000);
-    const requested = process.env.ACS_VARIANT_OPTION;
-    if (requested && !result.build) throw new Error('Missing native source build');
+    const requested = [process.env.ACS_VARIANT_OPTION, process.env.ACS_SECOND_VARIANT_OPTION].filter(Boolean);
+    if (requested.length && !result.build) throw new Error('Missing native source build');
     const customization = {
       sourceBuild: result.build,
       race: race.id, body: body.id, label: body.label,
@@ -60,12 +60,15 @@ const export_playable = async (job, result) => {
         id: o.id, label: o.label ?? o.name,
         choices: (state.optionToChoices?.get(o.id) || []).map(c => ({ id: c.id, label: c.label ?? c.name }))
       })),
-      defaults: state.chrCustActiveChoices.map(c => ({optionID:c.optionID, choiceID:c.choiceID}))
+      defaults: state.chrCustActiveChoices.map(c => ({optionID:c.optionID, choiceID:c.choiceID})),
+      exports: [], unavailable: []
     };
     metadata.push(customization);
-    fs.writeFileSync(path.join(job.export_dir, 'customization-metadata.json'), JSON.stringify(metadata, null, 2));
+    const saveMetadata = () => fs.writeFileSync(path.join(job.export_dir, 'customization-metadata.json'), JSON.stringify(metadata, null, 2));
+    saveMetadata();
     log('Customization metadata:', JSON.stringify(customization));
-    const exportVariant = async (suffix, choices) => {
+    const exportVariant = async (id, name, choices) => {
+      const suffix = id === 'default' ? '' : '-' + id;
       const before = Date.now() - 500;
       log('Starting export:', targetRace.name, body.label, body.id);
       // The pinned tab method starts an async export but does not return its promise.
@@ -104,32 +107,57 @@ const export_playable = async (job, result) => {
       const target = path.join(job.export_dir, stem + '-' + sexLabel + suffix + '.glb');
       if (outputs[0] !== target) fs.renameSync(outputs[0], target);
       result.assets.push({ key: 'playable:' + race.id + ':' + body.id + suffix, file: path.basename(target), bodyName: sexLabel, modelId: body.id, customization: choices });
+      customization.exports.push({id, name, file:path.basename(target), choices});
+      saveMetadata();
       log('Exported playable body:', targetRace.name, sexLabel, body.id, path.basename(target));
     };
-    await exportVariant('', customization.defaults);
-    if (requested) {
-      const option = customization.options.find(o => o.label === requested);
-      const old = customization.defaults.find(c => c.optionID === option?.id);
-      const next = option?.choices.find(c => c.id !== old?.choiceID);
-      if (!old || !next) throw new Error('No alternative native choice for ' + requested);
-      if (typeof ctx.update_choice_for_option !== 'function') throw new Error('Native selection adapter unavailable');
-      ctx.update_choice_for_option(option.id, next.id);
-      // The pinned exporter refreshes texture/geoset data asynchronously.
-      // Wait for the selected value and a quiet period before exporting.
-      await sleep(5000);
-      await wait_for('native variant selected', () => !state.chrModelLoading && !state.isBusy &&
-        state.chrCustActiveChoices.some(c => c.optionID === option.id && c.choiceID === next.id), 180000, 500);
-      await sleep(5000);
-      const actual = state.chrCustActiveChoices.map(c => ({optionID:c.optionID, choiceID:c.choiceID}));
-      const expected = new Map(customization.defaults.map(c => [c.optionID, c.choiceID]));
-      expected.set(option.id, next.id);
-      if (actual.length !== expected.size || actual.some(c => expected.get(c.optionID) !== c.choiceID)) {
-        throw new Error('Native selection changed more than one option');
+    await exportVariant('default', 'Default', customization.defaults);
+    if (!requested.length) continue;
+    if (typeof ctx.update_choice_for_option !== 'function') throw new Error('Native selection adapter unavailable');
+
+    const defaults = new Map(customization.defaults.map(c => [c.optionID, c.choiceID]));
+    const targets = requested.map(label => {
+      const option = customization.options.find(o => o.label === label);
+      const original = defaults.get(option?.id);
+      const alternate = option?.choices.find(c => c.id !== original);
+      if (original === undefined || !alternate) throw new Error('No alternative native choice for ' + label);
+      return {label, optionID:option.id, original, alternate:alternate.id};
+    });
+    customization.targets = targets;
+    const cases = targets.map((target, index) => ({
+      id:'variant-' + (index + 1), name:target.label, selected:[target]
+    }));
+    if (targets.length === 2) cases.push({id:'combined', name:'Combined native choices', selected:targets});
+
+    const readChoices = () => state.chrCustActiveChoices.map(c => ({optionID:c.optionID, choiceID:c.choiceID}));
+    for (const {id, name, selected} of cases) {
+      const expected = new Map(defaults);
+      for (const {optionID, alternate} of selected) expected.set(optionID, alternate);
+      // Restore changed choices from the preceding case before selecting alternates.
+      const current = new Map(readChoices().map(c => [c.optionID, c.choiceID]));
+      const updates = [...defaults].filter(([optionID, choiceID]) =>
+        current.get(optionID) !== choiceID && expected.get(optionID) === choiceID);
+      for (const {optionID, alternate} of selected) updates.push([optionID, alternate]);
+      for (const [optionID, choiceID] of updates) {
+        if (readChoices().some(c => c.optionID === optionID && c.choiceID === choiceID)) continue;
+        ctx.update_choice_for_option(optionID, choiceID);
+        // Texture and geoset updates can outlive the selection event.
+        await sleep(5000);
+        await wait_for('native customization settled', () => !state.chrModelLoading && !state.isBusy, 180000, 500);
+        await sleep(5000);
       }
-      log('Native variant:', JSON.stringify({race:race.id,body:body.id,option:option.label,previous:old.choiceID,selected:next.id,choices:actual}));
-      customization.variant = {option:option.label,optionID:option.id,choiceID:next.id,choices:actual};
-      fs.writeFileSync(path.join(job.export_dir, 'customization-metadata.json'), JSON.stringify(metadata, null, 2));
-      await exportVariant('-Variant', actual);
+      const choices = readChoices();
+      const actual = new Map(choices.map(c => [c.optionID, c.choiceID]));
+      const differences = [...new Set([...expected.keys(), ...actual.keys()])]
+        .filter(optionID => expected.get(optionID) !== actual.get(optionID))
+        .map(optionID => ({optionID, expected:expected.get(optionID) ?? null, actual:actual.get(optionID) ?? null}));
+      log('Native export selection:', JSON.stringify({sourceBuild:result.build,race:race.id,body:body.id,id,selected,choices,differences}));
+      if (differences.length || actual.size !== choices.length) {
+        customization.unavailable.push({id, choices, differences});
+        saveMetadata();
+        continue;
+      }
+      await exportVariant(id, name, choices);
     }
   }
   }

@@ -46,35 +46,58 @@ const fs = require('node:fs/promises');
             }, fraction);
             await settle();
           };
-          if (body.customization && body.appearances.length > 1) {
-            // Compare the same camera and animation pose, excluding UI overlays.
+          if (body.customization?.targets?.length) {
+            const {targets,sourceBuild,unavailable} = body.customization;
+            item.nativeCustomization = {sourceBuild,race:body.customization.race,body:body.customization.body,
+              targets,unavailable,orders:[]};
             await page.locator('#native-customization summary').click();
-            await page.locator('#clip').selectOption(clips[0].value);
-            await seek(0);
-            const defaultImage = await canvas.screenshot();
-            const variant = body.appearances.find(a => a.id === 'variant');
-            const change = body.customization.variant;
-            if (!variant || !change) throw new Error('Missing native variant test metadata');
-            const choice = page.locator('#native-options select[data-option-id="' + change.optionID + '"]');
-            const defaultChoice = body.customization.defaults.find(c => c.optionID === change.optionID);
-            item.nativeChoice = {sourceBuild:body.customization.sourceBuild,race:body.customization.race,
-              body:body.customization.body,option:change.optionID,default:defaultChoice?.choiceID,alternate:change.choiceID};
-            await choice.selectOption(String(change.choiceID));
-            const variantName = race.name + ' · ' + body.name + ' · ' + variant.name;
-            await page.waitForFunction(name => document.querySelector('#status').textContent.startsWith(name + ' · ') ||
-              document.querySelector('#status').textContent.startsWith('Model load failed:'), variantName, {timeout:180000});
-            if (!(await page.locator('#status').textContent()).startsWith(variantName + ' · ')) throw new Error('Native variant failed to load');
-            if (await choice.inputValue() !== String(change.choiceID)) throw new Error('Native choice was not retained');
-            await page.locator('#clip').selectOption(clips[0].value);
-            await seek(0);
-            item.nativeVariantChanged = !defaultImage.equals(await canvas.screenshot());
-            if (!item.nativeVariantChanged) throw new Error('Native customization did not visibly change rendered model');
-            await page.locator('#native-reset').click();
-            await page.waitForFunction(name => document.querySelector('#status').textContent.startsWith(name + ' · '), expected, {timeout:180000});
-            await page.locator('#clip').selectOption(clips[0].value);
-            await seek(0);
-            item.nativeDefaultRestored = defaultImage.equals(await canvas.screenshot());
-            if (!item.nativeDefaultRestored) throw new Error('Native default appearance did not restore exactly');
+            const capturePose = async () => {
+              await page.locator('#clip').selectOption({label:clips[0].name});
+              await seek(0);
+              return canvas.screenshot();
+            };
+            const waitForAppearance = async id => {
+              const appearance = body.appearances.find(a => a.id === id);
+              if (!appearance) throw new Error('Native combination unavailable: ' + id);
+              const name = race.name + ' · ' + body.name + ' · ' + appearance.name;
+              await page.waitForFunction(label => document.querySelector('#status').textContent.startsWith(label + ' · ') ||
+                document.querySelector('#status').textContent.startsWith('Model load failed:'), name, {timeout:180000});
+              if (!(await page.locator('#status').textContent()).startsWith(name + ' · ') ||
+                  await page.locator('#appearance').inputValue() !== id) {
+                throw new Error('Native appearance failed to load: ' + id);
+              }
+              for (const {optionID,choiceID} of appearance.customization) {
+                const choice = page.locator('#native-options select[data-option-id="' + optionID + '"]');
+                if (await choice.inputValue() !== String(choiceID)) throw new Error('Unexpected native option ' + optionID);
+              }
+            };
+            const choose = ({optionID,alternate}) =>
+              page.locator('#native-options select[data-option-id="' + optionID + '"]').selectOption(String(alternate));
+
+            await waitForAppearance('default');
+            const defaultImage = await capturePose();
+            let combinedImage;
+            const orders = targets.length === 2 ? [[0,1],[1,0]] : [[0]];
+            for (const order of orders) {
+              await choose(targets[order[0]]);
+              await waitForAppearance('variant-' + (order[0] + 1));
+              const singleImage = await capturePose();
+              if (defaultImage.equals(singleImage)) throw new Error('Native option did not visibly change the default');
+              if (order.length === 2) {
+                await choose(targets[order[1]]);
+                await waitForAppearance('combined');
+                const image = await capturePose();
+                if (image.equals(singleImage) || image.equals(defaultImage)) throw new Error('Combined appearance did not visibly change');
+                if (combinedImage && !image.equals(combinedImage)) throw new Error('Combined pixels differ between selection orders');
+                combinedImage = image;
+              }
+              await page.locator('#native-reset').click();
+              await waitForAppearance('default');
+              if (!defaultImage.equals(await capturePose())) throw new Error('Native default appearance did not restore exactly');
+              item.nativeCustomization.orders.push(order.map(index => targets[index].optionID));
+            }
+            item.nativeDefaultRestored = true;
+            if (combinedImage) item.nativeCombinedOrderIndependent = true;
           }
           for (const clip of candidates) {
             await page.locator('#clip').selectOption(clip.value);

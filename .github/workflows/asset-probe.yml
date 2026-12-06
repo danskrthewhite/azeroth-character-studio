@@ -7,6 +7,11 @@ on:
       - '.github/workflows/asset-probe.yml'
       - 'tools/assemble-character-catalog.mjs'
   workflow_dispatch:
+    inputs:
+      single_option:
+        description: Run only Skin Color on the content-packs branch
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -140,6 +145,7 @@ jobs:
           ACS_BODY: ${{ matrix.body }}
           ACS_PRODUCT: ${{ matrix.product }}
           ACS_VARIANT_OPTION: ${{ matrix.option }}
+          ACS_SECOND_VARIANT_OPTION: ${{ matrix.option && !inputs.single_option && 'Hair Style' || '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -229,26 +235,39 @@ jobs:
               if len(metadata) != 1:
                   raise SystemExit('Expected one native body')
               native = metadata[0]
-              variant = native['variant']
-              if (native['race'], native['label'], variant['option']) != (1, 'Type 1', variant_option):
+              targets = native['targets']
+              if (native['race'], native['label'], targets[0]['label']) != (1, 'Type 1', variant_option):
                   raise SystemExit('Unexpected native customization metadata')
-              files = ['Human-Male.glb', 'Human-Male-Variant.glb']
-              if any(file not in verified for file in files):
-                  raise SystemExit('Missing verified GLB')
-              appearances = [
-                  {"id":"default","name":"Default","url":files[0],"customization":native['defaults']},
-                  {"id":"variant","name":"Native variant","url":files[1],"customization":variant['choices']},
-              ]
+              exports = native['exports']
+              ids = {record['id'] for record in exports}
+              reported_ids = ids | {record['id'] for record in native['unavailable']}
+              expected_ids = {'default', 'variant-1'}
+              if len(targets) == 2:
+                  expected_ids.update(('variant-2', 'combined'))
+              if reported_ids != expected_ids or 'default' not in ids or len(ids) != len(exports):
+                  raise SystemExit('Incomplete or duplicate native export records')
+              if exports[0]['id'] != 'default' or exports[0]['choices'] != native['defaults']:
+                  raise SystemExit('Invalid default export record')
+              appearances = []
+              default_options = {choice['optionID'] for choice in native['defaults']}
+              for record in exports:
+                  file = record['file']
+                  choices = record['choices']
+                  if pathlib.Path(file).name != file or file not in verified:
+                      raise SystemExit('Missing verified GLB: ' + file)
+                  if len(choices) != len(default_options) or {choice['optionID'] for choice in choices} != default_options:
+                      raise SystemExit('Incomplete native selection: ' + record['id'])
+                  appearances.append({"id":record['id'],"name":record['name'],"url":file,"customization":choices})
               manifest['races'].append({"id":"retail:human","name":"Human","source":"retail",
                   "bodies":[{"id":"male","name":"Male","customization":native,"appearances":appearances}]})
               pack = playable / 'playable-pack.json'
               pack.write_text(json.dumps(manifest))
               subprocess.run(['node', 'tools/assemble-character-catalog.mjs', str(assets), str(pack)], check=True)
               assembled = json.loads((assets / 'manifest.json').read_text())
-              digests = {a['sha256'] for a in assembled['races'][0]['bodies'][0]['appearances']}
-              if len(digests) != 2:
-                  raise SystemExit('Default and native variant have identical GLB digests')
-              print('Verified source build and asset digests:', native['sourceBuild'], sorted(digests))
+              digests = {a['id']:a['sha256'] for a in assembled['races'][0]['bodies'][0]['appearances']}
+              if len(set(digests.values())) != len(appearances):
+                  raise SystemExit('Native appearances must have distinct GLB digests')
+              print('Verified source build and asset digests:', native['sourceBuild'], json.dumps(digests))
               raise SystemExit(0)
           names = {1:'Human',10:'Blood Elf',4:'Night Elf',86:'Haranir',2:'Orc',5:'Undead',11:'Draenei',3:'Dwarf',7:'Gnome',8:'Troll',6:'Tauren',9:'Goblin',22:'Worgen',24:'Pandaren',27:'Nightborne',28:'Highmountain Tauren',29:'Void Elf',30:'Lightforged Draenei',31:'Zandalari Troll',32:'Kul Tiran',34:'Dark Iron Dwarf',35:'Vulpera',36:"Mag'har Orc",37:'Mechagnome',84:'Earthen',52:'Dracthyr',75:'Visage',23:'Gilnean',95:'High Order Skyborne',96:'Windshaper Skyborne'}
           for race_id in map(int, os.environ['ACS_RACE_BATCH'].split(',')):
