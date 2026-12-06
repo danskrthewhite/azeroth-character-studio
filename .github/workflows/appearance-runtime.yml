@@ -24,14 +24,20 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node tools/appearance-fixture.cjs
       - run: npm run build
-      - run: |
-          npx vite preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/appearance-vite.log 2>&1 &
+      - name: Verify plain and equipment-enabled character restores
+        run: |
+          ./node_modules/.bin/vite preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/appearance-vite.log 2>&1 &
+          preview_pid=$!
+          trap 'kill "$preview_pid"' EXIT
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:4173/ >/dev/null; then break; fi
             sleep 1
           done
           node tools/appearance-smoke.cjs
-          if [ -f tools/character-screen-smoke.cjs ]; then node tools/character-screen-smoke.cjs; fi
+          ACS_ITEM_FIXTURE=0 node tools/character-screen-smoke.cjs
+          ACS_ITEM_FIXTURE=1 node tools/appearance-fixture.cjs
+          npm run build
+          ACS_ITEM_FIXTURE=1 node tools/character-screen-smoke.cjs
       - name: Build equipment and material effects fixtures
         if: hashFiles('tools/item-browser-smoke.cjs') != ''
         run: |

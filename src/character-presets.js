@@ -1,4 +1,4 @@
-import { EQUIPMENT_SLOTS, WEAPON_POSITIONS, normalizeHiddenSlots, normalizeWeaponPositions, validateItemReference } from './equipment.js';
+import { validateOutfit } from './equipment.js';
 const KEY = 'acs-character-presets-v1';
 function text(value, field) {
   if (typeof value !== 'string' || !value.trim() || value.length > 200) throw new Error('Invalid '+field);
@@ -20,7 +20,7 @@ function identity(preset) {
   return result;
 }
 export function validatePreset(preset) {
-  if (!preset || !Array.isArray(preset.customization) || !preset.outfit || !WEAPON_POSITIONS.includes(preset.outfit.weaponPosition)) throw new Error('Invalid character preset');
+  if (!preset || !Array.isArray(preset.customization)) throw new Error('Invalid character preset');
   const seen = new Set();
   const customization = preset.customization.map(choice => {
     const optionID=nativeID(choice.optionID),choiceID=nativeID(choice.choiceID);
@@ -28,15 +28,9 @@ export function validatePreset(preset) {
     seen.add(optionID);
     return {optionID,choiceID};
   }).sort((a,b)=>a.optionID-b.optionID);
-  const items = Object.fromEntries(EQUIPMENT_SLOTS.map(slot=>{
-    const item=preset.outfit.items?.[slot]??null;
-    if (item===null) return [slot,null];
-    if (typeof item !== 'object') throw new Error('Missing native equipment reference');
-    return [slot,validateItemReference(item)];
-  }));
   return {id:text(preset.id,'preset ID'),name:text(preset.name,'name'),source:text(preset.source,'source'),
     ...identity(preset),customization,
-    outfit:{items,weaponPosition:preset.outfit.weaponPosition,hiddenSlots:normalizeHiddenSlots(preset.outfit.hiddenSlots),weaponPositions:normalizeWeaponPositions(preset.outfit.weaponPositions,preset.outfit.weaponPosition)}};
+    outfit:validateOutfit(preset.outfit)};
 }
 export function readPresets(storage=localStorage) {
   const raw=storage.getItem(KEY);

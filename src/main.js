@@ -33,6 +33,7 @@ let materialEffects = null;
 let current = -1;
 let activeWorkspace = 'appearance';
 let requestId = 0;
+let restoreRequest = null;
 let exporting = false;
 let stopRecording = null;
 let recordingBusy = false;
@@ -122,13 +123,12 @@ function applySettings() {
 }
 
 // Keep the current character visible if a replacement fails to load.
-async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = null, onReady = null) {
-  const request = ++requestId;
+async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = null, onReady = null, request = ++requestId) {
   pendingDownload?.abort();
   const controller = new AbortController();
   pendingDownload = controller;
   syncCaptureAvailability();
-  status('Loading model...');
+  if (request !== restoreRequest) status('Loading model...');
   try {
     const gltf = await loader.parseAsync(await getBytes(controller.signal), '');
     // Ignore stale imports when the user selects another model mid-load.
@@ -450,13 +450,13 @@ function nativeChoices(body, appearance) {
     ? serializeCustomization(restoreCustomization(body.customization, appearance.customization))
     : [];
 }
-function loadPlayable(race, body, appearance, onReady) {
+function loadPlayable(race, body, appearance, onReady, request) {
   return loadModel(race.name + ' · ' + body.name + ' · ' + appearance.name,
     signal => fetchModel(appearance.url, { signal, sha256: appearance.sha256 }), -1, race.id+':'+body.id, appearance.effects, () => {
       displayedPlayable = {source:race.source, raceId:race.id, bodyId:body.id,
         appearanceId:appearance.id, customization:nativeChoices(body, appearance)};
       onReady?.();
-    });
+    }, request);
 }
 
 $('race').onchange = () => selectRace();
@@ -526,14 +526,22 @@ if (catalogInput.value) updateCharacterCatalog();
 const outfits = initOutfitLibrary($,outfit=>equipment.setOutfit(outfit));
 const savedCharacters = $('character-library');
 const characterStatus = message => { $('character-status').textContent = message; };
+function savedSelectionChanged() {
+  if (restoreRequest === requestId) {
+    ++requestId;
+    pendingDownload?.abort();
+  }
+  $('character-load').disabled = !savedCharacters.value;
+  characterStatus('');
+}
 function refreshCharacters(selected = '') {
   savedCharacters.replaceChildren(new Option('Choose a character', ''));
   for (const entry of readPresets()) savedCharacters.add(new Option(entry.name, entry.id));
   savedCharacters.value = selected;
-  $('character-load').disabled = !savedCharacters.value;
+  savedSelectionChanged();
 }
 try { refreshCharacters(); } catch (error) { characterStatus(error.message); }
-savedCharacters.onchange = () => { $('character-load').disabled = !savedCharacters.value; };
+savedCharacters.onchange = savedSelectionChanged;
 $('character-save').onclick = () => {
   try {
     if (!displayedPlayable || activeWorkspace === 'npc') throw new Error('Load a playable appearance first.');
@@ -565,15 +573,16 @@ function resolvePlayable(entry) {
   if (matches.length !== 1) throw new Error('Saved appearance unavailable in the current catalog.');
   return matches[0];
 }
-let restoreAttempt = 0;
 $('character-load').onclick = async () => {
-  const attempt = ++restoreAttempt, previousRequest = requestId;
+  const request = ++requestId;
+  restoreRequest = request;
+  pendingDownload?.abort();
   try {
     const entry = readPresets().find(p => p.id === savedCharacters.value);
     if (!entry) return;
     const {race,body,appearance} = resolvePlayable(entry);
     await outfits.verifyItems(entry.outfit.items);
-    if (attempt !== restoreAttempt || previousRequest !== requestId || entry.id !== savedCharacters.value) return;
+    if (request !== requestId) return;
     const loaded = await loadPlayable(race, body, appearance, () => {
       $('race').value = race.id;
       populateBodies(race, body.id);
@@ -582,9 +591,13 @@ $('character-load').onclick = async () => {
       outfits.showDraft(entry.outfit);
       $('name').value = entry.name;
       characterStatus('Character restored.');
-    });
-    if (loaded === false) characterStatus('Saved model unavailable. '+$('status').textContent);
-  } catch (error) { if (attempt === restoreAttempt) characterStatus(error.message); }
+    }, request);
+    if (request === requestId && loaded === false) characterStatus('Saved model unavailable. '+$('status').textContent);
+  } catch (error) {
+    if (request === requestId) characterStatus(error.message);
+  } finally {
+    if (restoreRequest === request) restoreRequest = null;
+  }
 };
 $('preview-hide-equipment').onchange=()=>equipment.setSuppressed($('preview-hide-equipment').checked);
 const aspectSelect=$('capture-aspect');

@@ -1,6 +1,39 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
+async function checkSupersededRestore(page, savedId, competingRestore) {
+  const selector = page.locator('#character-library');
+  const red = '**/fixture-red.glb';
+  await page.evaluate(() => caches.delete('acs-models-v2'));
+  let received, release;
+  const intercepted = new Promise(resolve => { received = resolve; });
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route(red, async route => {
+    received();
+    await held;
+    if (competingRestore) await route.fulfill({status:503, body:'unavailable'});
+    else await route.continue();
+  });
+  await selector.selectOption('red');
+  const finished = page.evaluate(() => document.getElementById('character-load').onclick());
+  try {
+    await Promise.race([intercepted, finished.then(() => { throw new Error('Expected a pending Red GLB'); })]);
+    await selector.selectOption(competingRestore ? savedId : '');
+    if (competingRestore) {
+      await page.locator('#character-load').click();
+      await page.waitForFunction(()=>document.querySelector('#character-status').textContent === 'Character restored.');
+    }
+  } finally {
+    release();
+    await finished;
+    await page.unrouteAll({behavior:'wait'});
+  }
+  assert.match(await page.locator('#status').textContent(), /Male · Blue ·/);
+  assert.equal(await page.locator('#character-status').textContent(), competingRestore ? 'Character restored.' : '');
+  assert.equal(await page.locator('#name').inputValue(), 'Blue ranger');
+  assert.equal(await page.locator('#native-options select').inputValue(), '21');
+  assert.equal(await page.locator('.gear-eye[data-slot="ranged"]').getAttribute('aria-pressed'), 'true');
+}
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  try{
@@ -20,6 +53,9 @@ const fs=require('node:fs/promises');
    await page.locator('#gear-weapons .gear-slot').filter({hasText:'Ranged'}).click();
    const rangedItem = page.locator('#outfit-slots label').filter({hasText:'Ranged'}).locator('input');
    const hasItems = await page.locator('#item-browser').isVisible();
+   if (process.env.ACS_ITEM_FIXTURE !== undefined) {
+     assert.equal(hasItems, process.env.ACS_ITEM_FIXTURE === '1', 'expected equipment fixture mode');
+   }
    if (hasItems) {
      await page.locator('.item-result select').selectOption('1');
      await page.locator('.item-result button').click();
@@ -49,8 +85,6 @@ const fs=require('node:fs/promises');
    assert.equal(await rangedPosition.textContent(),'back');
    assert.equal(await eye.getAttribute('aria-pressed'),'true');
    assert.equal(await rangedItem.inputValue(), hasItems ? '42' : '12345');
-   // The plain fixture has no item provider. Clear the manual outfit note before saving.
-   if (!hasItems) await rangedItem.fill('');
    await page.locator('#mode-appearance').click();
    await page.locator('#name').fill('Blue ranger');
    await page.locator('#character-save').click();
@@ -60,6 +94,8 @@ const fs=require('node:fs/promises');
      const library = JSON.parse(localStorage.getItem(key));
      const entry = library.presets[0];
      library.presets.push({...entry, id:'missing', name:'Missing appearance', appearanceId:'missing'});
+     library.presets.push({...entry, id:'red', name:'Red ranger', appearanceId:'default',
+       customization:[{optionID:10, choiceID:20}], outfit:{...entry.outfit, hiddenSlots:[]}});
      localStorage.setItem(key, JSON.stringify(library));
      return entry;
    });
@@ -84,10 +120,12 @@ const fs=require('node:fs/promises');
    assert.match(await page.locator('#status').textContent(), /Male · Blue ·/);
    assert.equal(await page.locator('#name').inputValue(), 'Blue ranger');
    assert.equal(await page.locator('#native-options select').inputValue(), '21');
-   assert.equal(await rangedItem.inputValue(), hasItems ? '42' : '');
+   assert.equal(await rangedItem.inputValue(), hasItems ? '42' : '12345');
    assert.equal(await eye.getAttribute('aria-pressed'), 'true');
    assert.equal(await mainPosition.textContent(), 'Drawn');
    assert.equal(await rangedPosition.textContent(), 'back');
+   await checkSupersededRestore(page, saved.id, false);
+   await checkSupersededRestore(page, saved.id, true);
    await page.locator('#mode-studio').click();
    assert.equal(await page.locator('.gear-eye:visible').count(),0);
    assert.equal(await page.locator('aside').isVisible(),false);

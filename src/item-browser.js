@@ -60,7 +60,8 @@ export function initItemBrowser($,onPick){
   $('item-clear').onclick=()=>{onPick(slot,null,'');close();};
   async function verifyItems(items) {
     for (const [slot, ref] of Object.entries(items)) {
-      if (!ref) continue;
+      // Manual item IDs are planning notes with no catalog appearance to resolve.
+      if (ref === null || typeof ref !== 'object') continue;
       const entry = entries.find(source => source.source === ref.source);
       if (!entry) throw new Error('Equipment source unavailable: '+ref.source);
       const data = catalogs.get(entry.source) || await loadItemSource(entry);
