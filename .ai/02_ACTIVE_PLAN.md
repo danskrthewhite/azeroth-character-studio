@@ -93,6 +93,8 @@ Implementation `0920ecee68694ba1c59ab7f13178503587c2ac7e` matches the locally te
 2. `npm run check && npm run build` passed. Refresh applies both validated indexes together, invalidates prior loads and source caches and reloads existing attachments. Reset restores bundled indexes. Final suite passed 45 tests, including a late attachment completion after an index change.
 3. In a disposable checkout, ran `ACS_ITEM_FIXTURE=1 ACS_EFFECT_FIXTURE=1 node tools/appearance-fixture.cjs` and `npm run build`, then ran `node tools/item-browser-smoke.cjs` with workspace Chromium against Vite preview on 127.0.0.1:4173. Both viewports verified same-URL refresh, changed equipment pixels, a new Trading Post variant and its exact saved reference, preservation after malformed refresh, bundled reset and zero page errors. GitHub appearance runtime run 47684809162 and independent feature checks run 47684809144 passed.
 
+GitHub independent feature checks run 47685061564 passed on handoff a5c5013.
+
 No implementation blockers. Browser coverage is synthetic. Authentic equipment coverage and current availability still require verified provider records.
 
 ## Astra QA Verdict
