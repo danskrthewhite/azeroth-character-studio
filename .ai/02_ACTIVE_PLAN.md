@@ -9,7 +9,13 @@
 - [x] Local character preset validation and storage helpers. NPC Studio browsing, animation and PNG capture are present on PR #10.
 - [x] Automated component and browser checks. Project records prior Android and Windows prototype builds.
 
-## Active Sprint — Bazaar and Trading Post item discovery
+## Active Sprint — update equipment catalogs without rebuilding
+
+1. [ ] Define and validate a hosted equipment catalog containing the item-source index and attachment manifest. Reuse src/item-provider.js and src/equipment-assets.js parsers and inspect the existing feature/provider-bootstrap work before adding helpers. Document the contract in ASSETS.md. Test relative URLs, malformed sections, compatible bodies, and unchanged bundled defaults in test/equipment-renderer.test.js or a focused provider test. Verify with `npm run check`.
+2. [ ] Connect catalog loading, refresh, and bundled reset in index.html, src/main.js, src/item-browser.js, src/outfit-library.js and src/equipment-renderer.js. Validate both indexes before replacing either. Invalidate stale in-flight work and cached source data on revision changes, preserve saved outfit references, and refresh already-equipped assets even when their item IDs stay the same. Keep v1 hosted character catalogs working. Run `npm run check && npm run build`.
+3. [ ] Extend tools/appearance-fixture.cjs and tools/item-browser-smoke.cjs to serve two equipment revisions to the same built app. Verify a new acquisition-tagged variant becomes selectable, the updated attachment renders, and a malformed refresh preserves the working catalog and outfit on desktop and mobile. Run appearance-runtime CI and report the run and tested revision.
+
+## Previous sprint — Bazaar and Trading Post item discovery
 
 1. [x] Extend the v1 item catalog in src/item-catalog.js with optional provider-supplied acquisition metadata for Bazaar and Trading Post appearances. Preserve exact game-source/item/variant identity, support multiple origins and unknown provenance, and keep old packs readable. Document scope and a minimal example in ASSETS.md. Test mixed origins and legacy packs in test/item-catalog.test.js with `node --test test/item-catalog.test.js`.
 2. [x] In src/item-browser.js and the existing catalog query, expose an acquisition filter when the selected catalog provides provenance. Return the matching variants, preserve normal slot/search/pagination behavior, and clear stale filters on game-source changes. Cover same-item variants with different origins. Run `npm run check && npm run build`.
@@ -82,6 +88,4 @@ The bundled item-source index is empty. Authentic origin membership and current 
 
 ## Astra QA Verdict
 
-PASS on shared-equipment handoff cba8a8f (documentation update to 9463535), implementation 64493c1. Direct mappings win independently of entry order. Ambiguous inherited keys resolve unavailable, and lookup keeps the original slot, source and exact item variant. The existing renderer consumes the resolved asset without a separate Skyborne code path. No blocking maintainability findings.
-
-ASTRA reran all 41 tests and the production build. Verified successful GitHub implementation runs 47639985393 and 47639985333 and handoff run 47640236814. Renderer evidence covers rigid armor and weapons; browser evidence covers the synthetic bow on desktop and mobile. Authentic fit still needs authorized exports.
+PASS on ebd7ae0, implementation 42662fb. Origin filtering is per appearance, composes with existing filters before pagination, and preserves the exact source-scoped reference on equip. Source switches reset the acquisition control. No blocking maintainability findings. ASTRA reran all 43 tests and the production build. Verified passing GitHub implementation runs 47679223334 and 47679223386 and handoff run 47683568930. Browser coverage uses synthetic records. Authentic membership and month-specific availability still require provider evidence.
