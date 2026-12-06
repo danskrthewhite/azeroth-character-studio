@@ -9,19 +9,27 @@ export function parseEquipmentAssets(data,base){
   if(typeof entry.body!=='string'||!entry.body||!EQUIPMENT_SLOTS.includes(entry.slot))throw Error('Invalid attachment body or slot');
   const id=JSON.stringify([entry.body,entry.slot,key]);
   if(index.has(id))throw Error('Duplicate equipment asset');
-  if(typeof entry.url!=='string'||!entry.url)throw Error('Invalid equipment URL');
-  const url=new URL(entry.url,base);
+  const rawParts=entry.parts??[entry];
+  if(!Array.isArray(rawParts)||!rawParts.length||rawParts.length>16)throw Error('Invalid equipment parts');
+  if(entry.parts!=null&&(entry.url!=null||entry.poses!=null))throw Error('Mixed equipment manifest formats');
+  const parts=rawParts.map(part=>{
+  if(typeof part.url!=='string'||!part.url)throw Error('Invalid equipment URL');
+  const url=new URL(part.url,base);
   if(!(url.protocol==='https:'||url.origin===new URL(base).origin&&['http:','https:','file:'].includes(url.protocol)))throw Error('Invalid equipment URL');
-  if(entry.sha256!=null&&!/^[a-f0-9]{64}$/i.test(entry.sha256))throw Error('Invalid equipment digest');
+  if(part.sha256!=null&&!/^[a-f0-9]{64}$/i.test(part.sha256))throw Error('Invalid equipment digest');
   const poses={};
-  for(const [pose,t] of Object.entries(entry.poses??{})){
+  for(const [pose,t] of Object.entries(part.poses??{})){
    if(![...WEAPON_POSITIONS,'default'].includes(pose)||pose==='hidden'||typeof t.node!=='string'||!t.node)throw Error('Invalid attachment pose');
    const rotation=vector(t.rotation,4,[0,0,0,1]),scale=vector(t.scale,3,[1,1,1]);
    if(Math.abs(Math.hypot(...rotation)-1)>0.001||scale.some(v=>v<=0))throw Error('Invalid attachment rotation or scale');
    poses[pose]={node:t.node,translation:vector(t.translation,3,[0,0,0]),rotation,scale};
   }
   if(!Object.keys(poses).length)throw Error('Missing attachment poses');
-  index.set(id,{url:url.href,sha256:entry.sha256,poses});
+  return {url:url.href,sha256:part.sha256,poses};
+  });
+  const poseNames=Object.keys(parts[0].poses).sort().join(',');
+  if(parts.some(p=>Object.keys(p.poses).sort().join(',')!==poseNames))throw Error('Incomplete multipart pose');
+  index.set(id,{...parts[0],parts});
  }
  return index;
 }

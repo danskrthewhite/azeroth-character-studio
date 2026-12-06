@@ -1,0 +1,3 @@
+# Multipart rigid equipment
+
+Equipment manifests now accept parts (up to 16), each with its own URL, optional hash, and explicit native attachment transforms. Legacy one-file entries remain supported. All parts must support the same poses. The renderer waits for every part before showing a slot, disposes partial results on failure or character replacement, and hides the entire slot when one attachment is missing. This enables independently positioned left/right shoulders without inventing transforms. Tests use synthetic Three.js groups; authentic shoulder extraction and fitted armor skinning are still outstanding. The same change repairs the empty Retail job manifest and collapsed weapon-control interaction in the native Skyborne proof workflows.

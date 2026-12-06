@@ -17,6 +17,7 @@ const fs=require('node:fs');
  await page.locator('#mode-editor').click();
  assert.equal(await page.locator('#race').inputValue(),race.id);
  assert.equal(await page.locator('#body').inputValue(),body.id);
+ await page.locator('#draw-all').evaluate(e=>{e.closest('details').open=true;});
  await page.locator('#draw-all').click();
  await page.locator('#gear-weapons .gear-slot').filter({hasText:/Main.hand/i}).click();
  await page.waitForFunction(()=>document.querySelector('#item-browser-status').textContent.includes('of 1 items'));
