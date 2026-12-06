@@ -1,13 +1,15 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 (async()=>{
- const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  try{
  for(const viewport of [{width:1200,height:900},{width:390,height:844}]){
  const page=await browser.newPage({viewport,hasTouch:viewport.width<700});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://127.0.0.1:4173');
  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Human · Male · Red ·'));
+ await page.locator('#race').selectOption('forever:skyborne');
+ await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Fixture Skyborne · Male · Red ·'));
  await page.locator('#mode-editor').click();
  await page.locator('#gear-weapons .gear-slot').filter({hasText:'Ranged'}).click();
  await page.waitForFunction(()=>document.querySelector('#item-browser-status').textContent.includes('of 1 items'));
@@ -45,9 +47,10 @@ const assert=require('node:assert/strict');
  await page.locator('#outfit-library').selectOption('Retail variant');await page.locator('#outfit-load').click();
  await page.locator('#outfit-name').fill('Restored retail');await page.locator('#outfit-save').click();
  saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('acs-outfits-v1')).entries.find(e=>e.name==='Restored retail').outfit.items.ranged);
- assert.equal(saved.appearanceId,101);assert.equal(saved.source,'retail');
+ assert.deepEqual(saved,{source:'retail',itemId:42,appearanceId:101,displayId:201,modifierId:1});
+ await page.waitForFunction(()=>document.querySelector('#equipment-render-status').textContent.includes('1 / 1 equipment assets ready'));
  assert.deepEqual(errors,[]);
- console.log(JSON.stringify({viewport,slotFilter:true,exactVariant:true,sourceCollisionSafe:true,renderedAttachment:true,drawSheathePixels:true,visibilityPixels:true,restored:true,errors}));
+ console.log(JSON.stringify({viewport,sharedSkyborneAttachment:true,slotFilter:true,exactVariant:true,sourceCollisionSafe:true,renderedAttachment:true,drawSheathePixels:true,visibilityPixels:true,restored:true,errors}));
  await page.close();
  }
  }finally{await browser.close();}

@@ -73,3 +73,19 @@ npm run catalog:assemble -- ./content-release ./packs/existing/pack.json ./packs
 Serve the output from an authorized HTTPS host with CORS enabled for the app. Publish `models/` before replacing `manifest.json`. In the studio, open **Character catalog**, enter the manifest URL, and select **Load catalog**. The app remembers the URL and checks it on launch. Later content additions use the same URL. Use **Load catalog** again to refresh while the app is open. If the catalog is unreachable, the app can use the last valid copy where local browser storage is available. The character listing and the GLBs have separate caches.
 
 For coverage, verification, release notes, and rollback, follow [CONTENT-RELEASES.md](CONTENT-RELEASES.md).
+
+## Shared equipment attachments
+
+In the v1 equipment asset manifest, an attachment entry can declare an optional
+`compatibleBodies` array of recipient body keys. Use the same `<race.id>:<body.id>`
+format as the entry's `body`. Each recipient reuses the attachment GLB, named
+nodes and pose transforms for the same slot and exact item reference (source,
+item, appearance, display and modifier). An explicit entry for the recipient wins.
+When multiple entries claim the same recipient, slot and exact reference,
+the attachment stays unavailable unless a direct entry resolves it.
+
+Before publishing, verify the named nodes and transforms on each recipient with
+authorized exports. Check rigid armor fit for clipping, scale and orientation
+through supported animations. For weapons, verify fit and movement in every
+declared pose, including transitions between drawn and sheathed. Use a direct
+recipient mapping when any transform or attachment node needs to differ.

@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {EquipmentRenderer} from '../src/equipment-renderer.js';
-import {parseEquipmentAssets} from '../src/equipment-assets.js';
+import {parseEquipmentAssets,resolveEquipmentAsset} from '../src/equipment-assets.js';
 import {emptyOutfit,setIndividualWeaponPosition,setSlotVisibility} from '../src/equipment.js';
 const ref={source:'retail',itemId:42,appearanceId:101,displayId:201,modifierId:1};
 const base='https://example.test/assets/equipment-assets.json';
@@ -32,4 +32,67 @@ test('unknown attachment node is not guessed',async()=>{
  const r=new EquipmentRenderer({index,load:async()=>new THREE.Group(),dispose:()=>{},onStatus:s=>status=s});
  const outfit=emptyOutfit();outfit.items.mainHand=ref;r.setCharacter(root,'human:male');r.setOutfit(outfit);await Promise.resolve();
  assert.equal(status.errors,1);assert.equal(root.children.length,0);
+});
+
+const bloodElf = 'retail:blood-elf:male';
+const skyborne = 'forever:skyborne:male';
+const sharedWeapon = {item:ref,body:bloodElf,compatibleBodies:[skyborne],slot:'mainHand',
+  url:'shared.glb',poses:{drawn:{node:'hand'},sheathed:{node:'back'}}};
+
+test('exact body mapping takes precedence and ambiguous inheritance is unavailable',()=>{
+ const competing = {...sharedWeapon,body:'retail:void-elf:male',url:'competing.glb'};
+ const direct = {...sharedWeapon,body:skyborne,compatibleBodies:undefined,url:'direct.glb'};
+ const parse = entries=>parseEquipmentAssets({version:1,entries},base);
+ const get = entries=>resolveEquipmentAsset(parse(entries),skyborne,'mainHand',ref);
+ assert.equal(get([sharedWeapon]).url,new URL('shared.glb',base).href);
+ assert.equal(get([sharedWeapon,competing]),null);
+ assert.equal(get([direct,competing,sharedWeapon]).url,new URL('direct.glb',base).href);
+ assert.equal(resolveEquipmentAsset(parse([sharedWeapon]),skyborne,'ranged',ref),null);
+ assert.equal(resolveEquipmentAsset(index,skyborne,'mainHand',ref),null);
+ for(const compatibleBodies of [null,skyborne,[42],[' '],[bloodElf],[skyborne,skyborne]]){
+  assert.throws(()=>parse([{...sharedWeapon,compatibleBodies}]),/Invalid compatible/);
+ }
+});
+
+test('declared Skyborne body inherits a weapon and rigid armor with exact item identity',async()=>{
+ const armor = {...ref,itemId:43,appearanceId:102};
+ const sharedArmor = {...sharedWeapon,item:armor,slot:'head',url:'helmet.glb',poses:{default:{node:'head'}}};
+ const sharedIndex = parseEquipmentAssets({version:1,entries:[sharedWeapon,sharedArmor]},base);
+ let status;
+ const renderer = new EquipmentRenderer({index:sharedIndex,load:async asset=>{
+  const object = new THREE.Group();
+  object.name = asset.url;
+  return object;
+ },dispose:()=>{},onStatus:result=>status=result});
+ const outfit = emptyOutfit();
+ outfit.items.mainHand = ref;
+ outfit.items.head = armor;
+ renderer.setOutfit(outfit);
+ for(const body of [bloodElf,skyborne]){
+  const {root,hand,back} = model();
+  const head = new THREE.Bone();
+  head.name = 'head';
+  root.add(head);
+  renderer.setCharacter(root,body);
+  await Promise.resolve();
+  assert.equal(back.children[0].name,new URL('shared.glb',base).href);
+  assert.equal(head.children[0].name,new URL('helmet.glb',base).href);
+  assert.deepEqual(status,{requested:2,ready:2,errors:0,available:2});
+  renderer.setOutfit(setIndividualWeaponPosition(outfit,'mainHand','drawn'));
+  assert.equal(hand.children[0].visible,true);
+  renderer.setOutfit(outfit);
+ }
+ const recipient = model();
+ renderer.setCharacter(recipient.root,skyborne);
+ await Promise.resolve();
+ assert.deepEqual(status,{requested:2,ready:1,errors:1,available:2});
+ renderer.setOutfit({...outfit,items:{mainHand:{...ref,source:'forever'},head:{...armor,modifierId:2}}});
+ assert.equal(recipient.back.children.length,0);
+ assert.deepEqual(status,{requested:2,ready:0,errors:0,available:0});
+ renderer.setOutfit(outfit);
+ const unrelated = model();
+ renderer.setCharacter(unrelated.root,'retail:human:male');
+ await Promise.resolve();
+ assert.equal(unrelated.back.children.length,0);
+ assert.deepEqual(status,{requested:2,ready:0,errors:0,available:0});
 });

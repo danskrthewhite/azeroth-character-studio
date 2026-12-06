@@ -42,7 +42,14 @@ if (process.env.ACS_EFFECT_FIXTURE === '1') {
   material:0,texture:'emissive',frames:[{time:0,offset:[0,0],scale:[.5,1]},{time:1,offset:[.5,0],scale:[.5,1]}],
  }]}});
 } else model('fixture-blue.glb',[0,0,1,1]);
-fs.writeFileSync(path.join(dir,'manifest.json'),JSON.stringify({version:1,races:[{id:'retail:human',name:'Human',source:'fixture',bodies:[{id:'male',name:'Male',customization:{race:1,body:2,options:[{id:10,label:'Color',choices:[{id:20,label:'Red'},{id:21,label:alternate.name},{id:22,label:'Unavailable'}]}],defaults:[{optionID:10,choiceID:20}]},appearances:[{id:'default',name:'Red',url:'fixture-red.glb',customization:[]},alternate]}]}]}));
+const races = [{id:'retail:human',name:'Human',source:'fixture',bodies:[{id:'male',name:'Male',customization:{race:1,body:2,options:[{id:10,label:'Color',choices:[{id:20,label:'Red'},{id:21,label:alternate.name},{id:22,label:'Unavailable'}]}],defaults:[{optionID:10,choiceID:20}]},appearances:[{id:'default',name:'Red',url:'fixture-red.glb',customization:[]},alternate]}]}];
+if (process.env.ACS_ITEM_FIXTURE === '1') {
+ for (const [id,name] of [['retail:blood-elf','Fixture Blood Elf'],['forever:skyborne','Fixture Skyborne']]) {
+  races.push({id,name,source:'fixture',bodies:[{id:'male',name:'Male',
+   appearances:[{id:'default',name:'Red',url:'fixture-red.glb'}]}]});
+ }
+}
+fs.writeFileSync(path.join(dir,'manifest.json'),JSON.stringify({version:1,races}));
 
 if (process.env.ACS_EFFECT_FIXTURE !== '1') {
  model('fixture-npc-animated.glb',[0,0,0,1],false,true);
@@ -75,5 +82,9 @@ if(process.env.ACS_ITEM_FIXTURE==='1'){
 if(process.env.ACS_ITEM_FIXTURE==='1'){
  model('fixture-weapon.glb',[0,1,0,1],true);
  const poses={drawn:{node:'fixture-hand',scale:[.25,.25,.25]},sheathed:{node:'fixture-back',scale:[.25,.25,.25]}};
- fs.writeFileSync(path.join(dir,'equipment-assets.json'),JSON.stringify({version:1,entries:[{body:'retail:human:male',slot:'ranged',item:{source:'retail',itemId:42,appearanceId:101,displayId:201,modifierId:1},url:'fixture-weapon.glb',poses}]}));
+ const bow={slot:'ranged',item:{source:'retail',itemId:42,appearanceId:101,displayId:201,modifierId:1},
+  url:'fixture-weapon.glb',poses};
+ const entries=[{...bow,body:'retail:human:male'},
+  {...bow,body:'retail:blood-elf:male',compatibleBodies:['forever:skyborne:male']}];
+ fs.writeFileSync(path.join(dir,'equipment-assets.json'),JSON.stringify({version:1,entries}));
 }
