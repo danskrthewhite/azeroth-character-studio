@@ -5,6 +5,7 @@ from pathlib import Path
 from inspect_glb import inspect_glb
 directory,assets=map(Path,sys.argv[1:3])
 selection=json.loads((directory/'weapon-selection.json').read_text())
+if not selection['selected'].get('exportDisplayId'):raise ValueError('Missing verified export skin')
 models=list(directory.rglob('*.glb'))
 if len(models)!=1:raise ValueError('Expected exactly one native weapon GLB')
 report=inspect_glb(models[0])

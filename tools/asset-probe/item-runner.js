@@ -154,11 +154,36 @@ const export_item_catalog = async (job, result) => {
     modules.tab_models.setActive();
     await wait_for('native weapon model list',()=>core.view.modelViewerContext&&core.view.listfileModels?.length>0&&!core.view.isBusy,600000,500);
     const entries=new Set(core.view.listfileModels.map(e=>Number(String(e).match(/\[(\d+)\]$/)?.[1])).filter(Number.isSafeInteger));
-    const selected=candidates.find(c=>entries.has(c.modelFileId));
-    if(!selected)throw Error('No native sword candidate in actual model list');
+    // The preview adapter sometimes deduplicates several display IDs into
+    // a single representative skin. Only permit an alias when the full
+    // model/material component arrays and other native display fields match.
+    // Prefer exact IDs and record every rejected candidate.
+    const rejected=[],checked=new Set();
+    const signature=row=>JSON.stringify(Object.entries(row).filter(([k])=>k!=='ID').sort(([a],[b])=>a.localeCompare(b)));
+    let selected=null;
+    for(const candidate of candidates){
+      if(!entries.has(candidate.modelFileId))continue;
+      const key=candidate.modelFileId+':'+candidate.displayId;
+      if(checked.has(key))continue;checked.add(key);
+      if(checked.size>30)break;
+      const entry=core.view.listfileModels.find(e=>String(e).endsWith('['+candidate.modelFileId+']'));
+      core.view.selectionModels=[entry];
+      await wait_preview('native weapon candidate '+candidate.modelFileId);
+      const skinIds=(core.view.modelViewerSkins??[]).map(s=>Number(String(s.label).match(/\((\d+)\)$/)?.[1])).filter(Number.isSafeInteger);
+      let exportDisplayId=skinIds.includes(candidate.displayId)?candidate.displayId:null;
+      if(exportDisplayId===null){
+        const original=displays.get(candidate.displayId);
+        if(original)exportDisplayId=skinIds.find(id=>displays.has(id)&&signature(displays.get(id))===signature(original))??null;
+      }
+      if(exportDisplayId!==null){selected={...candidate,exportDisplayId,exactDisplay:exportDisplayId===candidate.displayId};break;}
+      rejected.push({modelFileId:candidate.modelFileId,displayId:candidate.displayId,availableSkinIds:skinIds});
+    }
+    fs.writeFileSync(path.join(job.export_dir,'weapon-candidate-diagnostics.json'),JSON.stringify({checked:checked.size,rejected,selected},null,2));
+    log('Native weapon candidate audit:',JSON.stringify({checked:checked.size,rejected:rejected.length,selected}));
+    if(!selected)throw Error('No verified native sword skin in inspected candidates');
     fs.writeFileSync(path.join(job.export_dir,'weapon-selection.json'),JSON.stringify({source,eligible:candidates.length,selected},null,2));
     log('Native weapon selection:',JSON.stringify(selected));
-    job.models=[{fdid:selected.modelFileId,display:selected.displayId,format:'GLB'}];
+    job.models=[{fdid:selected.modelFileId,display:selected.exportDisplayId,format:'GLB'}];
     job.creatures=[];
   }
   const summary={...diagnostics,ranged:catalog.filter(i=>i.slots.includes('ranged')).length,items:catalog.length,appearances:catalog.reduce((n,i)=>n+i.appearances.length,0),multipleAppearances:catalog.filter(i=>i.appearances.length>1).length,unresolved,fieldNames:Object.keys(sparse.values().next().value||{})};

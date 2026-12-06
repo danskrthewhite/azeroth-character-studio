@@ -101,6 +101,7 @@ jobs:
             ${{ runner.temp }}/item-output/item-summary.json
             ${{ runner.temp }}/item-output/display-validation.json
             ${{ runner.temp }}/item-output/weapon-selection.json
+            ${{ runner.temp }}/item-output/weapon-candidate-diagnostics.json
             weapon-validation.json
             native-weapon-browser.json
           if-no-files-found: warn
