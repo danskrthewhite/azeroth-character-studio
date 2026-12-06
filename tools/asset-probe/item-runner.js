@@ -66,12 +66,43 @@ const export_item_catalog = async (job, result) => {
   }
   // Older products need not have multiple modifier rows per item. Require actual resolved equipment, not a Retail-specific distribution.
   // Discover collection schemas without guessing vendor membership from names.
-  const collectionTables={};
+  const collectionTables={},collectionRows={};
   for(const table of ['TransmogSet','TransmogSetItem','TransmogSetGroup','ItemXItemEffect','ItemEffect','SpellEffect','PerksVendorItem','PerksVendorCategory','PerksActivity','PerksActivityTag','PlayerCondition']){
-    try{if(!db[table]?.getAllRows){collectionTables[table]={available:false};continue;}const rows=await db[table].getAllRows();collectionTables[table]={available:true,count:rows.size,fields:Object.keys(rows.values().next().value??{})};}catch(error){collectionTables[table]={available:false,error:String(error.message).slice(0,200)};}
+    try{if(!db[table]?.getAllRows){collectionTables[table]={available:false};continue;}const rows=await db[table].getAllRows();if(['TransmogSet','TransmogSetItem','PerksVendorItem'].includes(table))collectionRows[table]=rows;collectionTables[table]={available:true,count:rows.size,fields:Object.keys(rows.values().next().value??{})};}catch(error){collectionTables[table]={available:false,error:String(error.message).slice(0,200)};}
   }
   diagnostics.cosmeticCollectionTables=collectionTables;
-  const output={version:1,source:process.env.ACS_PRODUCT==='wowf'?'forever':'retail',items:catalog};
+  const source=process.env.ACS_PRODUCT==='wowf'?'forever':'retail';
+  const byCatalogId=new Map(catalog.map(i=>[i.id,i]));
+  const collections=[],nativeSets=[],coverage={vendorRecords:0,directWearableRecords:0,nonwearableRecords:0,zeroItemRecords:0,sets:0,setMembershipRows:0,resolvedSetMembers:0,unresolvedSetMembers:0};
+  for(const [id,row] of collectionRows.PerksVendorItem??[]){
+    coverage.vendorRecords++;
+    if(!Number.isSafeInteger(row.ItemID)||row.ItemID<=0){coverage.zeroItemRecords++;continue;}
+    const item=byCatalogId.get(row.ItemID);
+    if(!item){coverage.nonwearableRecords++;continue;}
+    coverage.directWearableRecords++;
+    // A vendor record proves the source, not a particular reward month.
+    collections.push({id:'perks:'+id,name:item.name,acquisition:'Trading Post',month:null,evidence:'PerksVendorItem:'+id,members:[{itemId:item.id}]});
+  }
+  const membersBySet=new Map();
+  for(const row of collectionRows.TransmogSetItem?.values()??[]){
+    coverage.setMembershipRows++;
+    const mod=modified.get(row.ItemModifiedAppearanceID);
+    const item=byCatalogId.get(mod?.ItemID);
+    const appearance=item?.appearances.find(a=>a.appearanceId===mod.ItemAppearanceID&&a.modifierId===(Number.isSafeInteger(mod.ItemAppearanceModifierID)?mod.ItemAppearanceModifierID:null));
+    if(!appearance){coverage.unresolvedSetMembers++;continue;}
+    coverage.resolvedSetMembers++;
+    const members=membersBySet.get(row.TransmogSetID)??new Map();
+    const member={itemId:item.id,appearanceId:appearance.appearanceId,modifierId:appearance.modifierId};
+    members.set(JSON.stringify(member),member);membersBySet.set(row.TransmogSetID,members);
+  }
+  for(const [id,row] of collectionRows.TransmogSet??[]){
+    coverage.sets++;
+    const members=[...(membersBySet.get(id)?.values()??[])];
+    if(!members.length||typeof row.Name_lang!=='string'||!row.Name_lang.trim())continue;
+    nativeSets.push({id:'set:'+id,name:row.Name_lang,evidence:'TransmogSet:'+id,members});
+  }
+  diagnostics.cosmeticCoverage={...coverage,wearableCollections:collections.length,resolvedNativeSets:nativeSets.length};
+  const output={version:1,source,items:catalog,cosmetics:{version:1,source,collections,nativeSets}};
   fs.writeFileSync(path.join(job.export_dir,'item-catalog.json'),JSON.stringify(output));
   const summary={...diagnostics,ranged:catalog.filter(i=>i.slots.includes('ranged')).length,items:catalog.length,appearances:catalog.reduce((n,i)=>n+i.appearances.length,0),multipleAppearances:catalog.filter(i=>i.appearances.length>1).length,unresolved,fieldNames:Object.keys(sparse.values().next().value||{})};
   log('Native item catalog summary:',JSON.stringify(summary));

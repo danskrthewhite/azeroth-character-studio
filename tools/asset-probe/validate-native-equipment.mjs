@@ -18,6 +18,8 @@ for(const item of catalog.items)for(const appearance of item.appearances){
  for(const [key,value] of Object.entries(describeNativeDisplay(display)))if(value)report.capabilities[key]=(report.capabilities[key]??0)+1;
 }
 report.uniqueDisplays=seen.size;
+report.cosmetics={tradingPostCollections:catalog.cosmetics.collections.filter(c=>c.acquisition==='Trading Post').length,nativeSets:catalog.cosmetics.nativeSets.length,missingMembers:catalog.cosmetics.missing.length};
+if(catalog.source==='retail'&&(!report.cosmetics.tradingPostCollections||!report.cosmetics.nativeSets))throw Error('Native cosmetic membership missing');
 fs.writeFileSync(path.join(directory,'display-validation.json'),JSON.stringify(report,null,2));
 console.log(JSON.stringify(report));
 if(report.missing||!report.resolved||!report.capabilities.model)throw Error('Incomplete native display resolution');

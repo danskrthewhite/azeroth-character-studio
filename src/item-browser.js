@@ -17,7 +17,7 @@ export function initItemBrowser($,onPick){
     for(const [key,select] of controls){
       const values=[...new Set(available.flatMap(i=>key==='acquisition'?i.cosmetics.map(t=>t.acquisition):key==='rewardMonth'?i.cosmetics.map(t=>t.month):key==='collection'?i.cosmetics.map(t=>t.collection):[i[key]]).filter(v=>v!=null))].sort((a,b)=>typeof a==='number'&&typeof b==='number'?a-b:String(a).localeCompare(String(b)));
       select.replaceChildren(new Option('All',''));
-      for(const value of values)select.add(new Option(key==='collection'?(catalog.cosmetics.collections.find(c=>c.id===value)?.name??value):String(value),JSON.stringify(value)));
+      for(const value of values)select.add(new Option(key==='collection'?([...catalog.cosmetics.collections,...catalog.cosmetics.nativeSets].find(c=>c.id===value)?.name??value):String(value),JSON.stringify(value)));
       select.disabled=!values.length;
     }
   }
@@ -43,7 +43,7 @@ export function initItemBrowser($,onPick){
       const activeFilters=filters();
       item.appearances.forEach((a,i)=>{if(cosmeticAppearanceMatches(item,a,activeFilters))variant.add(new Option('Appearance '+a.appearanceId+(a.modifierId==null?'':' · modifier '+a.modifierId)+' · display '+a.displayId,String(i)));});
       const choose=document.createElement('button');choose.type='button';choose.textContent='Select';choose.onclick=()=>{onPick(slot,itemReference(catalog,item,item.appearances[Number(variant.value)]),item.name);close();};
-      const tags=document.createElement('small');tags.textContent=[...new Set(item.cosmetics.map(t=>t.acquisition+(t.month?' · '+t.month:'')))].join(' / ');
+      const tags=document.createElement('small');tags.textContent=[...new Set(item.cosmetics.filter(t=>t.acquisition).map(t=>t.acquisition+(t.month?' · '+t.month:'')))].join(' / ');
       if(tags.textContent)card.append(tags);
       card.append(title,meta,variant,choose);results.append(card);
     }

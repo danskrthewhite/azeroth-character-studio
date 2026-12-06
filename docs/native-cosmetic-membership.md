@@ -1,0 +1,3 @@
+# Native cosmetic membership
+
+The verified DB2 schema exposes PerksVendorItem.ItemID and TransmogSetItem.ItemModifiedAppearanceID. The exporter now joins direct wearable Trading Post records to exact catalog items, and native transmog sets to exact appearance and modifier identifiers. It counts unresolved set members and nonwearable vendor records separately; a nonwearable record may be an ensemble, mount, pet, or another unlock. Native sets are searchable without claiming a particular acquisition source. Reward months, Traveler's Log bonus items, unlock spell chains and Remix vendor membership are not yet resolved. Only aggregate diagnostics are uploaded.
