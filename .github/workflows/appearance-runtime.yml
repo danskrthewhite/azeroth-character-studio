@@ -1,8 +1,8 @@
 name: Appearance runtime verification
 on:
   push:
-    branches: ['feature/appearance-resolution','feature/character-screen','feature/equipment-rendering','main']
-    paths: ['src/**','index.html','tools/appearance-*.cjs','tools/character-screen-smoke.cjs','tools/item-browser-smoke.cjs','public/assets/item-sources.json','public/assets/equipment-assets.json','.github/workflows/appearance-runtime.yml']
+    branches: ['feature/appearance-resolution','feature/character-screen','feature/equipment-rendering','feature/material-effect-playback','feature/character-content-packs','main']
+    paths: ['src/**','index.html','tools/appearance-*.cjs','tools/assemble-character-catalog.mjs','tools/character-screen-smoke.cjs','tools/item-browser-smoke.cjs','tools/material-effects-smoke.cjs','public/assets/item-sources.json','public/assets/equipment-assets.json','.github/workflows/appearance-runtime.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,20 +24,26 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node tools/appearance-fixture.cjs
       - run: npm run build
-      - run: |
-          npx vite preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/appearance-vite.log 2>&1 &
+      - name: Verify plain and equipment-enabled character restores
+        run: |
+          ./node_modules/.bin/vite preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/appearance-vite.log 2>&1 &
+          preview_pid=$!
+          trap 'kill "$preview_pid"' EXIT
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:4173/ >/dev/null; then break; fi
             sleep 1
           done
           node tools/appearance-smoke.cjs
-          if [ -f tools/character-screen-smoke.cjs ]; then node tools/character-screen-smoke.cjs; fi
-      - name: Build catalog-enabled test fixture
-        if: hashFiles('tools/item-browser-smoke.cjs') != ''
-        run: |
+          ACS_ITEM_FIXTURE=0 node tools/character-screen-smoke.cjs
           ACS_ITEM_FIXTURE=1 node tools/appearance-fixture.cjs
           npm run build
-      - name: Verify native-reference selection using source-scoped fixture catalogs
+          ACS_ITEM_FIXTURE=1 node tools/character-screen-smoke.cjs
+      - name: Build equipment and material effects fixtures
+        if: hashFiles('tools/item-browser-smoke.cjs') != ''
+        run: |
+          ACS_ITEM_FIXTURE=1 ACS_EFFECT_FIXTURE=1 node tools/appearance-fixture.cjs
+          npm run build
+      - name: Verify equipment and material effects in the browser
         if: hashFiles('tools/item-browser-smoke.cjs') != ''
         run: |
           npx vite preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/item-vite.log 2>&1 &
@@ -46,3 +52,4 @@ jobs:
             sleep 1
           done
           node tools/item-browser-smoke.cjs
+          node tools/material-effects-smoke.cjs

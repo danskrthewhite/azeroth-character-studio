@@ -9,12 +9,12 @@
 <body class="appearance-mode">
   <header>
     <strong>AZEROTH <span>CHARACTER STUDIO</span></strong>
-    <nav id="screen-modes" aria-label="Workspace"><button id="mode-editor" aria-pressed="false" type="button">Equipment</button><button id="mode-appearance" aria-pressed="true" type="button">Appearance</button><button id="mode-studio" aria-pressed="false" type="button">Studio</button></nav>
+    <nav id="screen-modes" aria-label="Workspace"><button id="mode-editor" aria-pressed="false" type="button">Equipment</button><button id="mode-appearance" aria-pressed="true" type="button">Appearance</button><button id="mode-studio" aria-pressed="false" type="button">Studio</button><button id="mode-npc" aria-pressed="false" type="button">NPC Studio</button></nav>
   </header>
   <main>
     <!-- The renderer mounts its canvas here, behind the import prompt. -->
     <section id="stage" aria-label="3D character preview">
-      <div id="empty">Choose a character race<br><small>Models load when a supported asset source is available</small></div>
+      <div id="empty"><span id="empty-title">Choose a character race</span><small>Models load when a supported asset source is available</small></div>
       <div class="view-tools" role="group" aria-label="Camera framing">
         <button id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in">+</button>
         <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out">−</button>
@@ -49,6 +49,23 @@
       </details>
       <p class="note" id="asset-status" role="status">Checking character assets…</p>
       <label>Character name<input id="name" value="My character"></label>
+      <label>Saved characters<select id="character-library"></select></label>
+      <div class="buttons">
+        <button type="button" id="character-save">Save character</button>
+        <button type="button" id="character-load">Restore character</button>
+      </div>
+      <p class="note" id="character-status" role="status"></p>
+      <details>
+        <summary>Character catalog</summary>
+        <form id="character-catalog-form">
+          <label>Catalog URL<input id="character-catalog-url" type="url" required></label>
+          <div class="buttons">
+            <button type="submit" id="character-catalog-load">Load catalog</button>
+            <button type="button" id="character-catalog-reset">Use bundled catalog</button>
+          </div>
+        </form>
+        <p class="note" id="character-catalog-status" role="status"></p>
+      </details>
       <details>
         <summary>Advanced: local model preview</summary>
         <label>Import character (.glb)<input id="file" type="file" accept=".glb"></label>
@@ -88,6 +105,18 @@
 
       </section>
       </section>
+      <section id="npc-settings" hidden>
+        <h2>NPC and pet models</h2>
+        <fieldset id="npc-picker" aria-label="Browse models">
+          <label>Search models<input id="npc-search" type="search"></label>
+          <label>Model and appearance<select id="npc-model"></select></label>
+          <div class="buttons">
+            <button type="button" id="npc-previous" aria-label="Previous model">‹ Previous</button>
+            <button type="button" id="npc-next" aria-label="Next model">Next ›</button>
+          </div>
+        </fieldset>
+        <p id="npc-status" class="note" role="status"></p>
+      </section>
       <section id="studio-settings">
       <h2>Animation</h2>
       <label>Clip<select id="clip"></select></label>
@@ -105,6 +134,12 @@
         </select>
       </label>
       <label><input id="loop" type="checkbox" checked> Loop animation</label>
+      <button id="freeze-motion" type="button" disabled>Freeze pose &amp; effects</button>
+
+      <h2>Material effects</h2>
+      <p class="note" id="effect-status">No animated textures available.</p>
+      <button id="effect-play" type="button" disabled>Play effects</button>
+      <label>Effects timeline<input id="effect-time" type="range" min="0" max="1" step="any" value="0" disabled></label>
 
       <h2>Camera & showcase</h2>
       <label>Auto rotation

@@ -1,0 +1,85 @@
+# Character Studio tracker
+
+## Completed features on the audited PR branch
+
+- [x] Playable race catalog, live switches between exported appearances, data-driven native choices and explicit unavailable combinations.
+- [x] Verified GLB loading, hashing and caching. Modular character packs, runtime catalog refresh, offline catalog fallback and cumulative release instructions.
+- [x] Source-scoped equipment browser, saved outfits, skeletal attachments, per-slot visibility and independent weapon placements.
+- [x] Camera and backdrop controls, animation playback and scrubbing, material atlas playback, freeze, PNG capture and showcase recording support.
+- [x] Local character preset validation and storage helpers. NPC Studio browsing, animation and PNG capture are present on PR #10.
+- [x] Automated component and browser checks. Project records prior Android and Windows prototype builds.
+
+## Active Sprint — Bazaar and Trading Post item discovery
+
+1. [x] Extend the v1 item catalog in src/item-catalog.js with optional provider-supplied acquisition metadata for Bazaar and Trading Post appearances. Preserve exact game-source/item/variant identity, support multiple origins and unknown provenance, and keep old packs readable. Document scope and a minimal example in ASSETS.md. Test mixed origins and legacy packs in test/item-catalog.test.js with `node --test test/item-catalog.test.js`.
+2. [x] In src/item-browser.js and the existing catalog query, expose an acquisition filter when the selected catalog provides provenance. Return the matching variants, preserve normal slot/search/pagination behavior, and clear stale filters on game-source changes. Cover same-item variants with different origins. Run `npm run check && npm run build`.
+3. [x] Extend tools/appearance-fixture.cjs and tools/item-browser-smoke.cjs with synthetic Bazaar, Trading Post and unknown-origin examples. On both viewports filter, equip a matching variant, and verify its saved reference. Verify the appearance-runtime workflow. Report actual content coverage separately; only verified provider records establish real membership or monthly availability.
+
+## Previous sprint — shared equipment for playable bodies
+
+1. [x] In src/equipment-assets.js and test/equipment-renderer.test.js add an optional, provider-declared list of compatible recipient body IDs per attachment. Resolve the same slot and exact source-scoped item reference. Prefer direct body entries, reject ambiguous inherited matches, and preserve v1 manifests without declarations. Verify with `node --test test/equipment-renderer.test.js`.
+2. [x] Exercise the normal renderer path with synthetic Blood Elf and Skyborne body keys in test/equipment-renderer.test.js. Cover a weapon and a rigid armor attachment, missing attachment nodes, unrelated bodies and item-source collisions. Document the provider declaration and required fit/pose verification in ASSETS.md. Run `npm run check`.
+3. [x] Extend tools/appearance-fixture.cjs and tools/item-browser-smoke.cjs to equip the Retail fixture on a declared Skyborne recipient, switch pose, and confirm the visible attachment and original item identity on both viewports. Run the existing appearance-runtime workflow and `npm run build`. Report authentic model verification separately when exports are available.
+
+## Previous sprint — restore corrections
+
+1. [x] In src/main.js, invalidate pending character restores when the saved selection changes or a newer restore starts. Check ownership before replacing the scene, outfit, name or status, including error paths. Exercise a delayed GLB and competing selections in tools/character-screen-smoke.cjs. Verify with the browser command below.
+2. [x] In src/character-presets.js and src/item-browser.js, preserve valid manual outfit item IDs as planning notes through character save/load. Reuse the outfit format's validation, keep exact source/appearance checks for native references, and reject malformed legacy values. Extend test/character-presets.test.js and tools/character-screen-smoke.cjs to save with the existing manual ID instead of clearing it. Run `node --test test/character-presets.test.js test/equipment.test.js` and the plain browser fixture.
+3. [x] In .github/workflows/appearance-runtime.yml run tools/character-screen-smoke.cjs against both plain and equipment-enabled fixtures in CI. Use an item-only fixture for assertions that expect Blue (the effects fixture renames it Animated). Verify both viewport results include hasItems:false and hasItems:true respectively. Run `npm run check && npm run build` and inspect the pushed workflow.
+
+Browser verification in a disposable checkout: run `node tools/appearance-fixture.cjs && npm run build` (prefix the generator with `ACS_ITEM_FIXTURE=1` for equipment). Serve with `npx vite preview --host 127.0.0.1 --port 4173 --strictPort`, then run `node tools/character-screen-smoke.cjs`.
+
+## Previous sprint — playable character saves
+
+1. [x] Extend src/character-presets.js and test/character-presets.test.js to round-trip stable catalog race/body/appearance IDs, including fixed playable appearances, while reading existing v1 records. Verify with `node --test test/character-presets.test.js`.
+2. [x] Wire named character saving and selection into index.html, src/main.js and src/outfit-library.js. Capture the displayed playable appearance, native choices and current outfit. Restore only resolvable selections and surface unavailable records without partially applying them. Verify with `npm run check && npm run build`.
+3. [x] Extend tools/character-screen-smoke.cjs to save, change, reload and restore a character and its outfit on both viewports. In a disposable checkout with Playwright/Chromium installed run `node tools/appearance-fixture.cjs && npm run build`, serve with `npx vite preview --host 127.0.0.1 --port 4173 --strictPort`, then run `node tools/character-screen-smoke.cjs`.
+
+## Remaining milestones
+
+- [ ] Authorized live content delivery, broader native customization combinations, verified retail gear on Skyborne, armor mesh variants, Bazaar and monthly item coverage.
+- [ ] Authentic animated eyes and particles, dressed-character fidelity, Android/desktop performance and physical-device validation.
+
+## Sol Execution Log
+
+2026-12-06 — SOL completed all three tasks. Verified implementation: 29d118ccec4786a70c63976fcada3b189e5c0fe9 (identical tree to local browser-tested c23196f).
+1. `node --test test/character-presets.test.js` passed 3/3, including a fixed appearance and a v1 record in the same library.
+2. `npm run check && npm run build` passed all 38 tests and the production build. Saves use displayed playable identity and source-scoped equipment. Restore preflights selections before changing the editor.
+3. Disposable worktree: `node tools/appearance-fixture.cjs && npm run build`, Vite preview on 127.0.0.1:4173, then `node tools/character-screen-smoke.cjs`. Repeated with `ACS_ITEM_FIXTURE=1`. All four runs passed (1200×900 and 390×844, plain and equipment fixtures). Verified reload, native color, unavailable appearance, slot visibility, weapon positions, and exact bow variant with the item fixture. Used Playwright with a workspace-installed Chromium executable. No sprint blockers.
+
+GitHub Actions: appearance runtime run 47616455871 passed on implementation 29d118c. Independent feature checks run 47616531513 passed on handoff 861b187.
+
+### Restore corrections — 2026-12-06
+
+Implementation: `be672e21f8534f00fa3666a2d69661d7456a2eb4`. Its Git tree matches locally tested `85bc4e5`.
+1. Delayed Red GLB: clearing the saved selection and starting a competing Blue restore both preserved the Blue model, name, outfit and status. Ran `node tools/character-screen-smoke.cjs` against the disposable plain-fixture Vite preview on both viewports.
+2. Shared outfit validation preserves manual IDs and validates native references. `node --test test/character-presets.test.js test/equipment.test.js`: 9 passed. The plain browser fixture restored manual ID `12345` after reload at both widths.
+3. `npm run check && npm run build`: 39 tests and the production build passed. Generated plain and item-only fixtures in a disposable checkout, built each and ran the character smoke on loopback port 4173. At 1200×900 and 390×844, plain reported `hasItems:false` and item-only reported `hasItems:true`; all four reported zero page errors. Inspected the published workflow: explicit fixture-mode assertions run before the separate effects build.
+
+GitHub push checks on be672e2: independent feature checks 47619283126 and appearance runtime verification 47619283156 both passed. No blockers.
+
+### Shared equipment — 2026-12-06
+
+Implementation `64493c1b88ee8f751fcb8e826a86228fb62341d9` matches the locally tested tree at `49f7719de313bd3b3da9ebf2ea1cde53ce388a68`.
+1. `node --test test/equipment-renderer.test.js` passed all four tests after the resolver change. Verified direct precedence, ambiguous inheritance rejection, exact slot matching, declaration validation and legacy v1 compatibility.
+2. `npm run check` passed all 41 tests. Renderer tests exercised Blood Elf and Skyborne weapon and rigid armor attachments, a missing node, an unrelated body, and exact item-source and modifier matching. ASSETS.md documents provider fit and pose checks.
+3. `npm run build` passed. In a disposable checkout, ran `ACS_ITEM_FIXTURE=1 ACS_EFFECT_FIXTURE=1 node tools/appearance-fixture.cjs`, built and served Vite preview on 127.0.0.1:4173, and ran `node tools/item-browser-smoke.cjs` with workspace Chromium. Both viewports confirmed visible draw, sheathe and hide behavior, exact Retail identity after outfit reload and zero page errors. GitHub appearance runtime run 47639985333 and independent feature checks run 47639985393 passed.
+
+GitHub independent feature checks run 47640236814 passed on handoff 9463535.
+
+No sprint blockers. Browser and renderer evidence is synthetic. Authentic Retail-to-Skyborne fit and pose verification awaits authorized exports.
+
+### Bazaar and Trading Post discovery
+
+Implementation `42662fb9158d6ad8760cea30eef61adf0ab2967f` matches the locally tested tree at `2f05cd8231a0514b1664fdbfd27298e56b661715`.
+1. `node --test test/item-catalog.test.js` passed four tests after the schema change. Verified legacy packs, unknown provenance, multiple origins and exact item identity. ASSETS.md documents the provider format and an example.
+2. `npm run check && npm run build` passed all 43 tests and the production build. Verified same-item variants, slot and search composition, and pagination after filtering.
+3. Ran `ACS_ITEM_FIXTURE=1 ACS_EFFECT_FIXTURE=1 node tools/appearance-fixture.cjs` and `npm run build` in a disposable checkout, then ran `node tools/item-browser-smoke.cjs` with workspace Chromium against Vite preview on 127.0.0.1:4173. Both viewports verified Bazaar, Trading Post and unknown variants, filter reset on game-source changes, and the exact saved Retail reference with zero page errors. GitHub appearance runtime run 47679223334 and independent feature checks run 47679223386 passed.
+
+The bundled item-source index is empty. Authentic origin membership and current monthly availability still require verified provider records. No implementation blockers.
+
+## Astra QA Verdict
+
+PASS on shared-equipment handoff cba8a8f (documentation update to 9463535), implementation 64493c1. Direct mappings win independently of entry order. Ambiguous inherited keys resolve unavailable, and lookup keeps the original slot, source and exact item variant. The existing renderer consumes the resolved asset without a separate Skyborne code path. No blocking maintainability findings.
+
+ASTRA reran all 41 tests and the production build. Verified successful GitHub implementation runs 47639985393 and 47639985333 and handoff run 47640236814. Renderer evidence covers rigid armor and weapons; browser evidence covers the synthetic bow on desktop and mobile. Authentic fit still needs authorized exports.

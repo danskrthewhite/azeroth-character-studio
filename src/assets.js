@@ -1,12 +1,14 @@
 import { parseCustomization } from './customization.js';
 import { indexAppearances } from './appearance-resolution.js';
 import { verifyGlb, assetCacheKey } from './asset-integrity.js';
+import { parseMaterialEffects } from './material-effects.js';
 // A provider publishes a versioned manifest of permitted, self-contained GLBs.
 // No third-party endpoint or proprietary file ID is guessed by this client.
 const CACHE = 'acs-models-v2';
+const CATALOG_CACHE = 'acs-character-catalog-v1';
 export const MAX_MODEL_BYTES = 512 * 1024 * 1024;
 const MAX_BYTES = MAX_MODEL_BYTES;
-const MAX_MANIFEST_BYTES = 2 * 1024 * 1024;
+export const MAX_MANIFEST_BYTES = 2 * 1024 * 1024;
 
 function assetUrl(path, base) {
   const url = new URL(path, base);
@@ -59,6 +61,7 @@ export function parseManifest(data, base) {
             url: assetUrl(label(appearance.url), base),
             ...(appearance.sha256 == null ? {} : { sha256: digestLabel(appearance.sha256) }),
             ...(customization ? { customization: appearance.customization ?? [] } : {}),
+            ...(appearance.effects == null ? {} : { effects: parseMaterialEffects(appearance.effects) }),
           }));
         if (customization) indexAppearances(customization, appearances);
         return { id, name: label(body.name), appearances, customization };
@@ -107,6 +110,40 @@ export async function fetchManifest(url, fetcher = fetch) {
   if (!response.ok) throw new Error('Asset manifest unavailable: HTTP ' + response.status);
   const buffer = await readBounded(response, MAX_MANIFEST_BYTES);
   return parseManifest(JSON.parse(new TextDecoder().decode(buffer)), response.url || absolute);
+}
+
+export function characterCatalogUrl(value, base = globalThis.location.href) {
+  const url = new URL(value);
+  const app = new URL(base);
+  if (url.username || url.password || (url.protocol !== 'https:'
+    && !(url.protocol === 'http:' && url.origin === app.origin))) {
+    throw new Error('Use an HTTPS character catalog URL or the app’s own origin.');
+  }
+  url.hash = '';
+  return url.href;
+}
+
+export async function loadCharacterCatalog(url, { fetcher = fetch, cacheStorage = globalThis.caches } = {}) {
+  let cache;
+  try { cache = await cacheStorage?.open(CATALOG_CACHE); } catch { /* Optional on desktop. */ }
+  async function decode(response, signal) {
+    if (!response.ok) throw new Error('Character catalog unavailable: HTTP ' + response.status);
+    const bytes = await readBounded(response, MAX_MANIFEST_BYTES, signal);
+    return { bytes, entries: parseManifest(JSON.parse(new TextDecoder().decode(bytes)), url) };
+  }
+  try {
+    const signal = AbortSignal.timeout(15000);
+    const response = await fetcher(url, { signal, credentials: 'omit', cache: 'no-cache', redirect: 'error' });
+    const { bytes, entries } = await decode(response, signal);
+    try { await cache?.put(url, new Response(bytes)); } catch { /* Storage is optional. */ }
+    return { entries, cached: false };
+  } catch (error) {
+    try {
+      const saved = await cache?.match(url);
+      if (saved) return { entries: (await decode(saved)).entries, cached: true };
+    } catch { /* Preserve the provider error. */ }
+    throw error;
+  }
 }
 
 // Cache only verified GLBs. A corrupt cached entry is evicted and retried.

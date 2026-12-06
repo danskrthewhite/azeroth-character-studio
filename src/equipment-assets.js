@@ -4,6 +4,7 @@ function vector(value,n,defaults){if(value==null)return defaults;if(!Array.isArr
 export function parseEquipmentAssets(data,base){
  if(data?.version!==1||!Array.isArray(data.entries))throw Error('Invalid equipment manifest');
  const index=new Map();
+ const inherited=new Map();
  for(const entry of data.entries){
   const key=equipmentKey(entry.item);
   if(typeof entry.body!=='string'||!entry.body||!EQUIPMENT_SLOTS.includes(entry.slot))throw Error('Invalid attachment body or slot');
@@ -21,7 +22,20 @@ export function parseEquipmentAssets(data,base){
    poses[pose]={node:t.node,translation:vector(t.translation,3,[0,0,0]),rotation,scale};
   }
   if(!Object.keys(poses).length)throw Error('Missing attachment poses');
-  index.set(id,{url:url.href,sha256:entry.sha256,poses});
+  const asset={url:url.href,sha256:entry.sha256,poses};
+  index.set(id,asset);
+  const recipients=entry.compatibleBodies === undefined ? [] : entry.compatibleBodies;
+  if(!Array.isArray(recipients) || recipients.some(body=>typeof body!=='string' || !body ||
+    body!==body.trim() || body===entry.body) || new Set(recipients).size!==recipients.length) {
+   throw Error('Invalid compatible attachment bodies');
+  }
+  for(const body of recipients){
+   const recipient=JSON.stringify([body,entry.slot,key]);
+   inherited.set(recipient,inherited.has(recipient)?null:asset);
+  }
+ }
+ for(const [id,asset] of inherited){
+  if(!index.has(id))index.set(id,asset);
  }
  return index;
 }
