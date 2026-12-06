@@ -11,9 +11,9 @@
 
 ## Active Sprint — shared equipment for playable bodies
 
-1. [ ] In src/equipment-assets.js and test/equipment-renderer.test.js add an optional, provider-declared list of compatible recipient body IDs per attachment. Resolve the same slot and exact source-scoped item reference. Prefer direct body entries, reject ambiguous inherited matches, and preserve v1 manifests without declarations. Verify with `node --test test/equipment-renderer.test.js`.
-2. [ ] Exercise the normal renderer path with synthetic Blood Elf and Skyborne body keys in test/equipment-renderer.test.js. Cover a weapon and a rigid armor attachment, missing attachment nodes, unrelated bodies and item-source collisions. Document the provider declaration and required fit/pose verification in ASSETS.md. Run `npm run check`.
-3. [ ] Extend tools/appearance-fixture.cjs and tools/item-browser-smoke.cjs to equip the Retail fixture on a declared Skyborne recipient, switch pose, and confirm the visible attachment and original item identity on both viewports. Run the existing appearance-runtime workflow and `npm run build`. Report authentic model verification separately when exports are available.
+1. [x] In src/equipment-assets.js and test/equipment-renderer.test.js add an optional, provider-declared list of compatible recipient body IDs per attachment. Resolve the same slot and exact source-scoped item reference. Prefer direct body entries, reject ambiguous inherited matches, and preserve v1 manifests without declarations. Verify with `node --test test/equipment-renderer.test.js`.
+2. [x] Exercise the normal renderer path with synthetic Blood Elf and Skyborne body keys in test/equipment-renderer.test.js. Cover a weapon and a rigid armor attachment, missing attachment nodes, unrelated bodies and item-source collisions. Document the provider declaration and required fit/pose verification in ASSETS.md. Run `npm run check`.
+3. [x] Extend tools/appearance-fixture.cjs and tools/item-browser-smoke.cjs to equip the Retail fixture on a declared Skyborne recipient, switch pose, and confirm the visible attachment and original item identity on both viewports. Run the existing appearance-runtime workflow and `npm run build`. Report authentic model verification separately when exports are available.
 
 ## Previous sprint — restore corrections
 
@@ -51,6 +51,15 @@ Implementation: `be672e21f8534f00fa3666a2d69661d7456a2eb4`. Its Git tree matches
 3. `npm run check && npm run build`: 39 tests and the production build passed. Generated plain and item-only fixtures in a disposable checkout, built each and ran the character smoke on loopback port 4173. At 1200×900 and 390×844, plain reported `hasItems:false` and item-only reported `hasItems:true`; all four reported zero page errors. Inspected the published workflow: explicit fixture-mode assertions run before the separate effects build.
 
 GitHub push checks on be672e2: independent feature checks 47619283126 and appearance runtime verification 47619283156 both passed. No blockers.
+
+### Shared equipment — 2026-12-06
+
+Implementation `64493c1b88ee8f751fcb8e826a86228fb62341d9` matches the locally tested tree at `49f7719de313bd3b3da9ebf2ea1cde53ce388a68`.
+1. `node --test test/equipment-renderer.test.js` passed all four tests after the resolver change. Verified direct precedence, ambiguous inheritance rejection, exact slot matching, declaration validation and legacy v1 compatibility.
+2. `npm run check` passed all 41 tests. Renderer tests exercised Blood Elf and Skyborne weapon and rigid armor attachments, a missing node, an unrelated body, and exact item-source and modifier matching. ASSETS.md documents provider fit and pose checks.
+3. `npm run build` passed. In a disposable checkout, ran `ACS_ITEM_FIXTURE=1 ACS_EFFECT_FIXTURE=1 node tools/appearance-fixture.cjs`, built and served Vite preview on 127.0.0.1:4173, and ran `node tools/item-browser-smoke.cjs` with workspace Chromium. Both viewports confirmed visible draw, sheathe and hide behavior, exact Retail identity after outfit reload and zero page errors. GitHub appearance runtime run 47639985333 and independent feature checks run 47639985393 passed.
+
+No sprint blockers. Browser and renderer evidence is synthetic. Authentic Retail-to-Skyborne fit and pose verification awaits authorized exports.
 
 ## Astra QA Verdict
 

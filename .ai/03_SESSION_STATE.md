@@ -1,12 +1,13 @@
 # Session snapshot
 
 - Repo: danskrthewhite/azeroth-character-studio, feature/character-content-packs, PR #10.
-- Accepted handoff fbbd36f9d01c3b4f55e507e8e5b6f26b0a259ff1; implementation be672e2. The playable save/restore sprint is closed. All 39 tests and the build passed. GitHub browser verification passed on both viewports.
-- Next sprint: provider-declared equipment compatibility for playable bodies, starting with the requested Retail-to-Skyborne use case. Existing exact body mappings take precedence. Shared animations alone do not establish attachment fit. Authentic verification needs permitted models, while synthetic work can proceed now.
-- Find the newest control-plane save with `git log -1 -- .ai/`.
+- All three shared-equipment tasks from 54bd546 are implemented in 64493c1b88ee8f751fcb8e826a86228fb62341d9. Its tree matches locally tested 49f7719de313bd3b3da9ebf2ea1cde53ce388a68.
+- Providers can declare `compatibleBodies` for an exact attachment. Direct entries take precedence. Ambiguous inherited attachments are unavailable. ASSETS.md documents fit and pose requirements.
+- All 41 tests and the production build passed. Chromium verified a synthetic Retail bow on Skyborne at 1200×900 and 390×844, including draw, sheathe, hide and outfit reload. See the Sol Execution Log for CI evidence.
+- ASTRA QA is next. Authentic Retail-to-Skyborne fit and pose verification awaits authorized exports. Find the latest handoff with `git log -1 -- .ai/`.
 
 ### RESUME PROMPT
 
-You are SOL. Sync danskrthewhite/azeroth-character-studio on feature/character-content-packs and read AGENTS.md and all four .ai/*.md files.
-Run build for the three shared-equipment tasks in .ai/02_ACTIVE_PLAN.md. Verify and log each task, stopping after three tasks or when blocked.
-Run save, push the implementation and updated .ai/ handoff, and report the verified remote revision and check results.
+You are ASTRA. Sync feature/character-content-packs in danskrthewhite/azeroth-character-studio and read AGENTS.md and all four .ai/*.md files.
+Run qa on the three shared-equipment tasks and their GitHub checks, then record your verdict and next sprint.
+Run save, push the handoff and report the verified remote revision.
