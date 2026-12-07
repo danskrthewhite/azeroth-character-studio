@@ -159,7 +159,7 @@ Implementation `81549910735febc9bbbcea6a6ecf035ae9ebdbcd` matches locally tested
 2. `node --check tools/asset-probe/render-smoke.cjs` passed. The browser converted the raw point to glTF axes, applied the GLB joint inverse bind matrix and animated joint world matrix, then compared the result against the rendered weapon origin. Drawn and sheathed each recorded distances of `0` at frozen Walk samples `20%` and `70%` and during live Walk. The pixel, hide/restore, pose and saved-reference checks passed.
 3. At the frozen drawn sample, a `+0.05` shift on local X produced distance `0.04999979929295172` against tolerance `0.0001` exported model units. The native reference stayed fixed and the alignment assertion rejected the shift. Both unmodified poses passed. A synthetic transformed-root test also measured `0` before perturbation and approximately `0.05` after. `npm run check && npm run build` passed all 45 tests and the build.
 
-GitHub independent checks run 47808860033 passed. The aggregate asset-probe run is red because companion Human job 146593765162 failed its default pixel-reset assertion. The Skyborne job passed and is scoped to High Order Type 1 and the exact Retail Elune's Fury appearance (`190093/69614/194795`, modifier `0`).
+GitHub independent checks run 47808860033 passed. The aggregate asset-probe run is red because companion Human job 146593765162 failed its default pixel-reset assertion. The Skyborne job passed and is scoped to High Order Type 1 and the exact Retail Elune's Fury appearance (`190093/69614/194795`, modifier `0`). Handoff check 47810176269 passed on 6590438.
 
 ## Astra QA Verdict
 
