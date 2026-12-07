@@ -1,6 +1,7 @@
 """Build the isolated editor fixture from verified character and item exports."""
 import hashlib
 import json
+import math
 import shutil
 import sys
 from pathlib import Path
@@ -24,6 +25,15 @@ def main():
     character, = read(character_dir / 'customization-metadata.json')
     if (character['race'], character['body'], character['label']) != (95, 218, 'Type 1'):
         raise ValueError('Unexpected Skyborne recipient')
+    if not character['sourceBuild']:
+        raise ValueError('Missing Skyborne source build')
+    native_points = {}
+    for point_id in (1, 26):
+        point, = [a for a in character['attachments'] if a['id'] == point_id]
+        if (type(point['bone']) is not int or not 0 <= point['bone'] < len(character['bones'])
+                or len(point['position']) != 3 or not all(map(math.isfinite, point['position']))):
+            raise ValueError(f'Invalid native attachment point {point_id}')
+        native_points[str(point_id)] = {'boneIndex':point['bone'], 'position':point['position']}
     model, = [e for e in character['exports'] if e['id'] == 'default']
     character_file = character_dir / model['file']
     points = read(character_file.with_name(character_file.stem + '-attachments.json'))
@@ -56,7 +66,9 @@ def main():
     race = 'forever:skyborne'
     body = 'male'
     evidence = {'race':race,'body':218,'skyborneBuild':character['sourceBuild'],
-                'retailBuild':selection['build'],'item':ref,'poses':pose_report}
+                'retailBuild':selection['build'],'item':ref,'poses':pose_report,
+                'nativeAttachments':{'frame':'M2/SKEL model bind space, X-right Y-forward Z-up',
+                                     'points':native_points}}
     Path('skyborne-weapon-mapping.json').write_text(json.dumps(evidence, indent=2))
     print('Skyborne weapon mapping:', json.dumps(evidence))
     base = copy_model(character_file, assets, 'native-character.glb')

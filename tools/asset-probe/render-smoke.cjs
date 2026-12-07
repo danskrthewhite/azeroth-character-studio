@@ -31,37 +31,82 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
     await settle();
     return page.locator('#stage canvas').screenshot({animations:'disabled'});
   };
-  const measure = () => page.evaluate(() => {
+  assert.equal(evidence.nativeAttachments.frame,'M2/SKEL model bind space, X-right Y-forward Z-up');
+  const tolerance = 1e-4; // Exported model units, allowing float32 bind-matrix rounding.
+  result.nativeAlignmentTolerance = tolerance;
+  const measure = native => page.evaluate(({boneIndex,position:[x,y,z]}) => {
     const {equipment,camera} = window.readWeaponProbe();
-    const record = equipment.active.get('mainHand');
-    const object = record.object;
-    const joint = object.parent;
-    joint.updateWorldMatrix(true, true);
-    const anchor = object.position.clone().applyMatrix4(joint.matrixWorld);
-    const origin = object.getWorldPosition(object.position.clone());
-    return {node:joint.name, local:object.position.toArray(), rotation:object.quaternion.toArray(),
-      scale:object.scale.toArray(), anchorError:origin.distanceTo(anchor), world:object.matrixWorld.toArray(),
+    const object = equipment.active.get('mainHand').object;
+    const skins = new Set();
+    equipment.root.traverse(node => {
+      if (node.isSkinnedMesh && !object.getObjectById(node.id)) skins.add(node.skeleton);
+    });
+    const [skin] = skins;
+    const nativeJoint = skin?.bones[boneIndex];
+    const inverseBind = skin?.boneInverses[boneIndex];
+    if (skins.size !== 1 || !nativeJoint || !inverseBind) {
+      throw new Error('Expected one character skin with native joint '+boneIndex);
+    }
+    nativeJoint.updateWorldMatrix(true,false);
+    // M2/SKEL model bind coordinates become glTF (x,z,-y). The inverse bind
+    // maps the point to joint space. Joint world includes the character root transform.
+    const expected = nativeJoint.position.clone().set(x,z,-y)
+      .applyMatrix4(inverseBind).applyMatrix4(nativeJoint.matrixWorld);
+    const origin = object.getWorldPosition(expected.clone());
+    return {node:object.parent.name, nativeNode:nativeJoint.name, nativeParent:object.parent===nativeJoint,
+      local:object.position.toArray(), rotation:object.quaternion.toArray(), scale:object.scale.toArray(),
+      nativeError:origin.distanceTo(expected), expected:expected.toArray(), world:object.matrixWorld.toArray(),
       camera:[...camera.matrixWorld.elements, ...camera.projectionMatrix.elements], visible:object.visible};
-  });
+  },native);
+  const assertNativeAlignment = (sample,pose) => {
+    assert.ok(sample.nativeError <= tolerance,
+      pose+' native alignment error '+sample.nativeError+' exceeds '+tolerance);
+  };
   const delta = (a,b) => Math.max(...a.map((value,index)=>Math.abs(value-b[index])));
   const poseFrames = [];
   for (const [pose, mapping] of supported) {
     await position.selectOption(pose);
     await ready();
     await seek(.2);
-    const first = await measure();
+    const native = evidence.nativeAttachments.points[String(mapping.attachment)];
+    assert.ok(native,pose+' is missing its native attachment evidence');
+    const first = await measure(native);
     const sameAttachment = sample => {
       assert.equal(sample.node,mapping.transform.node);
       assert.ok(delta(sample.local,mapping.transform.translation)<1e-6);
       assert.ok(delta(sample.rotation,mapping.transform.rotation)<1e-6);
       assert.ok(delta(sample.scale,mapping.transform.scale)<1e-6);
-      assert.ok(sample.visible && sample.anchorError<1e-6);
+      assert.ok(sample.visible && sample.nativeParent);
+      assertNativeAlignment(sample,pose);
       assert.deepEqual(sample.camera,first.camera);
     };
     sameAttachment(first);
+    if (pose === 'drawn') {
+      // Perturb only the renderer's installed offset. Native evidence stays fixed.
+      const offset = .05;
+      const changeOffset = translation => page.evaluate(({pose,translation}) => {
+        const {equipment} = window.readWeaponProbe();
+        const transform = equipment.active.get('mainHand').asset.poses[pose];
+        const original = transform.translation;
+        transform.translation = translation;
+        equipment.apply();
+        return original;
+      },{pose,translation});
+      const original = await changeOffset(first.local.map((value,index) => index === 0 ? value+offset : value));
+      try {
+        const displaced = await measure(native);
+        assert.deepEqual(displaced.expected,first.expected);
+        assert.throws(() => assertNativeAlignment(displaced,pose),
+          {code:'ERR_ASSERTION',message:/drawn native alignment error/});
+        result.negativeControl = {pose,offset,distance:displaced.nativeError,rejected:true};
+      } finally {
+        await changeOffset(original);
+      }
+      sameAttachment(await measure(native));
+    }
     const shown = await capture();
     await toggleHidden();
-    assert.equal((await measure()).visible,false);
+    assert.equal((await measure(native)).visible,false);
     assert.ok(!shown.equals(await capture()),pose+' must contribute visible pixels');
     await toggleHidden();
     assert.ok(shown.equals(await capture()),pose+' must restore the same pixels after unhiding');
@@ -69,11 +114,12 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
     await page.locator('#play').click();
     await page.waitForFunction(() => Number(document.querySelector('#time').value) >
       Number(document.querySelector('#time').max)*.3);
-    const playing = await measure();
+    const playing = await measure(native);
     sameAttachment(playing);
     assert.ok(delta(first.world,playing.world)>1e-4,pose+' must follow its joint during playback');
     await seek(.7);
-    sameAttachment(await measure());
+    const frozen70 = await measure(native);
+    sameAttachment(frozen70);
     const second = await capture();
     await toggleHidden();
     assert.ok(!second.equals(await capture()),pose+' must also render at the second animation sample');
@@ -82,7 +128,9 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
     assert.ok(shown.equals(await capture()),pose+' must return to the same frozen pixels');
     poseFrames.push(shown);
     result.poses[pose] = {...mapping,status:'verified',clip:walk.name,
-      animatedJoint:true,anchorErrors:[first.anchorError,playing.anchorError],visibleAtTwoSamples:true,
+      animatedJoint:true,nativeNode:first.nativeNode,
+      nativeDistances:{frozen20:first.nativeError,walk:playing.nativeError,frozen70:frozen70.nativeError},
+      visibleAtTwoSamples:true,
       hideRestore:true,frozenReturn:true};
   }
   if (poseFrames.length === 2) {
