@@ -1,5 +1,109 @@
 const { chromium } = require('playwright');
 const fs = require('node:fs/promises');
+const assert = require('node:assert/strict');
+
+async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
+  const result = {...evidence, poses:{...evidence.poses}};
+  const supported = Object.entries(evidence.poses).filter(([, pose]) => pose.status === 'mapped');
+  if (!supported.length) return result;
+  await page.locator('#mode-editor').click();
+  await page.locator('#draw-all').evaluate(button => { button.closest('details').open = true; });
+  const position = page.locator('select[data-weapon-slot="mainHand"]');
+  const slot = page.locator('#gear-weapons .gear-slot').filter({hasText:/Main.hand/i});
+  const ready = () => page.waitForFunction(() =>
+    document.querySelector('#equipment-render-status').textContent.includes('1 / 1 equipment assets ready'),
+    {}, {timeout:120000});
+  await position.selectOption(supported[0][0]);
+  await slot.click();
+  const pick = page.locator('.item-result button');
+  await pick.waitFor({timeout:30000});
+  assert.equal(await page.locator('#item-source').inputValue(), evidence.item.source);
+  await pick.click();
+  await ready();
+
+  const walk = clips.find(clip => /^Walk(?: |$)/.test(clip.name));
+  assert.ok(walk, 'Skyborne Walk animation is required');
+  await page.locator('#clip').selectOption(walk.value);
+  const overlays = await page.addStyleTag({content:'#gear-left,#gear-right,#gear-weapons{visibility:hidden!important}'});
+  const eye = page.locator('.gear-eye[data-slot="mainHand"]');
+  const toggleHidden = () => eye.evaluate(button=>button.click());
+  const capture = async () => {
+    await settle();
+    return page.locator('#stage canvas').screenshot({animations:'disabled'});
+  };
+  const measure = () => page.evaluate(() => {
+    const {equipment,camera} = window.readWeaponProbe();
+    const record = equipment.active.get('mainHand');
+    const object = record.object;
+    const joint = object.parent;
+    joint.updateWorldMatrix(true, true);
+    const anchor = object.position.clone().applyMatrix4(joint.matrixWorld);
+    const origin = object.getWorldPosition(object.position.clone());
+    return {node:joint.name, local:object.position.toArray(), rotation:object.quaternion.toArray(),
+      scale:object.scale.toArray(), anchorError:origin.distanceTo(anchor), world:object.matrixWorld.toArray(),
+      camera:[...camera.matrixWorld.elements, ...camera.projectionMatrix.elements], visible:object.visible};
+  });
+  const delta = (a,b) => Math.max(...a.map((value,index)=>Math.abs(value-b[index])));
+  const poseFrames = [];
+  for (const [pose, mapping] of supported) {
+    await position.selectOption(pose);
+    await ready();
+    await seek(.2);
+    const first = await measure();
+    const sameAttachment = sample => {
+      assert.equal(sample.node,mapping.transform.node);
+      assert.ok(delta(sample.local,mapping.transform.translation)<1e-6);
+      assert.ok(delta(sample.rotation,mapping.transform.rotation)<1e-6);
+      assert.ok(delta(sample.scale,mapping.transform.scale)<1e-6);
+      assert.ok(sample.visible && sample.anchorError<1e-6);
+      assert.deepEqual(sample.camera,first.camera);
+    };
+    sameAttachment(first);
+    const shown = await capture();
+    await toggleHidden();
+    assert.equal((await measure()).visible,false);
+    assert.ok(!shown.equals(await capture()),pose+' must contribute visible pixels');
+    await toggleHidden();
+    assert.ok(shown.equals(await capture()),pose+' must restore the same pixels after unhiding');
+
+    await page.locator('#play').click();
+    await page.waitForFunction(() => Number(document.querySelector('#time').value) >
+      Number(document.querySelector('#time').max)*.3);
+    const playing = await measure();
+    sameAttachment(playing);
+    assert.ok(delta(first.world,playing.world)>1e-4,pose+' must follow its joint during playback');
+    await seek(.7);
+    sameAttachment(await measure());
+    const second = await capture();
+    await toggleHidden();
+    assert.ok(!second.equals(await capture()),pose+' must also render at the second animation sample');
+    await toggleHidden();
+    await seek(.2);
+    assert.ok(shown.equals(await capture()),pose+' must return to the same frozen pixels');
+    poseFrames.push(shown);
+    result.poses[pose] = {...mapping,status:'verified',clip:walk.name,
+      animatedJoint:true,anchorErrors:[first.anchorError,playing.anchorError],visibleAtTwoSamples:true,
+      hideRestore:true,frozenReturn:true};
+  }
+  if (poseFrames.length === 2) {
+    assert.ok(!poseFrames[0].equals(poseFrames[1]),'Drawn and sheathed placement must render differently');
+    result.distinctPlacement = true;
+  }
+  await overlays.evaluate(element=>element.remove());
+  await page.locator('#outfit-name').fill('Verified Retail sword');
+  await page.locator('#outfit-save').click();
+  const storage = () => page.evaluate(() => JSON.parse(localStorage.getItem('acs-outfits-v1')).entries
+    .find(entry=>entry.name==='Verified Retail sword').outfit.items.mainHand);
+  assert.deepEqual(await storage(),evidence.item);
+  await slot.click();
+  await page.locator('#item-clear').click();
+  await page.waitForFunction(() => !window.readWeaponProbe().equipment.active.has('mainHand'));
+  await page.locator('#outfit-load').click();
+  await ready();
+  assert.deepEqual(await page.evaluate(() => window.readWeaponProbe().equipment.outfit.items.mainHand),evidence.item);
+  result.exactReferenceRestored = true;
+  return result;
+}
 
 (async () => {
   const report = { models: [], errors: [] };
@@ -7,6 +111,9 @@ const fs = require('node:fs/promises');
   try {
     browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
     const manifest = JSON.parse(await fs.readFile('public/assets/manifest.json', 'utf8'));
+    let weaponEvidence;
+    try { weaponEvidence = JSON.parse(await fs.readFile('skyborne-weapon-mapping.json','utf8')); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
     for (const race of manifest.races) {
       for (const body of race.bodies) {
         const item = { race: race.id, body: body.id, name: body.name, loaded: false };
@@ -46,6 +153,9 @@ const fs = require('node:fs/promises');
             }, fraction);
             await settle();
           };
+          if (weaponEvidence && race.id === weaponEvidence.race) {
+            item.weapon = await verifySkyborneWeapon(page,weaponEvidence,clips,seek,settle);
+          }
           if (body.customization?.targets?.length) {
             const {targets,sourceBuild,unavailable} = body.customization;
             item.nativeCustomization = {sourceBuild,race:body.customization.race,body:body.customization.body,

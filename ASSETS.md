@@ -149,3 +149,16 @@ Set the workflow's `single_option` input to run the Skin Color probe alone.
 
 Keep the generated GLBs, temporary catalog and rendered images in the isolated
 runner. Only diagnostic metadata and test results are uploaded.
+
+## Authentic Skyborne weapon probe
+
+The asset probe inventories the High Order Skyborne Type 1 skeleton and
+revalidates the exact Retail sword against the active client. The drawn
+mapping uses the native right palm. The sheathed mapping uses the native
+main-hand sheath only when the item declares the matching sheath type and
+no weapon-specific transform override. The pinned exporter's EquipmentSlots
+table identifies those points as 1 and 26.
+
+The runner keeps the catalogs, GLBs and editor inspection hook local to CI.
+A missing mapping needs separate Blood Elf hierarchy and transform evidence
+before it can be used on Skyborne. Record unresolved poses individually.

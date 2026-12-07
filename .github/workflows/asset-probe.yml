@@ -211,7 +211,6 @@ jobs:
           export WOWEXPORT_HOME="$(dirname "$(find "$RUNNER_TEMP/wx" -type f -iname 'wow.export' -print -quit)")"
           export XDG_CACHE_HOME="$RUNNER_TEMP/retail-probe-cache"
           export PYTHONUNBUFFERED=1
-          cp "$RUNNER_TEMP/batch/runner.js" "$RUNNER_TEMP/skyborne-runner.js"
           python3 - "$RUNNER_TEMP/batch/runner.js" <<'PY'
           import json, os, sys
           from pathlib import Path
@@ -245,8 +244,27 @@ jobs:
         if: always() && !cancelled()
         with:
           node-version: '22'
+      - name: Prepare temporary native Skyborne weapon catalog
+        if: success() && matrix.weapon
+        run: |
+          python3 tools/asset-probe/prepare_skyborne_weapon.py "$RUNNER_TEMP/playable-output" "$RUNNER_TEMP/retail-output" public/assets
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import { parseManifest } from './src/assets.js';
+          import { parseItemCatalog } from './src/item-catalog.js';
+          import { parseItemSources } from './src/item-provider.js';
+          import { parseEquipmentAssets } from './src/equipment-assets.js';
+          const read = name => JSON.parse(fs.readFileSync('public/assets/' + name));
+          const base = 'https://catalog.invalid/assets/';
+          parseManifest(read('manifest.json'),base);
+          parseItemCatalog(read('native-retail-items.json'));
+          parseItemSources(read('item-sources.json'),base);
+          parseEquipmentAssets(read('equipment-assets.json'),base);
+          JS
+          # Runner-local observability lets the browser assert alignment on actual editor objects.
+          printf '\nwindow.readWeaponProbe = () => ({equipment, camera:view.camera});\n' >> src/main.js
       - name: Prepare temporary automatic model catalog
-        if: success()
+        if: success() && !matrix.weapon
         shell: bash
         env:
           ACS_RACE_BATCH: ${{ matrix.races }}
@@ -355,6 +373,7 @@ jobs:
             playable-report.json
             customization-metadata.json
             native-attachment-report.json
+            skyborne-weapon-mapping.json
             weapon-report.json
             weapon-selection.json
             probe-diagnostics/
