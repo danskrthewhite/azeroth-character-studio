@@ -19,13 +19,42 @@ async function humanFrameState(page) {
 }
 
 async function humanFramebuffer(page) {
-  const png = await page.evaluate(() => {
-    const {view} = window.readHumanProbe();
-    // Read the same WebGL canvas synchronously after a completed draw.
-    view.renderer.render(view.scene,view.camera);
-    return view.renderer.domElement.toDataURL();
+  const frame = await page.evaluate(() => {
+    const {view,model} = window.readHumanProbe();
+    const meshes = [];
+    model.traverse(node=>{if(node.isMesh)meshes.push(node);});
+    const original = meshes.map(mesh=>mesh.onBeforeRender);
+    const draws = [];
+    for (const [index,mesh] of meshes.entries()) {
+      mesh.onBeforeRender = function(renderer,scene,camera,geometry,material,group) {
+        draws.push({index,name:mesh.name,material:material.name,transparent:material.transparent,
+          alphaTest:material.alphaTest,group:group?.start??null});
+        original[index].apply(this,arguments);
+      };
+    }
+    const render = () => {
+      view.renderer.render(view.scene,view.camera);
+      return view.renderer.domElement.toDataURL();
+    };
+    let png;
+    try {
+      png = render();
+    } finally {
+      for (const [index,mesh] of meshes.entries()) mesh.onBeforeRender = original[index];
+    }
+    const renderOrders = meshes.map(mesh=>mesh.renderOrder);
+    let stablePng;
+    try {
+      // Experimental control: give primitives a stable document traversal order.
+      for (const [index,mesh] of meshes.entries()) mesh.renderOrder=index+1;
+      stablePng = render();
+    } finally {
+      for (const [index,mesh] of meshes.entries()) mesh.renderOrder = renderOrders[index];
+    }
+    return {png,stablePng,draws};
   });
-  return Buffer.from(png.split(',')[1],'base64');
+  const image = png => Buffer.from(png.split(',')[1],'base64');
+  return {image:image(frame.png),stable:image(frame.stablePng),draws:frame.draws};
 }
 
 async function compareHumanPixels(page, baseline, restored) {
@@ -317,7 +346,9 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
                   restored:{...restored,verifiedDigest:digest(restored)},
                   bonesEqual:beforeBones.length===afterBones.length && beforeBones.every((value,index)=>value===afterBones[index]),
                   pixels:await compareHumanPixels(page,defaultImage,restoredImage),
-                  framebuffer:await compareHumanPixels(page,baselineFramebuffer,restoredFramebuffer)
+                  framebuffer:await compareHumanPixels(page,baselineFramebuffer.image,restoredFramebuffer.image),
+                  stableOrderControl:await compareHumanPixels(page,baselineFramebuffer.stable,restoredFramebuffer.stable),
+                  drawOrder:{baseline:baselineFramebuffer.draws,restored:restoredFramebuffer.draws}
                 };
                 throw new Error('Native default appearance did not restore exactly');
               }
