@@ -18,45 +18,6 @@ async function humanFrameState(page) {
   });
 }
 
-async function humanFramebuffer(page) {
-  const frame = await page.evaluate(() => {
-    const {view,model} = window.readHumanProbe();
-    const meshes = [];
-    model.traverse(node=>{if(node.isMesh)meshes.push(node);});
-    const original = meshes.map(mesh=>mesh.onBeforeRender);
-    const draws = [];
-    for (const [index,mesh] of meshes.entries()) {
-      mesh.onBeforeRender = function(renderer,scene,camera,geometry,material,group) {
-        draws.push({index,name:mesh.name,material:material.name,transparent:material.transparent,
-          alphaTest:material.alphaTest,group:group?.start??null});
-        original[index].apply(this,arguments);
-      };
-    }
-    const render = () => {
-      view.renderer.render(view.scene,view.camera);
-      return view.renderer.domElement.toDataURL();
-    };
-    let png;
-    try {
-      png = render();
-    } finally {
-      for (const [index,mesh] of meshes.entries()) mesh.onBeforeRender = original[index];
-    }
-    const renderOrders = meshes.map(mesh=>mesh.renderOrder);
-    let stablePng;
-    try {
-      // Experimental control: give primitives a stable document traversal order.
-      for (const [index,mesh] of meshes.entries()) mesh.renderOrder=index+1;
-      stablePng = render();
-    } finally {
-      for (const [index,mesh] of meshes.entries()) mesh.renderOrder = renderOrders[index];
-    }
-    return {png,stablePng,draws};
-  });
-  const image = png => Buffer.from(png.split(',')[1],'base64');
-  return {image:image(frame.png),stable:image(frame.stablePng),draws:frame.draws};
-}
-
 async function compareHumanPixels(page, baseline, restored) {
   return page.evaluate(async ([first,second]) => {
     async function read(base64) {
@@ -243,10 +204,11 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
     try { weaponEvidence = JSON.parse(await fs.readFile('skyborne-weapon-mapping.json','utf8')); }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
     for (const race of manifest.races) {
-      // Sample fresh Human editor sessions to capture the intermittent draw-order mismatch.
-      const bodies = race.bodies.flatMap(body=>Array(body.customization?.targets?.length ? 6 : 1).fill(body));
-      for (const body of bodies) {
-        const item = { race: race.id, body: body.id, name: body.name, loaded: false };
+      // Replay the exact same scenario with new page state and a fresh baseline.
+      const editorLoads = race.bodies.flatMap(body => (body.customization?.targets?.length ? [1,2] : [1])
+        .map(editorLoad => ({body,editorLoad})));
+      for (const {body,editorLoad} of editorLoads) {
+        const item = { race: race.id, body: body.id, name: body.name, editorLoad, loaded: false };
         report.models.push(item);
         // Fresh page per body bounds memory and prevents stale model false positives.
         const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
@@ -317,7 +279,6 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
             await waitForAppearance('default');
             const defaultImage = await capturePose();
             const baselineState = await humanFrameState(page);
-            const baselineFramebuffer = await humanFramebuffer(page);
             let combinedImage;
             const orders = targets.length === 2 ? [[0,1],[1,0]] : [[0]];
             for (const order of orders) {
@@ -336,17 +297,8 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
               await page.locator('#native-reset').click();
               await waitForAppearance('default');
               const restoredImage = await capturePose();
-              const restoredState = await humanFrameState(page);
-              const restoredFramebuffer = await humanFramebuffer(page);
-              item.nativeCustomization.drawOrderChecks ??= [];
-              item.nativeCustomization.drawOrderChecks.push({
-                first:targets[order[0]].optionID,
-                sameDrawOrder:JSON.stringify(baselineFramebuffer.draws)===JSON.stringify(restoredFramebuffer.draws),
-                sameScreenshot:defaultImage.equals(restoredImage),
-                sameFramebuffer:baselineFramebuffer.image.equals(restoredFramebuffer.image),
-                sameStableFramebuffer:baselineFramebuffer.stable.equals(restoredFramebuffer.stable)
-              });
               if (!defaultImage.equals(restoredImage)) {
+                const restoredState = await humanFrameState(page);
                 const {bones:beforeBones,...baseline} = baselineState;
                 const {bones:afterBones,...restored} = restoredState;
                 const digest = state => body.appearances.find(a=>a.id===state.displayedPlayable.appearanceId)?.sha256;
@@ -355,10 +307,7 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
                   baseline:{...baseline,verifiedDigest:digest(baseline)},
                   restored:{...restored,verifiedDigest:digest(restored)},
                   bonesEqual:beforeBones.length===afterBones.length && beforeBones.every((value,index)=>value===afterBones[index]),
-                  pixels:await compareHumanPixels(page,defaultImage,restoredImage),
-                  framebuffer:await compareHumanPixels(page,baselineFramebuffer.image,restoredFramebuffer.image),
-                  stableOrderControl:await compareHumanPixels(page,baselineFramebuffer.stable,restoredFramebuffer.stable),
-                  drawOrder:{baseline:baselineFramebuffer.draws,restored:restoredFramebuffer.draws}
+                  pixels:await compareHumanPixels(page,defaultImage,restoredImage)
                 };
                 throw new Error('Native default appearance did not restore exactly');
               }

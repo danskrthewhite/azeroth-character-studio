@@ -149,6 +149,16 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = n
     const nextEffects = bindMaterialEffects(gltf, effects);
     disposePreview();
     model = gltf.scene;
+    // GLTFLoader can allocate materials in a different order as textures finish.
+    // Keep opaque depth ties stable across reloads while retaining transparent depth sorting.
+    let opaqueOrder = 0;
+    model.traverse(mesh => {
+      if (!mesh.isMesh || mesh.renderOrder !== 0) return;
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      if (materials.every(material => !material.transparent && !(material.transmission > 0))) {
+        mesh.renderOrder = ++opaqueOrder;
+      }
+    });
     modelName = name;
     materialEffects = nextEffects;
     effectClock.seek(0);
