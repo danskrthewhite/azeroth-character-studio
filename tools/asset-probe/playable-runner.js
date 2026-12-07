@@ -63,6 +63,26 @@ const export_playable = async (job, result) => {
       defaults: state.chrCustActiveChoices.map(c => ({optionID:c.optionID, choiceID:c.choiceID})),
       exports: [], unavailable: []
     };
+    if (process.env.ACS_ATTACHMENT_PROBE === '1') {
+      const renderer = state.chrModelViewerContext.getActiveRenderer();
+      const attachments = [];
+      for (const id of [0,1,2,5,6,9,10,11,12,26,27,28,30,31,32,33,53,54]) {
+        const point = renderer.m2?.getAttachmentById?.(id) ?? renderer.skelLoader?.getAttachmentById?.(id);
+        if (!point) continue;
+        const bone = renderer.bones?.[point.bone];
+        const position = Array.from(point.position ?? []);
+        const pivot = Array.from(bone?.pivot ?? []);
+        if (!Number.isSafeInteger(point.bone) || point.bone<0 || position.length!==3 ||
+            pivot.length!==3 || ![...position,...pivot].every(Number.isFinite)) {
+          throw new Error('Invalid native attachment '+id);
+        }
+        attachments.push({id,bone:point.bone,position,pivot});
+      }
+      customization.attachments = attachments;
+      customization.bones = renderer.bones.map((bone,index)=>({index,
+        pivot:Array.from(bone.pivot ?? []), parent:bone.parentBone ?? bone.parent,
+        key:bone.keyBoneId ?? bone.keyBoneID}));
+    }
     metadata.push(customization);
     const saveMetadata = () => fs.writeFileSync(path.join(job.export_dir, 'customization-metadata.json'), JSON.stringify(metadata, null, 2));
     saveMetadata();
