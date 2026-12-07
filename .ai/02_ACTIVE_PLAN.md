@@ -208,6 +208,8 @@ Implementation `46d1c055f5b4cff09f1bfc49e2a7a33d9ed732be` matches the locally te
 2. Authentic job 146732358980 verified Forever `1.60.1.71309`, race/body `95/218`, catalog `forever:skyborne/male`, Hair Style option `9022`. Flipped `60817` kept `default` and digest `c96dc5c8…`. Swept `60818` kept `variant-1` and digest `6c33b209…`. Falcon `60819` used `choice-9022-60819` and digest `fa6ef1a2eac9232f6893858152177db162e7ed2123e645b808e07f660742c8eb`. The two prior digests were unchanged from run 47842377588. All three full selections had 16 native choices. Only Hair Style differed.
 3. Two fresh editor loads verified the exact Forever body, source and native choices, three distinct frames at a fixed animation pose, and exact reset to Flipped after each alternate. `node --check tools/asset-probe/render-smoke.cjs`, `npm run check` (46 tests) and `npm run build` passed. The full authentic matrix 47849002793 passed, including Human customization job 146732359193 and Skyborne weapon job 146732358457. Independent feature check 47849002882 passed. ASSETS.md shows the data change for the next exact choice.
 
+[GitHub handoff check 47851276914](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/47851276914) passed on `baa34dc`.
+
 No blockers. Coverage is Flipped, Swept and Falcon on the verified Type 1 body. Game binaries and screenshots stayed runner-local.
 
 ## Astra QA Verdict
