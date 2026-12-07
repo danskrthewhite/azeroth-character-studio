@@ -243,7 +243,9 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
     try { weaponEvidence = JSON.parse(await fs.readFile('skyborne-weapon-mapping.json','utf8')); }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
     for (const race of manifest.races) {
-      for (const body of race.bodies) {
+      // Sample fresh Human editor sessions to capture the intermittent draw-order mismatch.
+      const bodies = race.bodies.flatMap(body=>Array(body.customization?.targets?.length ? 6 : 1).fill(body));
+      for (const body of bodies) {
         const item = { race: race.id, body: body.id, name: body.name, loaded: false };
         report.models.push(item);
         // Fresh page per body bounds memory and prevents stale model false positives.
@@ -334,9 +336,17 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
               await page.locator('#native-reset').click();
               await waitForAppearance('default');
               const restoredImage = await capturePose();
+              const restoredState = await humanFrameState(page);
+              const restoredFramebuffer = await humanFramebuffer(page);
+              item.nativeCustomization.drawOrderChecks ??= [];
+              item.nativeCustomization.drawOrderChecks.push({
+                first:targets[order[0]].optionID,
+                sameDrawOrder:JSON.stringify(baselineFramebuffer.draws)===JSON.stringify(restoredFramebuffer.draws),
+                sameScreenshot:defaultImage.equals(restoredImage),
+                sameFramebuffer:baselineFramebuffer.image.equals(restoredFramebuffer.image),
+                sameStableFramebuffer:baselineFramebuffer.stable.equals(restoredFramebuffer.stable)
+              });
               if (!defaultImage.equals(restoredImage)) {
-                const restoredState = await humanFrameState(page);
-                const restoredFramebuffer = await humanFramebuffer(page);
                 const {bones:beforeBones,...baseline} = baselineState;
                 const {bones:afterBones,...restored} = restoredState;
                 const digest = state => body.appearances.find(a=>a.id===state.displayedPlayable.appearanceId)?.sha256;
@@ -401,6 +411,7 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
         } finally {
           await page.close();
         }
+        if (item.error) break;
       }
     }
     if (report.errors.length || !report.models.length) throw new Error('Rendering smoke test failed');
