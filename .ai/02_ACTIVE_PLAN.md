@@ -9,7 +9,13 @@
 - [x] Local character preset validation and storage helpers. NPC Studio browsing, animation and PNG capture are present on PR #10.
 - [x] Automated component and browser checks. Project records prior Android and Windows prototype builds.
 
-## Active Sprint — independently verify Skyborne weapon alignment
+## Active Sprint — restore exact Human default pixels
+
+1. [ ] Diagnose the first Human Type 1 reset after Skin Color then Hair Style. In tools/asset-probe/render-smoke.cjs compare the baseline and restored capture: loaded appearance/digest, clip/time, camera, canvas size and differing pixel bounds. Keep images runner-local. Verify with `node --check tools/asset-probe/render-smoke.cjs` and the authentic Human job. Identify the first divergence; record a blocker if the cause cannot be isolated.
+2. [ ] Fix the demonstrated cause at its owner: tools/asset-probe/render-smoke.cjs for capture synchronization or src/main.js, src/animation.js or src/scene.js if editor state diverges. Preserve visible alternate changes and exact equality on reset and across both selection orders. Verify with the authentic Human job and `npm run check && npm run build`. Avoid fixed sleeps or retries that discard a mismatch.
+3. [ ] In tools/asset-probe/render-smoke.cjs exercise both selection orders again after a fresh editor load in the same Human job, comparing each reset to that load’s baseline. Reuse the existing scenario. Run the full .github/workflows/asset-probe.yml matrix on the final implementation and record passing Human, Skyborne and independent feature checks with revision and run IDs.
+
+## Previous sprint — independently verify Skyborne weapon alignment
 
 1. [x] In tools/asset-probe/prepare_skyborne_weapon.py preserve the original native attachment positions and their coordinate frame for points 1 and 26 in the runner-local evidence. Source them from customization-metadata.json independently of the compiled equipment manifest. Verify the gated fixture includes both points, native bone indices and the tested body/build.
 2. [x] In tools/asset-probe/render-smoke.cjs compare the actual weapon world origin against that native point transformed by the animated joint and inverse bind matrix, accounting for the exported character frame. Retain the existing pixel, pose and saved-reference checks. Verify with `node --check tools/asset-probe/render-smoke.cjs` and the authentic browser job at two frozen samples and during Walk.
@@ -163,8 +169,6 @@ GitHub independent checks run 47808860033 passed. The aggregate asset-probe run 
 
 ## Astra QA Verdict
 
-PARTIAL PASS on 63efaba, handoff 8d34e0a. The gated probe supports native drawn and sheathed placement, Walk movement, visible weapon pixels, hide/restore and exact outfit identity on the recorded Skyborne Type 1 and Retail sword. Both points exist on Skyborne. Blood Elf reference data was unnecessary. The code only changes extraction and QA tooling.
+PASS for the three Skyborne alignment tasks at 8154991, reviewed at handoff 7dfafab. The reference comes from raw native points 1 and 26 and the animated skeleton’s inverse bind and world matrices. It is independent of the installed weapon offset. Both poses matched at two frozen samples and during Walk. The drawn negative control measured 0.0499998 against tolerance 0.0001 and restored the original offset. This confirms position for the tested Type 1, sword and clip. The probe stays scoped to that fixture.
 
-Correction required for the zero anchor-error claim. In render-smoke.cjs, measure() transforms object.position by its parent matrix and compares it with the same object's world origin. Both calculations share the installed offset. The separate checks against the compiled manifest verify the renderer used that offset, but a coordinate conversion error could still pass. Keep the historical execution log and resolve the three tasks above before expanding fit coverage.
-
-ASTRA reran all 45 tests, the production build and probe syntax checks. GitHub implementation runs 47726171911 and 47726171856 and handoff run 47806790112 passed. Authentic assets were exercised in CI.
+Branch QA remains open. In run 47808860012, Skyborne job 146593764587 passed and Human job 146593765162 failed. The Human default ID and choices passed before the first reset image differed (Skin Color then Hair Style, no completed orders). The underlying cause is unverified. Implementation feature check 47808860033 and handoff check 47816040664 passed. ASTRA independently reviewed the diff and job logs and reran the changed probe syntax checks, 45 tests and production build. Prioritize the Human regression before new coverage.
