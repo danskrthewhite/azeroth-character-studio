@@ -11,9 +11,9 @@
 
 ## Active Sprint — add one requested Skyborne hairstyle cumulatively
 
-1. [ ] In tools/asset-probe/playable-runner.js and .github/workflows/asset-probe.yml let a pack request additional choices for one native option by ID. Use the existing selection/export path. Check build, option membership and full resulting selection; reject unknown, duplicate or default requests clearly. Preserve existing Human combined cases and Skyborne appearance IDs. Verify with `node --check tools/asset-probe/playable-runner.js` and an invalid-choice fixture.
-2. [ ] Request Falcon (60819) alongside Swept (60818) for Forever Skyborne 95/218, Hair Style 9022. In .github/workflows/asset-probe.yml assemble default, existing alternate and additional choice through tools/assemble-character-catalog.mjs. Use a stable additional appearance ID independent of list order. In the gated job verify exact native selections, distinct digests and continuity of prior IDs/choices. Report any changed build or incompatible record.
-3. [ ] In tools/asset-probe/render-smoke.cjs select Swept and Falcon and reset to Flipped through the normal editor. Verify the three distinct frames at fixed pose, exact reset and correct source/body/choice, including on fresh load. In ASSETS.md show the data change for adding the next verified choice. Run `node --check tools/asset-probe/render-smoke.cjs`, `npm run check && npm run build` and the full authentic matrix. Keep assets runner-local.
+1. [x] In tools/asset-probe/playable-runner.js and .github/workflows/asset-probe.yml let a pack request additional choices for one native option by ID. Use the existing selection/export path. Check build, option membership and full resulting selection; reject unknown, duplicate or default requests clearly. Preserve existing Human combined cases and Skyborne appearance IDs. Verify with `node --check tools/asset-probe/playable-runner.js` and an invalid-choice fixture.
+2. [x] Request Falcon (60819) alongside Swept (60818) for Forever Skyborne 95/218, Hair Style 9022. In .github/workflows/asset-probe.yml assemble default, existing alternate and additional choice through tools/assemble-character-catalog.mjs. Use a stable additional appearance ID independent of list order. In the gated job verify exact native selections, distinct digests and continuity of prior IDs/choices. Report any changed build or incompatible record.
+3. [x] In tools/asset-probe/render-smoke.cjs select Swept and Falcon and reset to Flipped through the normal editor. Verify the three distinct frames at fixed pose, exact reset and correct source/body/choice, including on fresh load. In ASSETS.md show the data change for adding the next verified choice. Run `node --check tools/asset-probe/render-smoke.cjs`, `npm run check && npm run build` and the full authentic matrix. Keep assets runner-local.
 
 ## Previous sprint — add a second playable race through the customization pipeline
 
@@ -200,6 +200,15 @@ Implementation `eaa0525cf0d6388fb9ba313bbd64b98f67dfd279` matches the locally te
 GitHub handoff check 47844676759 passed on 3db665c.
 
 No blockers. Skyborne customization coverage is one body and the recorded alternate.
+
+### Cumulative Skyborne hairstyles
+
+Implementation `46d1c055f5b4cff09f1bfc49e2a7a33d9ed732be` matches the locally tested commit `235443270d1d93964e7085e63665afcb71ed572e`.
+1. The shared probe validates the requested Forever build and exact native option and choice membership before export. `node --check tools/asset-probe/playable-runner.js` and `node --test test/playable-probe.test.js` passed. The fixture rejects unknown options and choices, duplicates, the default and a changed build. Existing Human combined cases use the prior selection path.
+2. Authentic job 146732358980 verified Forever `1.60.1.71309`, race/body `95/218`, catalog `forever:skyborne/male`, Hair Style option `9022`. Flipped `60817` kept `default` and digest `c96dc5c8…`. Swept `60818` kept `variant-1` and digest `6c33b209…`. Falcon `60819` used `choice-9022-60819` and digest `fa6ef1a2eac9232f6893858152177db162e7ed2123e645b808e07f660742c8eb`. The two prior digests were unchanged from run 47842377588. All three full selections had 16 native choices. Only Hair Style differed.
+3. Two fresh editor loads verified the exact Forever body, source and native choices, three distinct frames at a fixed animation pose, and exact reset to Flipped after each alternate. `node --check tools/asset-probe/render-smoke.cjs`, `npm run check` (46 tests) and `npm run build` passed. The full authentic matrix 47849002793 passed, including Human customization job 146732359193 and Skyborne weapon job 146732358457. Independent feature check 47849002882 passed. ASSETS.md shows the data change for the next exact choice.
+
+No blockers. Coverage is Flipped, Swept and Falcon on the verified Type 1 body. Game binaries and screenshots stayed runner-local.
 
 ## Astra QA Verdict
 
