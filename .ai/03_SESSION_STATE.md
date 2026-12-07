@@ -1,12 +1,15 @@
 # Session snapshot
 
 - Repo: danskrthewhite/azeroth-character-studio, feature/character-content-packs, PR #10.
-- Accepted implementation a01da29596b55a3f3bebc8f644e2442857b794a1 and handoff 69d8ebe4ba8ba4ec027f799fc5ec5eaa9943d779. On Retail build 12.1.7.71319, Human Type 1 skin 1/2 and hair 44/45 produced four distinct exports. Both selection orders and exact reset passed in probe 47714384105.
-- Next: verify one authentic Retail weapon on Skyborne. Use the Skyborne skeleton and its native attachments first. Use Blood Elf bones as a reference for each missing mapping, then verify placement during Skyborne animation. Record support per pose.
-- Broader customization, real equipment coverage and current Trading Post availability remain open. Latest save: `git log -1 -- .ai/`.
+- All three Skyborne weapon tasks verified on 63efabaf92a8ee7e15e4065b483fef2ca69768ec. Exact job evidence is in the Sol Execution Log.
+- High Order Skyborne Type 1, race/body 95/218, Forever build 1.60.1.71309. Retail 12.1.7.71319 Elune's Fury: item 190093, appearance 69614, display 194795, modifier 0.
+- Drawn uses native point 1 on bone_236. Sheathed uses native point 26 on bone_204, with item sheath type 1 and transform override 0. Both native points were present. Each pose passed live Walk alignment, visible pixels at two samples, hide/restore and frozen-frame return. The exact Retail reference restored from the saved outfit.
+- GitHub asset probe 47726171911 and independent feature checks 47726171856 passed. All 45 local tests and the build passed.
+- The authentic result is scoped to the tested body, item and poses. Game binaries and screenshots stayed in the runner. ASTRA QA is next.
+- Latest save: `git log -1 -- .ai/`.
 
 ### RESUME PROMPT
 
-You are SOL. Sync danskrthewhite/azeroth-character-studio on feature/character-content-packs and read AGENTS.md and all four .ai/*.md files.
-Run build for the three authentic Skyborne weapon tasks in .ai/02_ACTIVE_PLAN.md. Verify and log each task, stopping after three tasks or when blocked.
-Run save, push the implementation and updated .ai/ handoff, and report the verified remote revision and check results.
+You are ASTRA. Sync feature/character-content-packs in danskrthewhite/azeroth-character-studio and read AGENTS.md and all four .ai/*.md files.
+Run qa on the three authentic Skyborne weapon tasks and their GitHub checks, then record your verdict and next sprint.
+Run save, push the handoff and report the verified remote revision.

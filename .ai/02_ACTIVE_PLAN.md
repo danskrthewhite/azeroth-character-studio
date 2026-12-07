@@ -11,9 +11,9 @@
 
 ## Active Sprint — verify one authentic Retail weapon on Skyborne
 
-1. [ ] Inspect origin/feature/native-item-extraction and the playable probe. In tools/asset-probe/ and .github/workflows/asset-probe.yml, export one verified Retail weapon and the target Skyborne body. Inventory the Skyborne bones, attachment nodes and transforms for drawn and sheathed poses separately. Record client build, body ID and exact weapon reference. Run the gated extraction job. Obtain the matching Blood Elf reference data for any missing attachment.
-2. [ ] Assemble runner-local catalogs using the existing manifest contracts. Use the Skyborne bone and attachment transform wherever present. For a missing bone or attachment, use the corresponding Blood Elf hierarchy and transform as a reference to map the pose onto the Skyborne skeleton. Record each pose’s native or reference-derived mapping. Verify alignment on the animated Skyborne body in tools/asset-probe/render-smoke.cjs; flag an unresolved pose individually and continue testing supported poses. Keep game binaries and images runner-local.
-3. [ ] Exercise the actual editor on the verified recipient: equip, draw, sheathe, hide and restore the exact Retail reference. Compare rendered frames at a fixed camera and pose, check attachment alignment while animating, and record fit evidence or a bounded failure in the execution log. Run the gated job and `npm run check && npm run build`. Report coverage only for the tested body, item and poses.
+1. [x] Inspect origin/feature/native-item-extraction and the playable probe. In tools/asset-probe/ and .github/workflows/asset-probe.yml, export one verified Retail weapon and the target Skyborne body. Inventory the Skyborne bones, attachment nodes and transforms for drawn and sheathed poses separately. Record client build, body ID and exact weapon reference. Run the gated extraction job. Obtain the matching Blood Elf reference data for any missing attachment.
+2. [x] Assemble runner-local catalogs using the existing manifest contracts. Use the Skyborne bone and attachment transform wherever present. For a missing bone or attachment, use the corresponding Blood Elf hierarchy and transform as a reference to map the pose onto the Skyborne skeleton. Record each pose’s native or reference-derived mapping. Verify alignment on the animated Skyborne body in tools/asset-probe/render-smoke.cjs; flag an unresolved pose individually and continue testing supported poses. Keep game binaries and images runner-local.
+3. [x] Exercise the actual editor on the verified recipient: equip, draw, sheathe, hide and restore the exact Retail reference. Compare rendered frames at a fixed camera and pose, check attachment alignment while animating, and record fit evidence or a bounded failure in the execution log. Run the gated job and `npm run check && npm run build`. Report coverage only for the tested body, item and poses.
 
 ## Previous sprint — combine two native choices on one playable body
 
@@ -136,6 +136,15 @@ Implementation `a01da29596b55a3f3bebc8f644e2442857b794a1` matches the locally te
 GitHub independent feature checks run 47715376558 passed on handoff 31525d3.
 
 All three tasks verified. Authentic evidence covers one Retail body and the recorded combination.
+
+### Authentic Skyborne weapon — 2026-12-07
+
+Implementation `63efabaf92a8ee7e15e4065b483fef2ca69768ec` matches locally tested tree `f8d83939c2024d9972c78f45dccea0854dc7ae5f`.
+1. Inspected native-item-extraction at `689b4e2` and the prior drawn proof in provider-bootstrap run 47604071177. Gated extraction job 146322538696 revalidated Elune's Fury against Retail `12.1.7.71319`: source Retail, item `190093`, appearance `69614`, display `194795`, modifier `0`, model file `4238847`, texture file `4239136`. Forever `1.60.1.71309` exported High Order Skyborne Type 1, race/body `95/218`, with 250 bones and 18 inventoried attachment points.
+2. Job 146324849084 validated runner-local catalogs using existing parsers. Drawn uses native point `1` on `bone_236`. Sheathed uses native point `26` on `bone_204` with Retail sheath type `1` and matrix override `0`. Both mappings use the original Skyborne transforms, so neither required Blood Elf data. Both maintained joint alignment during live Walk (ID 4 variation 0), with zero measured anchor error at the sampled frames.
+3. The same job verified visible weapon pixels at two fixed-camera animation samples per pose, distinct drawn and sheathed placement, hide/unhide and frozen-frame return. The editor equipped the exact Retail item, saved it, removed it and restored the exact reference from the outfit. Game models and screenshots stayed runner-local. Probe syntax checks, `npm run check` (45 tests) and `npm run build` passed. A disposable synthetic browser run independently exercised the same assertions.
+
+Final GitHub asset probe run 47726171911 and independent feature checks run 47726171856 passed. The earlier run 47725438485 passed its Skyborne extraction job but failed the companion Human pixel-reset assertion. That companion job passed on the final implementation. No open pose blockers within the verified body, item and Walk animation.
 
 ## Astra QA Verdict
 
