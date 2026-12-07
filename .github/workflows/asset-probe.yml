@@ -353,6 +353,9 @@ jobs:
           npm install
           npm install --no-save playwright@1.56.1
           npx playwright install --with-deps chromium
+          if [[ -n "${{ matrix.option }}" ]]; then
+            printf '\nwindow.readHumanProbe = () => ({view, player, displayedPlayable, model});\n' >> src/main.js
+          fi
           npm run build
           npx vite preview --host 127.0.0.1 --port 4173 > /tmp/acs-preview.log 2>&1 &
           server=$!

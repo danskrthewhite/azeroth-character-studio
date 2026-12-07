@@ -2,6 +2,47 @@ const { chromium } = require('playwright');
 const fs = require('node:fs/promises');
 const assert = require('node:assert/strict');
 
+async function humanFrameState(page) {
+  return page.evaluate(() => {
+    const {view,player,displayedPlayable,model} = window.readHumanProbe();
+    const canvas = view.renderer.domElement;
+    const rect = canvas.getBoundingClientRect();
+    const {camera} = view;
+    const bones = [];
+    model.traverse(node => { if (node.isBone) bones.push(...node.matrixWorld.elements); });
+    return {displayedPlayable,clip:player.action.getClip().name,time:player.time,playing:player.playing,
+      camera:{world:camera.matrixWorld.toArray(),projection:camera.projectionMatrix.toArray(),
+        target:view.controls.target.toArray()},
+      canvas:{width:canvas.width,height:canvas.height,rect:rect.toJSON(),dpr:window.devicePixelRatio},
+      frame:view.renderer.info.render.frame,bones};
+  });
+}
+
+async function compareHumanPixels(page, baseline, restored) {
+  return page.evaluate(async ([first,second]) => {
+    async function read(base64) {
+      const image = await createImageBitmap(await (await fetch('data:image/png;base64,'+base64)).blob());
+      const canvas = new OffscreenCanvas(image.width,image.height);
+      const context = canvas.getContext('2d',{willReadFrequently:true});
+      context.drawImage(image,0,0);
+      return context.getImageData(0,0,canvas.width,canvas.height);
+    }
+    const [a,b] = await Promise.all([read(first),read(second)]);
+    if (a.width!==b.width || a.height!==b.height) return {sizeChanged:true,first:[a.width,a.height],second:[b.width,b.height]};
+    let count=0,minX=a.width,minY=a.height,maxX=-1,maxY=-1,maxChannelDelta=0;
+    for (let i=0;i<a.data.length;i+=4) {
+      const delta = Math.max(...[0,1,2,3].map(channel=>Math.abs(a.data[i+channel]-b.data[i+channel])));
+      if (!delta) continue;
+      const x=(i/4)%a.width,y=Math.floor(i/4/a.width);
+      count++;
+      minX=Math.min(minX,x); minY=Math.min(minY,y);
+      maxX=Math.max(maxX,x); maxY=Math.max(maxY,y);
+      maxChannelDelta=Math.max(maxChannelDelta,delta);
+    }
+    return {count,bounds:count?[minX,minY,maxX,maxY]:null,maxChannelDelta};
+  },[baseline.toString('base64'),restored.toString('base64')]);
+}
+
 async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
   const result = {...evidence, poses:{...evidence.poses}};
   const supported = Object.entries(evidence.poses).filter(([, pose]) => pose.status === 'mapped');
@@ -234,6 +275,7 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
 
             await waitForAppearance('default');
             const defaultImage = await capturePose();
+            const baselineState = await humanFrameState(page);
             let combinedImage;
             const orders = targets.length === 2 ? [[0,1],[1,0]] : [[0]];
             for (const order of orders) {
@@ -251,7 +293,21 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
               }
               await page.locator('#native-reset').click();
               await waitForAppearance('default');
-              if (!defaultImage.equals(await capturePose())) throw new Error('Native default appearance did not restore exactly');
+              const restoredImage = await capturePose();
+              if (!defaultImage.equals(restoredImage)) {
+                const restoredState = await humanFrameState(page);
+                const {bones:beforeBones,...baseline} = baselineState;
+                const {bones:afterBones,...restored} = restoredState;
+                const digest = state => body.appearances.find(a=>a.id===state.displayedPlayable.appearanceId)?.sha256;
+                item.nativeCustomization.firstMismatch = {
+                  order:order.map(index=>targets[index].optionID),
+                  baseline:{...baseline,verifiedDigest:digest(baseline)},
+                  restored:{...restored,verifiedDigest:digest(restored)},
+                  bonesEqual:beforeBones.length===afterBones.length && beforeBones.every((value,index)=>value===afterBones[index]),
+                  pixels:await compareHumanPixels(page,defaultImage,restoredImage)
+                };
+                throw new Error('Native default appearance did not restore exactly');
+              }
               item.nativeCustomization.orders.push(order.map(index => targets[index].optionID));
             }
             item.nativeDefaultRestored = true;
