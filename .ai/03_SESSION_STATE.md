@@ -1,11 +1,13 @@
 # Session snapshot
 
-- Branch feature/character-content-packs in danskrthewhite/azeroth-character-studio. Reviewed implementation bcc13c7 and handoff 5ad5ae2. All three Human reset tasks accepted.
-- Human Type 1 Skin Color/Hair Style restored exact baseline pixels four times across two fresh loads. Skyborne Type 1 retained independent native alignment for Retail Elune’s Fury in both poses during Walk. Authentic CI matrix 47823251484 passed. Local 45 tests and build passed.
-- Next sprint: remove Human-only pack identity and verify High Order Skyborne Type 1 through the same customization pipeline. Native option availability must be established from the Forever client. Keep game binaries and images runner-local. No open blocker for the reviewed fixtures.
+- Repo: danskrthewhite/azeroth-character-studio, feature/character-content-packs, PR #10.
+- All three second-race customization tasks verified on eaa0525cf0d6388fb9ba313bbd64b98f67dfd279. The shared exporter and assembler validate explicit identities and use the existing catalog keys.
+- High Order Skyborne Type 1 on Forever 1.60.1.71309, race/body 95/218. Hair Style option 9022 changed from Flipped 60817 to Swept 60818, with all other active choices preserved. Both appearances had distinct digests. Both editor loads passed exact reset and source-scoped identity checks.
+- Authentic matrix 47842377588 passed. Human customization job 146709115517, Skyborne customization job 146709115541 and Skyborne weapon job 146709114918 passed. All 45 local tests, the production build and independent feature check 47842377548 passed.
+- ASTRA QA is next. Game assets and images stayed runner-local. Latest save: `git log -1 -- .ai/`.
 
 ### RESUME PROMPT
 
-You are SOL. Sync feature/character-content-packs and read AGENTS.md and all four .ai/*.md files.
-Run build for the three second-race customization tasks in .ai/02_ACTIVE_PLAN.md. Verify High Order Skyborne from native records.
-Stop after three tasks or if blocked. Log the evidence, run save, push and report remote HEAD and the authentic job results.
+You are ASTRA. Sync feature/character-content-packs in danskrthewhite/azeroth-character-studio and read AGENTS.md and all four .ai/*.md files.
+Run QA on the shared native customization pipeline and the Human and Skyborne matrix evidence. Record your verdict and next sprint.
+Run save, push and report the verified remote revision.

@@ -11,9 +11,9 @@
 
 ## Active Sprint — add a second playable race through the customization pipeline
 
-1. [ ] In .github/workflows/asset-probe.yml and tools/asset-probe/playable-runner.js replace the customization path’s Human-only identity checks and emitted labels with explicit requested pack identity checked against the exported product, native race and body. Reuse existing catalog keys and tools/assemble-character-catalog.mjs. Keep current Human URLs/IDs and the Skyborne weapon job compatible. Verify with `node --check tools/asset-probe/playable-runner.js` and the existing Human matrix case.
-2. [ ] Add a gated High Order Skyborne Type 1 customization case to .github/workflows/asset-probe.yml using the same pipeline. Inspect Forever race 95/body 218 records for one visible native choice. Export and assemble default and alternate when available, retaining source build, full selections and distinct digests. If only a fixed appearance is evidenced, verify that record and document the limitation. An extraction failure is a blocker, not evidence of a fixed appearance. Keep exports runner-local.
-3. [ ] Verify the second pack in tools/asset-probe/render-smoke.cjs through the normal editor. Check source-scoped identity, alternate pixels and exact reset, or the sole verified appearance and absence of unsupported controls. Document the repeatable invocation in ASSETS.md. Run `node --check tools/asset-probe/render-smoke.cjs`, `npm run check && npm run build` and the authentic cases for Human, Skyborne customization and Skyborne weapon alignment. Record job IDs and actual coverage.
+1. [x] In .github/workflows/asset-probe.yml and tools/asset-probe/playable-runner.js replace the customization path’s Human-only identity checks and emitted labels with explicit requested pack identity checked against the exported product, native race and body. Reuse existing catalog keys and tools/assemble-character-catalog.mjs. Keep current Human URLs/IDs and the Skyborne weapon job compatible. Verify with `node --check tools/asset-probe/playable-runner.js` and the existing Human matrix case.
+2. [x] Add a gated High Order Skyborne Type 1 customization case to .github/workflows/asset-probe.yml using the same pipeline. Inspect Forever race 95/body 218 records for one visible native choice. Export and assemble default and alternate when available, retaining source build, full selections and distinct digests. If only a fixed appearance is evidenced, verify that record and document the limitation. An extraction failure is a blocker, not evidence of a fixed appearance. Keep exports runner-local.
+3. [x] Verify the second pack in tools/asset-probe/render-smoke.cjs through the normal editor. Check source-scoped identity, alternate pixels and exact reset, or the sole verified appearance and absence of unsupported controls. Document the repeatable invocation in ASSETS.md. Run `node --check tools/asset-probe/render-smoke.cjs`, `npm run check && npm run build` and the authentic cases for Human, Skyborne customization and Skyborne weapon alignment. Record job IDs and actual coverage.
 
 ## Previous sprint — restore exact Human default pixels
 
@@ -183,6 +183,15 @@ Implementation `bcc13c735a931b5f0a54737f3ca57d42f9433a70` matches the locally te
 GitHub handoff check 47824810399 passed on 39585cb.
 
 No remaining blockers for the verified Human and Skyborne fixtures. Authentic models and images stayed runner-local.
+
+### Second native customization race — 2026-12-07
+
+Implementation `eaa0525cf0d6388fb9ba313bbd64b98f67dfd279` matches the locally tested commit `cf13aef39f6f9a9b670350ecbd0ff3b02b509d6c`.
+1. The shared exporter and assembler now validate the requested product, race and body before emitting the existing source-scoped catalog IDs and labels. `node --check tools/asset-probe/playable-runner.js` passed. Human job 146709115517 preserved the four digests and IDs under `retail:human/male` on Retail `12.1.7.71319`.
+2. Skyborne customization job 146709115541 verified Forever `1.60.1.71309`, race/body `95/218`, catalog `forever:skyborne/male`. The client exposed 25 Hair Style choices under option `9022`. Flipped `60817` changed to Swept `60818` with the other 15 active choices unchanged. Default and alternate digests were `c96dc5c806dcf34e8728e437542f9b5cfa2428f8f0d8b5e686fdb780fd53eed0` and `6c33b2092558ac02f3f68d916d1c31e0a55d8eb7e2f5998dfe6af9527cf6052c`. Both files stayed runner-local.
+3. `node --check tools/asset-probe/render-smoke.cjs`, `npm run check` (45 tests) and `npm run build` passed. Asset probe matrix 47842377588 passed: Human verified both selection orders and exact resets on two fresh loads, Skyborne Hair Style changed visible pixels and reset exactly on two fresh loads with the correct Forever identity, and Skyborne weapon job 146709114918 passed both poses, the negative control and outfit restore. Independent feature check 47842377548 passed. ASSETS.md records the repeatable invocation.
+
+No blockers. Skyborne customization coverage is one body and the recorded alternate.
 
 ## Astra QA Verdict
 
