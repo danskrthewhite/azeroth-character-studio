@@ -144,7 +144,7 @@ Implementation `63efabaf92a8ee7e15e4065b483fef2ca69768ec` matches locally tested
 2. Job 146324849084 validated runner-local catalogs using existing parsers. Drawn uses native point `1` on `bone_236`. Sheathed uses native point `26` on `bone_204` with Retail sheath type `1` and matrix override `0`. Both mappings use the original Skyborne transforms, so neither required Blood Elf data. Both maintained joint alignment during live Walk (ID 4 variation 0), with zero measured anchor error at the sampled frames.
 3. The same job verified visible weapon pixels at two fixed-camera animation samples per pose, distinct drawn and sheathed placement, hide/unhide and frozen-frame return. The editor equipped the exact Retail item, saved it, removed it and restored the exact reference from the outfit. Game models and screenshots stayed runner-local. Probe syntax checks, `npm run check` (45 tests) and `npm run build` passed. A disposable synthetic browser run independently exercised the same assertions.
 
-Final GitHub asset probe run 47726171911 and independent feature checks run 47726171856 passed. The earlier run 47725438485 passed its Skyborne extraction job but failed the companion Human pixel-reset assertion. That companion job passed on the final implementation. No open pose blockers within the verified body, item and Walk animation.
+Final GitHub asset probe run 47726171911 and independent feature checks run 47726171856 passed. The earlier run 47725438485 passed its Skyborne extraction job but failed the companion Human pixel-reset assertion. That companion job passed on the final implementation. No open pose blockers within the verified body, item and Walk animation. Handoff check 47727064130 passed on fe2651e.
 
 ## Astra QA Verdict
 
