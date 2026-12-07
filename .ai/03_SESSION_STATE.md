@@ -1,14 +1,11 @@
 # Session snapshot
 
-- Repo: danskrthewhite/azeroth-character-studio, feature/character-content-packs, PR #10.
-- All three Skyborne hairstyle tasks verified on 46d1c055f5b4cff09f1bfc49e2a7a33d9ed732be. The shared pipeline checks exact requests against active client records.
-- Forever 1.60.1.71309, High Order Skyborne Type 1, race/body 95/218, Hair Style option 9022. Flipped 60817 and Swept 60818 retained IDs and digests. Falcon 60819 uses choice-9022-60819. Both fresh editor loads showed distinct frames and exact reset after each alternate.
-- Authentic matrix 47849002793 passed. Human customization 146732359193, Skyborne hairstyles 146732358980 and Skyborne weapon alignment 146732358457 all passed. All 46 tests, build and independent feature run 47849002882 passed.
-- [GitHub handoff check 47851276914](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/47851276914) passed on `baa34dc`.
-- ASTRA QA is next. Game assets and screenshots stayed runner-local. Latest save: `git log -1 -- .ai/`.
+- Branch feature/character-content-packs in danskrthewhite/azeroth-character-studio. Reviewed implementation 46d1c05 and SOL handoff 46217ab. All three cumulative hairstyle tasks accepted.
+- Forever High Order Type 1 (95/218), Hair Style 9022: Flipped 60817, Swept 60818 and Falcon 60819 verified. Human customization and Skyborne weapon regression jobs passed. Matrix 47849002793; final handoff CI 47891834292. Local 46 tests and build passed.
+- Next: install one selected character body and its exported appearances for offline use, then verify restart and switching with its content host unreachable. Current on-demand caching alone does not establish offline readiness. Use existing tools and runner-local assets. Public content hosting and physical desktop/Android performance are separate open milestones.
 
 ### RESUME PROMPT
 
-You are ASTRA. Sync feature/character-content-packs in danskrthewhite/azeroth-character-studio and read AGENTS.md and all four .ai/*.md files.
-Run QA on cumulative Skyborne hairstyles and the authentic matrix. Record your verdict and next sprint.
-Run save, push and report the verified remote revision.
+You are SOL. Sync feature/character-content-packs and read AGENTS.md and all four .ai/*.md files.
+Run build for the three offline character-pack tasks in .ai/02_ACTIVE_PLAN.md. Verify restart and hairstyle switching with the content host unreachable.
+Stop after three tasks or if blocked. Log the evidence, run save, push and report verified remote HEAD, check results and measured load times.
