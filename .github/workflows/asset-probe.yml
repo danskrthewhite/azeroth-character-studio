@@ -24,7 +24,11 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        include: ${{ fromJSON(inputs.skyborne_weapon && '[{"batch":"skyborne-weapon","races":"95","body":"Type 1","product":"wowf","weapon":true}]' || github.ref_name == 'feature/character-content-packs' && '[{"batch":"human-skin","races":"1","body":"Type 1","product":"wow","option":"Skin Color"},{"batch":"skyborne-weapon","races":"95","body":"Type 1","product":"wowf","weapon":true}]' || '[{"batch":"mechagnome-female","races":"37","body":"Type 2","product":"wow"},{"batch":"skyborne-windshaper","races":"96","body":"all","product":"wowf"}]') }}
+        include: >-
+          ${{ fromJSON(
+            inputs.skyborne_weapon && '[{"batch":"skyborne-weapon","races":"95","body":"Type 1","product":"wowf","weapon":true}]'
+            || github.ref_name == 'feature/character-content-packs' && '[{"batch":"human-skin","races":"1","body":"Type 1","product":"wow","option":"Skin Color","secondOption":"Hair Style","pack":{"id":"retail:human","source":"retail","name":"Human","nativeBody":1,"bodyId":"male","bodyName":"Male"}},{"batch":"skyborne-hair","races":"95","body":"Type 1","product":"wowf","option":"Hair Style","pack":{"id":"forever:skyborne","source":"forever","name":"High Order Skyborne","nativeBody":218,"bodyId":"male","bodyName":"Male"}},{"batch":"skyborne-weapon","races":"95","body":"Type 1","product":"wowf","weapon":true}]'
+            || '[{"batch":"mechagnome-female","races":"37","body":"Type 2","product":"wow"},{"batch":"skyborne-windshaper","races":"96","body":"all","product":"wowf"}]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 110
     steps:
@@ -132,7 +136,7 @@ jobs:
             }
           }
           """
-          if '${{ matrix.product }}' == 'wow' or '${{ matrix.weapon }}' == 'true':
+          if '${{ matrix.product }}' == 'wow' or '${{ matrix.weapon }}' == 'true' or '${{ matrix.pack.id }}':
               s = s.replace(needle, patch + '\n' + needle, 1)
           # The upstream race selector hides races sharing a native model ID.
           # Keep each race ID while preserving its original database mapping.
@@ -149,8 +153,9 @@ jobs:
           ACS_BODY: ${{ matrix.body }}
           ACS_PRODUCT: ${{ matrix.product }}
           ACS_VARIANT_OPTION: ${{ matrix.option }}
+          ACS_PLAYABLE_PACK: ${{ matrix.pack && toJSON(matrix.pack) || '' }}
           ACS_ATTACHMENT_PROBE: ${{ matrix.weapon && '1' || '0' }}
-          ACS_SECOND_VARIANT_OPTION: ${{ matrix.option && !inputs.single_option && 'Hair Style' || '' }}
+          ACS_SECOND_VARIANT_OPTION: ${{ !inputs.single_option && matrix.secondOption || '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -271,6 +276,7 @@ jobs:
           ACS_BODY: ${{ matrix.body }}
           ACS_PRODUCT: ${{ matrix.product }}
           ACS_VARIANT_OPTION: ${{ matrix.option }}
+          ACS_PLAYABLE_PACK: ${{ matrix.pack && toJSON(matrix.pack) || '' }}
         run: |
           python3 - <<'PY'
           import json, os, pathlib, shutil, re, subprocess
@@ -282,19 +288,30 @@ jobs:
               raise SystemExit('Playable report missing')
           report = json.loads(report_path.read_text())
           verified = {m['file']: m for m in report['models'] if m['within_app_size_limit'] and m['skin_count'] and m['image_count'] and m['animation_count']}
-          variant_option = os.environ.get('ACS_VARIANT_OPTION')
-          if variant_option:
+          requested_pack = os.environ.get('ACS_PLAYABLE_PACK')
+          if requested_pack:
+              identity = json.loads(requested_pack)
               metadata = json.loads((playable / 'customization-metadata.json').read_text())
               if len(metadata) != 1:
                   raise SystemExit('Expected one native body')
               native = metadata[0]
-              targets = native['targets']
-              if (native['race'], native['label'], targets[0]['label']) != (1, 'Type 1', variant_option):
+              product = os.environ['ACS_PRODUCT']
+              if (native['product'], native['race'], native['body'], native['label']) != (
+                    product, int(os.environ['ACS_RACE_BATCH']), identity['nativeBody'], os.environ['ACS_BODY']):
+                  raise SystemExit('Export does not match the requested product, race and body')
+              if not native['sourceBuild'] or identity['source'] != {'wow':'retail','wowf':'forever'}[product]:
+                  raise SystemExit('Missing build or mismatched catalog source')
+              targets = native.get('targets', [])
+              fixed = native.get('fixedReason')
+              if fixed:
+                  if targets or not native['options'] or any(len(o['choices']) > 1 for o in native['options']):
+                      raise SystemExit('Fixed appearance conflicts with native options')
+              elif not targets or targets[0]['label'] != os.environ['ACS_VARIANT_OPTION']:
                   raise SystemExit('Unexpected native customization metadata')
               exports = native['exports']
               ids = {record['id'] for record in exports}
               reported_ids = ids | {record['id'] for record in native['unavailable']}
-              expected_ids = {'default', 'variant-1'}
+              expected_ids = {'default'} if fixed else {'default', 'variant-1'}
               if len(targets) == 2:
                   expected_ids.update(('variant-2', 'combined'))
               if reported_ids != expected_ids or 'default' not in ids or len(ids) != len(exports):
@@ -311,8 +328,15 @@ jobs:
                   if len(choices) != len(default_options) or {choice['optionID'] for choice in choices} != default_options:
                       raise SystemExit('Incomplete native selection: ' + record['id'])
                   appearances.append({"id":record['id'],"name":record['name'],"url":file,"customization":choices})
-              manifest['races'].append({"id":"retail:human","name":"Human","source":"retail",
-                  "bodies":[{"id":"male","name":"Male","customization":native,"appearances":appearances}]})
+              body = {"id":identity['bodyId'],"name":identity['bodyName'],"appearances":appearances}
+              if fixed:
+                  body['nativeProbe'] = {key:native[key] for key in ('product','sourceBuild','race','body','fixedReason')}
+                  for appearance in appearances:
+                      del appearance['customization']
+              else:
+                  body['customization'] = native
+              manifest['races'].append({key:identity[key] for key in ('id','name','source')})
+              manifest['races'][0]['bodies'] = [body]
               pack = playable / 'playable-pack.json'
               pack.write_text(json.dumps(manifest))
               subprocess.run(['node', 'tools/assemble-character-catalog.mjs', str(assets), str(pack)], check=True)
@@ -320,7 +344,7 @@ jobs:
               digests = {a['id']:a['sha256'] for a in assembled['races'][0]['bodies'][0]['appearances']}
               if len(set(digests.values())) != len(appearances):
                   raise SystemExit('Native appearances must have distinct GLB digests')
-              print('Verified source build and asset digests:', native['sourceBuild'], json.dumps(digests))
+              print('Verified pack and asset digests:', identity['id'], identity['bodyId'], native['sourceBuild'], json.dumps(digests))
               raise SystemExit(0)
           names = {1:'Human',10:'Blood Elf',4:'Night Elf',86:'Haranir',2:'Orc',5:'Undead',11:'Draenei',3:'Dwarf',7:'Gnome',8:'Troll',6:'Tauren',9:'Goblin',22:'Worgen',24:'Pandaren',27:'Nightborne',28:'Highmountain Tauren',29:'Void Elf',30:'Lightforged Draenei',31:'Zandalari Troll',32:'Kul Tiran',34:'Dark Iron Dwarf',35:'Vulpera',36:"Mag'har Orc",37:'Mechagnome',84:'Earthen',52:'Dracthyr',75:'Visage',23:'Gilnean',95:'High Order Skyborne',96:'Windshaper Skyborne'}
           for race_id in map(int, os.environ['ACS_RACE_BATCH'].split(',')):
@@ -353,8 +377,8 @@ jobs:
           npm install
           npm install --no-save playwright@1.56.1
           npx playwright install --with-deps chromium
-          if [[ -n "${{ matrix.option }}" ]]; then
-            printf '\nwindow.readHumanProbe = () => ({view, player, displayedPlayable, model});\n' >> src/main.js
+          if [[ -n "${{ matrix.pack.id }}" ]]; then
+            printf '\nwindow.readCustomizationProbe = () => ({view, player, displayedPlayable, model});\n' >> src/main.js
           fi
           npm run build
           npx vite preview --host 127.0.0.1 --port 4173 > /tmp/acs-preview.log 2>&1 &

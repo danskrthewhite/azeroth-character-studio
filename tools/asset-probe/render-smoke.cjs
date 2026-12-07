@@ -2,9 +2,9 @@ const { chromium } = require('playwright');
 const fs = require('node:fs/promises');
 const assert = require('node:assert/strict');
 
-async function humanFrameState(page) {
+async function customizationFrameState(page) {
   return page.evaluate(() => {
-    const {view,player,displayedPlayable,model} = window.readHumanProbe();
+    const {view,player,displayedPlayable,model} = window.readCustomizationProbe();
     const canvas = view.renderer.domElement;
     const rect = canvas.getBoundingClientRect();
     const {camera} = view;
@@ -18,7 +18,7 @@ async function humanFrameState(page) {
   });
 }
 
-async function compareHumanPixels(page, baseline, restored) {
+async function compareCustomizationPixels(page, baseline, restored) {
   return page.evaluate(async ([first,second]) => {
     async function read(base64) {
       const image = await createImageBitmap(await (await fetch('data:image/png;base64,'+base64)).blob());
@@ -208,7 +208,7 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
       const editorLoads = race.bodies.flatMap(body => (body.customization?.targets?.length ? [1,2] : [1])
         .map(editorLoad => ({body,editorLoad})));
       for (const {body,editorLoad} of editorLoads) {
-        const item = { race: race.id, body: body.id, name: body.name, editorLoad, loaded: false };
+        const item = { race: race.id, source: race.source, body: body.id, name: body.name, editorLoad, loaded: false };
         report.models.push(item);
         // Fresh page per body bounds memory and prevents stale model false positives.
         const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
@@ -248,6 +248,19 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
           if (weaponEvidence && race.id === weaponEvidence.race) {
             item.weapon = await verifySkyborneWeapon(page,weaponEvidence,clips,seek,settle);
           }
+          const assertLoadedIdentity = async appearanceId => {
+            const actual = await page.evaluate(() => {
+              const {source,raceId,bodyId,appearanceId} = window.readCustomizationProbe().displayedPlayable;
+              return {source,raceId,bodyId,appearanceId};
+            });
+            assert.deepEqual(actual,{source:race.source,raceId:race.id,bodyId:body.id,appearanceId});
+          };
+          if (body.nativeProbe?.fixedReason) {
+            assert.deepEqual(await page.locator('#appearance option').evaluateAll(options=>options.map(o=>o.value)),['default']);
+            assert.equal(await page.locator('#native-customization').isVisible(),false);
+            await assertLoadedIdentity('default');
+            item.fixedAppearance = body.nativeProbe;
+          }
           if (body.customization?.targets?.length) {
             const {targets,sourceBuild,unavailable} = body.customization;
             item.nativeCustomization = {sourceBuild,race:body.customization.race,body:body.customization.body,
@@ -268,6 +281,7 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
                   await page.locator('#appearance').inputValue() !== id) {
                 throw new Error('Native appearance failed to load: ' + id);
               }
+              await assertLoadedIdentity(id);
               for (const {optionID,choiceID} of appearance.customization) {
                 const choice = page.locator('#native-options select[data-option-id="' + optionID + '"]');
                 if (await choice.inputValue() !== String(choiceID)) throw new Error('Unexpected native option ' + optionID);
@@ -278,7 +292,7 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
 
             await waitForAppearance('default');
             const defaultImage = await capturePose();
-            const baselineState = await humanFrameState(page);
+            const baselineState = await customizationFrameState(page);
             let combinedImage;
             const orders = targets.length === 2 ? [[0,1],[1,0]] : [[0]];
             for (const order of orders) {
@@ -298,7 +312,7 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
               await waitForAppearance('default');
               const restoredImage = await capturePose();
               if (!defaultImage.equals(restoredImage)) {
-                const restoredState = await humanFrameState(page);
+                const restoredState = await customizationFrameState(page);
                 const {bones:beforeBones,...baseline} = baselineState;
                 const {bones:afterBones,...restored} = restoredState;
                 const digest = state => body.appearances.find(a=>a.id===state.displayedPlayable.appearanceId)?.sha256;
@@ -307,7 +321,7 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
                   baseline:{...baseline,verifiedDigest:digest(baseline)},
                   restored:{...restored,verifiedDigest:digest(restored)},
                   bonesEqual:beforeBones.length===afterBones.length && beforeBones.every((value,index)=>value===afterBones[index]),
-                  pixels:await compareHumanPixels(page,defaultImage,restoredImage)
+                  pixels:await compareCustomizationPixels(page,defaultImage,restoredImage)
                 };
                 throw new Error('Native default appearance did not restore exactly');
               }

@@ -137,15 +137,19 @@ character catalogs can be configured independently.
 
 ## Authentic playable customization probe
 
-The Asset extraction compatibility workflow on `feature/character-content-packs`
-uses the pinned exporter to check one Retail Human Type 1 body. The exporter
-records its source build and native selections for the default, each Skin Color
-and Hair Style alternate, and their combination. Any dependent changes that
-prevent an exact selection are recorded as unavailable. The runner assembles a
-temporary v1 catalog from the verified export records and checks distinct
-SHA-256 digests. The editor checks both selection orders at the same pose,
-compares their combined pixels, and checks that reset restores the default.
-Set the workflow's `single_option` input to run the Skin Color probe alone.
+Run **Asset extraction compatibility** on `feature/character-content-packs`
+to check Retail Human Type 1 and Forever High Order Skyborne Type 1. Pushes
+that change the probe also run the matrix. Each case declares its existing
+catalog key, product, native race and body. The pinned exporter checks those
+identities and records its source build and full native selections.
+
+Human verifies Skin Color, Hair Style and both selection orders. The workflow's
+`single_option` input limits the Human case to Skin Color. Skyborne verifies
+one Hair Style alternate from the active Forever records. The shared assembler
+builds a temporary v1 catalog and checks distinct SHA-256 digests. The editor
+checks source-scoped identity, alternate pixels and exact default pixels on reset.
+An incompatible choice is reported as unavailable. Only a verified native option
+list with no alternates can establish a fixed appearance.
 
 Keep the generated GLBs, temporary catalog and rendered images in the isolated
 runner. Only diagnostic metadata and test results are uploaded.

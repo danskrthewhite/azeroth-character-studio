@@ -21,6 +21,10 @@ const export_playable = async (job, result) => {
     return target;
   });
   if (new Set(ids).size !== ids.length) throw new Error('Duplicate requested race ID');
+  const pack = process.env.ACS_PLAYABLE_PACK ? JSON.parse(process.env.ACS_PLAYABLE_PACK) : null;
+  if (pack && (targets.length !== 1 || job.install.product !== process.env.ACS_PRODUCT)) {
+    throw new Error('Customization pack requires one race on the requested product');
+  }
   const metadata = [];
   for (const targetRace of targets) {
   const race = state.chrCustRacesPlayable.find(r => r.id === targetRace.id);
@@ -41,6 +45,9 @@ const export_playable = async (job, result) => {
   const bodies = uniqueBodies.filter(b => requestedBody === 'all' || b.label === requestedBody);
   if (!bodies.length) throw new Error('Requested body unavailable: ' + requestedBody);
   log(targetRace.name + ' bodies:', JSON.stringify(bodies));
+  if (pack && (bodies.length !== 1 || bodies[0].id !== pack.nativeBody)) {
+    throw new Error('Export body does not match requested native body '+pack.nativeBody);
+  }
   const ctx = make_ctx(modules.tab_characters);
   for (const body of bodies) {
     state.chrEquippedItems = {};
@@ -54,6 +61,7 @@ const export_playable = async (job, result) => {
     const requested = [process.env.ACS_VARIANT_OPTION, process.env.ACS_SECOND_VARIANT_OPTION].filter(Boolean);
     if (requested.length && !result.build) throw new Error('Missing native source build');
     const customization = {
+      product: job.install.product,
       sourceBuild: result.build,
       race: race.id, body: body.id, label: body.label,
       options: state.chrCustOptions.map(o => ({
@@ -133,6 +141,12 @@ const export_playable = async (job, result) => {
     };
     await exportVariant('default', 'Default', customization.defaults);
     if (!requested.length) continue;
+    if (pack && customization.options.length && customization.options.every(option => option.choices.length <= 1)) {
+      customization.fixedReason = 'The active client lists no native option with multiple choices';
+      saveMetadata();
+      log('Fixed appearance evidence:', JSON.stringify(customization));
+      continue;
+    }
     if (typeof ctx.update_choice_for_option !== 'function') throw new Error('Native selection adapter unavailable');
 
     const defaults = new Map(customization.defaults.map(c => [c.optionID, c.choiceID]));
