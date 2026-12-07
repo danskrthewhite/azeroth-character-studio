@@ -27,7 +27,7 @@ jobs:
         include: >-
           ${{ fromJSON(
             inputs.skyborne_weapon && '[{"batch":"skyborne-weapon","races":"95","body":"Type 1","product":"wowf","weapon":true}]'
-            || github.ref_name == 'feature/character-content-packs' && '[{"batch":"human-skin","races":"1","body":"Type 1","product":"wow","option":"Skin Color","secondOption":"Hair Style","pack":{"id":"retail:human","source":"retail","name":"Human","nativeBody":1,"bodyId":"male","bodyName":"Male"}},{"batch":"skyborne-hair","races":"95","body":"Type 1","product":"wowf","option":"Hair Style","pack":{"id":"forever:skyborne","source":"forever","name":"High Order Skyborne","nativeBody":218,"bodyId":"male","bodyName":"Male"}},{"batch":"skyborne-weapon","races":"95","body":"Type 1","product":"wowf","weapon":true}]'
+            || github.ref_name == 'feature/character-content-packs' && '[{"batch":"human-skin","races":"1","body":"Type 1","product":"wow","option":"Skin Color","secondOption":"Hair Style","pack":{"id":"retail:human","source":"retail","name":"Human","nativeBody":1,"bodyId":"male","bodyName":"Male"}},{"batch":"skyborne-hair","races":"95","body":"Type 1","product":"wowf","option":"Hair Style","pack":{"id":"forever:skyborne","source":"forever","name":"High Order Skyborne","nativeBody":218,"bodyId":"male","bodyName":"Male","nativeChoices":{"build":"1.60.1.71309","optionId":9022,"primary":60818,"additional":[60819]}}},{"batch":"skyborne-weapon","races":"95","body":"Type 1","product":"wowf","weapon":true}]'
             || '[{"batch":"mechagnome-female","races":"37","body":"Type 2","product":"wow"},{"batch":"skyborne-windshaper","races":"96","body":"all","product":"wowf"}]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 110
@@ -314,6 +314,18 @@ jobs:
               expected_ids = {'default'} if fixed else {'default', 'variant-1'}
               if len(targets) == 2:
                   expected_ids.update(('variant-2', 'combined'))
+              requested_choices = identity.get('nativeChoices')
+              expected_choices = {}
+              if requested_choices:
+                  if native['sourceBuild'] != requested_choices['build'] or len(targets) != 1:
+                      raise SystemExit('Exact choice pack build or option count mismatch')
+                  option_id = requested_choices['optionId']
+                  expected_choices['variant-1'] = requested_choices['primary']
+                  expected_choices.update((f'choice-{option_id}-{choice}', choice)
+                                          for choice in requested_choices['additional'])
+                  if not expected_choices.keys() <= ids:
+                      raise SystemExit('Required native appearance could not be exported')
+                  expected_ids.update(expected_choices)
               if reported_ids != expected_ids or 'default' not in ids or len(ids) != len(exports):
                   raise SystemExit('Incomplete or duplicate native export records')
               if exports[0]['id'] != 'default' or exports[0]['choices'] != native['defaults']:
@@ -327,6 +339,11 @@ jobs:
                       raise SystemExit('Missing verified GLB: ' + file)
                   if len(choices) != len(default_options) or {choice['optionID'] for choice in choices} != default_options:
                       raise SystemExit('Incomplete native selection: ' + record['id'])
+                  if record['id'] in expected_choices:
+                      expected = {choice['optionID']:choice['choiceID'] for choice in native['defaults']}
+                      expected[option_id] = expected_choices[record['id']]
+                      if {choice['optionID']:choice['choiceID'] for choice in choices} != expected:
+                          raise SystemExit('Unexpected native selection for ' + record['id'])
                   appearances.append({"id":record['id'],"name":record['name'],"url":file,"customization":choices})
               body = {"id":identity['bodyId'],"name":identity['bodyName'],"appearances":appearances}
               if fixed:

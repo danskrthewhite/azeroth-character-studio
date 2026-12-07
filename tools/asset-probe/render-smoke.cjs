@@ -262,9 +262,9 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
             item.fixedAppearance = body.nativeProbe;
           }
           if (body.customization?.targets?.length) {
-            const {targets,sourceBuild,unavailable} = body.customization;
+            const {targets,sourceBuild,unavailable,additionalCases=[]} = body.customization;
             item.nativeCustomization = {sourceBuild,race:body.customization.race,body:body.customization.body,
-              targets,unavailable,orders:[]};
+              targets,unavailable,orders:[],verifiedAppearances:['default']};
             await page.locator('#native-customization summary').click();
             const capturePose = async () => {
               await page.locator('#clip').selectOption({label:clips[0].name});
@@ -295,12 +295,21 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
             const baselineState = await customizationFrameState(page);
             let combinedImage;
             const orders = targets.length === 2 ? [[0,1],[1,0]] : [[0]];
-            for (const order of orders) {
-              await choose(targets[order[0]]);
-              await waitForAppearance('variant-' + (order[0] + 1));
+            const scenarios = orders.map(order => ({
+              id:'variant-' + (order[0] + 1), choice:targets[order[0]], order
+            }));
+            scenarios.push(...additionalCases.map(({id,selected:[choice]}) => ({id,choice})));
+            const singleImages = [];
+            for (const {id,choice,order} of scenarios) {
+              await choose(choice);
+              await waitForAppearance(id);
               const singleImage = await capturePose();
               if (defaultImage.equals(singleImage)) throw new Error('Native option did not visibly change the default');
-              if (order.length === 2) {
+              if (!order && singleImages.some(image=>image.equals(singleImage))) {
+                throw new Error('Native appearance pixels match an existing alternate: '+id);
+              }
+              singleImages.push(singleImage);
+              if (order?.length === 2) {
                 await choose(targets[order[1]]);
                 await waitForAppearance('combined');
                 const image = await capturePose();
@@ -317,7 +326,7 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
                 const {bones:afterBones,...restored} = restoredState;
                 const digest = state => body.appearances.find(a=>a.id===state.displayedPlayable.appearanceId)?.sha256;
                 item.nativeCustomization.firstMismatch = {
-                  order:order.map(index=>targets[index].optionID),
+                  appearance:id, order:order?.map(index=>targets[index].optionID),
                   baseline:{...baseline,verifiedDigest:digest(baseline)},
                   restored:{...restored,verifiedDigest:digest(restored)},
                   bonesEqual:beforeBones.length===afterBones.length && beforeBones.every((value,index)=>value===afterBones[index]),
@@ -325,7 +334,8 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
                 };
                 throw new Error('Native default appearance did not restore exactly');
               }
-              item.nativeCustomization.orders.push(order.map(index => targets[index].optionID));
+              if (order) item.nativeCustomization.orders.push(order.map(index => targets[index].optionID));
+              item.nativeCustomization.verifiedAppearances.push(id);
             }
             item.nativeDefaultRestored = true;
             if (combinedImage) item.nativeCombinedOrderIndependent = true;

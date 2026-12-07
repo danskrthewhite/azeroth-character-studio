@@ -145,11 +145,23 @@ identities and records its source build and full native selections.
 
 Human verifies Skin Color, Hair Style and both selection orders. The workflow's
 `single_option` input limits the Human case to Skin Color. Skyborne verifies
-one Hair Style alternate from the active Forever records. The shared assembler
+Swept and Falcon alongside the Flipped default from active Forever records. The shared assembler
 builds a temporary v1 catalog and checks distinct SHA-256 digests. The editor
 checks source-scoped identity, alternate pixels and exact default pixels on reset.
 An incompatible choice is reported as unavailable. Only a verified native option
 list with no alternates can establish a fixed appearance.
+
+For another verified alternative of the same option and build, append its native
+choice ID to the Skyborne matrix pack's `nativeChoices.additional` array:
+
+```json
+{"build":"1.60.1.71309","optionId":9022,"primary":60818,"additional":[60819]}
+```
+
+The first alternate keeps `variant-1`. Additional IDs use
+`choice-<optionId>-<choiceId>`, so reordering them preserves the catalog keys.
+The exact-choice probe rejects a different source build, unknown choices,
+duplicates and the active default.
 
 Keep the generated GLBs, temporary catalog and rendered images in the isolated
 runner. Only diagnostic metadata and test results are uploaded.

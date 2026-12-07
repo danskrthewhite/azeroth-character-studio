@@ -1,5 +1,24 @@
 // Injected into the pinned wowexport-batch runner, sharing its existing helpers.
 // Only runs inside the isolated developer-side exporter.
+function selectRequestedPlayableChoices(native, request) {
+  const {build, optionId, primary, additional} = request;
+  if (!build || native.sourceBuild !== build) {
+    throw new Error('Requested native choice build '+build+' differs from active build '+native.sourceBuild);
+  }
+  const option = native.options.find(option => option.id === optionId);
+  const original = native.defaults.find(choice => choice.optionID === optionId)?.choiceID;
+  if (!option || original === undefined) throw new Error('Unknown or inactive native option '+optionId);
+  if (!Array.isArray(additional)) throw new Error('Additional native choices must be an array');
+  const ids = [primary,...additional];
+  if (new Set(ids).size !== ids.length) throw new Error('Duplicate requested native choice for option '+optionId);
+  return ids.map(id => {
+    if (id === original) throw new Error('Requested choice '+id+' is the native default for option '+optionId);
+    const choice = option.choices.find(choice => choice.id === id);
+    if (!choice) throw new Error('Unknown native choice '+id+' for option '+optionId);
+    return {label:option.label, optionID:optionId, original, alternate:id, choiceName:choice.label};
+  });
+}
+
 const export_playable = async (job, result) => {
   const state = core.view;
   Object.assign(state.config, {
@@ -91,6 +110,11 @@ const export_playable = async (job, result) => {
         pivot:Array.from(bone.pivot ?? []), parent:bone.parentBone ?? bone.parent,
         key:bone.keyBoneId ?? bone.keyBoneID}));
     }
+    const configured = pack?.nativeChoices;
+    const declared = configured && selectRequestedPlayableChoices(customization, configured);
+    if (declared && (requested.length !== 1 || requested[0] !== declared[0].label)) {
+      throw new Error('Exact choice requests require the matching single native option');
+    }
     metadata.push(customization);
     const saveMetadata = () => fs.writeFileSync(path.join(job.export_dir, 'customization-metadata.json'), JSON.stringify(metadata, null, 2));
     saveMetadata();
@@ -150,7 +174,7 @@ const export_playable = async (job, result) => {
     if (typeof ctx.update_choice_for_option !== 'function') throw new Error('Native selection adapter unavailable');
 
     const defaults = new Map(customization.defaults.map(c => [c.optionID, c.choiceID]));
-    const targets = requested.map(label => {
+    const targets = declared ? [declared[0]] : requested.map(label => {
       const option = customization.options.find(o => o.label === label);
       const original = defaults.get(option?.id);
       const alternate = option?.choices.find(c => c.id !== original);
@@ -162,6 +186,15 @@ const export_playable = async (job, result) => {
       id:'variant-' + (index + 1), name:target.label, selected:[target]
     }));
     if (targets.length === 2) cases.push({id:'combined', name:'Combined native choices', selected:targets});
+
+    if (declared) {
+      customization.additionalCases = declared.slice(1).map(target => ({
+        id:'choice-' + target.optionID + '-' + target.alternate,
+        name:target.choiceName,
+        selected:[target]
+      }));
+      cases.push(...customization.additionalCases);
+    }
 
     const readChoices = () => state.chrCustActiveChoices.map(c => ({optionID:c.optionID, choiceID:c.choiceID}));
     for (const {id, name, selected} of cases) {
