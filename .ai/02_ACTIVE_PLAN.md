@@ -9,7 +9,13 @@
 - [x] Local character preset validation and storage helpers. NPC Studio browsing, animation and PNG capture are present on PR #10.
 - [x] Automated component and browser checks. Project records prior Android and Windows prototype builds.
 
-## Active Sprint — verify one authentic Retail weapon on Skyborne
+## Active Sprint — independently verify Skyborne weapon alignment
+
+1. [ ] In tools/asset-probe/prepare_skyborne_weapon.py preserve the original native attachment positions and their coordinate frame for points 1 and 26 in the runner-local evidence. Source them from customization-metadata.json independently of the compiled equipment manifest. Verify the gated fixture includes both points, native bone indices and the tested body/build.
+2. [ ] In tools/asset-probe/render-smoke.cjs compare the actual weapon world origin against that native point transformed by the animated joint and inverse bind matrix, accounting for the exported character frame. Retain the existing pixel, pose and saved-reference checks. Verify with `node --check tools/asset-probe/render-smoke.cjs` and the authentic browser job at two frozen samples and during Walk.
+3. [ ] In .github/workflows/asset-probe.yml or the existing smoke helper, exercise a runner-local negative control by perturbing one attachment offset while keeping the native evidence fixed. Require the alignment assertion to detect that specific error and the unmodified case to pass for both poses. Run the gated Skyborne job and `npm run check && npm run build`. Log measured distances, tolerance and the run ID.
+
+## Previous sprint — verify one authentic Retail weapon on Skyborne
 
 1. [x] Inspect origin/feature/native-item-extraction and the playable probe. In tools/asset-probe/ and .github/workflows/asset-probe.yml, export one verified Retail weapon and the target Skyborne body. Inventory the Skyborne bones, attachment nodes and transforms for drawn and sheathed poses separately. Record client build, body ID and exact weapon reference. Run the gated extraction job. Obtain the matching Blood Elf reference data for any missing attachment.
 2. [x] Assemble runner-local catalogs using the existing manifest contracts. Use the Skyborne bone and attachment transform wherever present. For a missing bone or attachment, use the corresponding Blood Elf hierarchy and transform as a reference to map the pose onto the Skyborne skeleton. Record each pose’s native or reference-derived mapping. Verify alignment on the animated Skyborne body in tools/asset-probe/render-smoke.cjs; flag an unresolved pose individually and continue testing supported poses. Keep game binaries and images runner-local.
@@ -148,6 +154,8 @@ Final GitHub asset probe run 47726171911 and independent feature checks run 4772
 
 ## Astra QA Verdict
 
-PASS on implementation a01da29 and handoff 69d8ebe. The gated Human Type 1 run on Retail 12.1.7.71319 assembled four distinct complete appearances. Both Skin Color/Hair Style orders reached the same combined selection and canvas pixels at a fixed pose. Each reset restored the original pixels. Coverage is one body and two specific alternate choices.
+PARTIAL PASS on 63efaba, handoff 8d34e0a. The gated probe supports native drawn and sheathed placement, Walk movement, visible weapon pixels, hide/restore and exact outfit identity on the recorded Skyborne Type 1 and Retail sword. Both points exist on Skyborne. Blood Elf reference data was unnecessary. The code only changes extraction and QA tooling.
 
-ASTRA reviewed the assembly and browser assertions, reran probe syntax checks, all 45 unit tests and the production build. Verified successful implementation runs 47714384105 and 47714384149 and final handoff check 47715738146. No blocking findings.
+Correction required for the zero anchor-error claim. In render-smoke.cjs, measure() transforms object.position by its parent matrix and compares it with the same object's world origin. Both calculations share the installed offset. The separate checks against the compiled manifest verify the renderer used that offset, but a coordinate conversion error could still pass. Keep the historical execution log and resolve the three tasks above before expanding fit coverage.
+
+ASTRA reran all 45 tests, the production build and probe syntax checks. GitHub implementation runs 47726171911 and 47726171856 and handoff run 47806790112 passed. Authentic assets were exercised in CI.
