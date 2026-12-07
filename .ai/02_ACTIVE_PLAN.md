@@ -9,7 +9,13 @@
 - [x] Local character preset validation and storage helpers. NPC Studio browsing, animation and PNG capture are present on PR #10.
 - [x] Automated component and browser checks. Project records prior Android and Windows prototype builds.
 
-## Active Sprint — add a second playable race through the customization pipeline
+## Active Sprint — add one requested Skyborne hairstyle cumulatively
+
+1. [ ] In tools/asset-probe/playable-runner.js and .github/workflows/asset-probe.yml let a pack request additional choices for one native option by ID. Use the existing selection/export path. Check build, option membership and full resulting selection; reject unknown, duplicate or default requests clearly. Preserve existing Human combined cases and Skyborne appearance IDs. Verify with `node --check tools/asset-probe/playable-runner.js` and an invalid-choice fixture.
+2. [ ] Request Falcon (60819) alongside Swept (60818) for Forever Skyborne 95/218, Hair Style 9022. In .github/workflows/asset-probe.yml assemble default, existing alternate and additional choice through tools/assemble-character-catalog.mjs. Use a stable additional appearance ID independent of list order. In the gated job verify exact native selections, distinct digests and continuity of prior IDs/choices. Report any changed build or incompatible record.
+3. [ ] In tools/asset-probe/render-smoke.cjs select Swept and Falcon and reset to Flipped through the normal editor. Verify the three distinct frames at fixed pose, exact reset and correct source/body/choice, including on fresh load. In ASSETS.md show the data change for adding the next verified choice. Run `node --check tools/asset-probe/render-smoke.cjs`, `npm run check && npm run build` and the full authentic matrix. Keep assets runner-local.
+
+## Previous sprint — add a second playable race through the customization pipeline
 
 1. [x] In .github/workflows/asset-probe.yml and tools/asset-probe/playable-runner.js replace the customization path’s Human-only identity checks and emitted labels with explicit requested pack identity checked against the exported product, native race and body. Reuse existing catalog keys and tools/assemble-character-catalog.mjs. Keep current Human URLs/IDs and the Skyborne weapon job compatible. Verify with `node --check tools/asset-probe/playable-runner.js` and the existing Human matrix case.
 2. [x] Add a gated High Order Skyborne Type 1 customization case to .github/workflows/asset-probe.yml using the same pipeline. Inspect Forever race 95/body 218 records for one visible native choice. Export and assemble default and alternate when available, retaining source build, full selections and distinct digests. If only a fixed appearance is evidenced, verify that record and document the limitation. An extraction failure is a blocker, not evidence of a fixed appearance. Keep exports runner-local.
@@ -197,8 +203,6 @@ No blockers. Skyborne customization coverage is one body and the recorded altern
 
 ## Astra QA Verdict
 
-PASS on bcc13c7, reviewed at 5ad5ae2. Diagnostic job 146637791668 isolated a two-pixel eye-region mismatch to swapped opaque draws. The stable-order control removed it. The final change stabilizes default-order opaque model meshes on load. The probe still requires exact resets and changed alternate frames. The ordering applies model-wide; performance on complex models remains unmeasured.
+PASS on eaa0525, handoff 01434f0. Reviewed exporter, assembly, editor assertions and ASSETS.md. The shared path checks requested product, race and body before assigning pack identity. GitHub matrix 47842377588 passed: Human 146709115517 retained both selection orders and exact resets; Skyborne 146709115541 changed Hair Style 9022 from Flipped 60817 to Swept 60818 and reset exactly on two loads; weapon 146709114918 retained its negative control and outfit restore. Skyborne coverage is two rendered appearances among 25 listed hairstyle choices for one body. Fixed-only behavior was not exercised by these jobs.
 
-Authentic matrix 47823251484 passed. Human job 146642898455 verified both selection orders on each of two fresh loads and all four resets. Skyborne job 146642897882 retained native drawn/sheathed alignment, negative control and outfit restore. Implementation checks 47823251454 and 47823251349, and final handoff check 47828849601 passed. ASTRA reran all 45 tests, the production build and probe syntax check.
-
-Next scope addresses a verified maintenance issue: the native customization pack builder currently embeds Human identity in its validation and output. Reuse the same path for a second race; no separate race-specific builder or app UI is needed.
+ASTRA reran both probe syntax checks, all 45 tests and the production build. Independent implementation check 47842377548 and final handoff check 47847289618 passed. No blocking finding for the tested cases. The exporter currently chooses the first alternate and assembly expects numbered cases. Extend those existing paths once for exact requested choices to avoid a new branch per hairstyle.

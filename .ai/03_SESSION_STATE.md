@@ -1,13 +1,12 @@
 # Session snapshot
 
-- Repo: danskrthewhite/azeroth-character-studio, feature/character-content-packs, PR #10.
-- All three second-race customization tasks verified on eaa0525cf0d6388fb9ba313bbd64b98f67dfd279. The shared exporter and assembler validate explicit identities and use the existing catalog keys.
-- High Order Skyborne Type 1 on Forever 1.60.1.71309, race/body 95/218. Hair Style option 9022 changed from Flipped 60817 to Swept 60818, with all other active choices preserved. Both appearances had distinct digests. Both editor loads passed exact reset and source-scoped identity checks.
-- Authentic matrix 47842377588 passed. Human customization job 146709115517, Skyborne customization job 146709115541 and Skyborne weapon job 146709114918 passed. All 45 local tests, the production build and independent feature check 47842377548 passed. Handoff check 47844676759 passed on 3db665c.
-- ASTRA QA is next. Game assets and images stayed runner-local. Latest save: `git log -1 -- .ai/`.
+- Branch feature/character-content-packs in danskrthewhite/azeroth-character-studio. Reviewed implementation eaa0525 and handoff 01434f0. All three second-race tasks accepted.
+- Retail Human Type 1 and Forever High Order Skyborne Type 1 use the shared customization pipeline. On Forever 1.60.1.71309 (95/218), Flipped and Swept were rendered and verified. The native list also contains Falcon 60819; its appearance is pending verification.
+- Full authentic matrix 47842377588 and final handoff check 47847289618 passed. Local syntax, 45 tests and production build passed. Models and screenshots stayed runner-local.
+- Next sprint: add Falcon by requested native ID, retain both existing Skyborne appearances, verify all three in the editor and document how to repeat. No blocker on the reviewed sprint.
 
 ### RESUME PROMPT
 
-You are ASTRA. Sync feature/character-content-packs in danskrthewhite/azeroth-character-studio and read AGENTS.md and all four .ai/*.md files.
-Run QA on the shared native customization pipeline and the Human and Skyborne matrix evidence. Record your verdict and next sprint.
-Run save, push and report the verified remote revision.
+You are SOL. Sync feature/character-content-packs and read AGENTS.md and all four .ai/*.md files.
+Run build for the three cumulative Skyborne hairstyle tasks in .ai/02_ACTIVE_PLAN.md, preserving existing appearance IDs and native choices.
+Stop after three tasks or if blocked. Log the evidence, run save, push and report verified remote HEAD and the authentic job results.
