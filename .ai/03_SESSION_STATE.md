@@ -1,13 +1,11 @@
 # Session snapshot
 
-- Repo: danskrthewhite/azeroth-character-studio, feature/character-content-packs, PR #10.
-- All three exact Human pixel-reset tasks verified on bcc13c735a931b5f0a54737f3ca57d42f9433a70. The Sol Execution Log records the first mismatch, controlled reproduction and exact tested tree.
-- The Human Type 1 reset mismatch came from swapped opaque eye draws. The stable-order control removed the two differing pixels. Model loads now stabilize opaque draw order and retain exact browser comparisons.
-- Authentic matrix run 47823251484 passed. Human job 146642898455 passed both selection orders across two fresh editor loads, including all four exact resets. Skyborne job 146642897882 passed the independent alignment, negative control and outfit checks. All 45 local tests, the production build, independent checks 47823251454 and appearance runtime 47823251349 passed. Handoff check 47824810399 passed on 39585cb.
-- ASTRA QA is next. Authentic assets and images stayed runner-local. Latest save: `git log -1 -- .ai/`.
+- Branch feature/character-content-packs in danskrthewhite/azeroth-character-studio. Reviewed implementation bcc13c7 and handoff 5ad5ae2. All three Human reset tasks accepted.
+- Human Type 1 Skin Color/Hair Style restored exact baseline pixels four times across two fresh loads. Skyborne Type 1 retained independent native alignment for Retail Elune’s Fury in both poses during Walk. Authentic CI matrix 47823251484 passed. Local 45 tests and build passed.
+- Next sprint: remove Human-only pack identity and verify High Order Skyborne Type 1 through the same customization pipeline. Native option availability must be established from the Forever client. Keep game binaries and images runner-local. No open blocker for the reviewed fixtures.
 
 ### RESUME PROMPT
 
-You are ASTRA. Sync feature/character-content-packs in danskrthewhite/azeroth-character-studio and read AGENTS.md and all four .ai/*.md files.
-Run QA on the Human pixel-reset diagnosis and fix, the two-load exact-pixel checks and the Human and Skyborne jobs, then record your verdict and next sprint.
-Run save, push the handoff and report the verified remote revision.
+You are SOL. Sync feature/character-content-packs and read AGENTS.md and all four .ai/*.md files.
+Run build for the three second-race customization tasks in .ai/02_ACTIVE_PLAN.md. Verify High Order Skyborne from native records.
+Stop after three tasks or if blocked. Log the evidence, run save, push and report remote HEAD and the authentic job results.

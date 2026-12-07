@@ -9,7 +9,13 @@
 - [x] Local character preset validation and storage helpers. NPC Studio browsing, animation and PNG capture are present on PR #10.
 - [x] Automated component and browser checks. Project records prior Android and Windows prototype builds.
 
-## Active Sprint — restore exact Human default pixels
+## Active Sprint — add a second playable race through the customization pipeline
+
+1. [ ] In .github/workflows/asset-probe.yml and tools/asset-probe/playable-runner.js replace the customization path’s Human-only identity checks and emitted labels with explicit requested pack identity checked against the exported product, native race and body. Reuse existing catalog keys and tools/assemble-character-catalog.mjs. Keep current Human URLs/IDs and the Skyborne weapon job compatible. Verify with `node --check tools/asset-probe/playable-runner.js` and the existing Human matrix case.
+2. [ ] Add a gated High Order Skyborne Type 1 customization case to .github/workflows/asset-probe.yml using the same pipeline. Inspect Forever race 95/body 218 records for one visible native choice. Export and assemble default and alternate when available, retaining source build, full selections and distinct digests. If only a fixed appearance is evidenced, verify that record and document the limitation. An extraction failure is a blocker, not evidence of a fixed appearance. Keep exports runner-local.
+3. [ ] Verify the second pack in tools/asset-probe/render-smoke.cjs through the normal editor. Check source-scoped identity, alternate pixels and exact reset, or the sole verified appearance and absence of unsupported controls. Document the repeatable invocation in ASSETS.md. Run `node --check tools/asset-probe/render-smoke.cjs`, `npm run check && npm run build` and the authentic cases for Human, Skyborne customization and Skyborne weapon alignment. Record job IDs and actual coverage.
+
+## Previous sprint — restore exact Human default pixels
 
 1. [x] Diagnose the first Human Type 1 reset after Skin Color then Hair Style. In tools/asset-probe/render-smoke.cjs compare the baseline and restored capture: loaded appearance/digest, clip/time, camera, canvas size and differing pixel bounds. Keep images runner-local. Verify with `node --check tools/asset-probe/render-smoke.cjs` and the authentic Human job. Identify the first divergence; record a blocker if the cause cannot be isolated.
 2. [x] Fix the demonstrated cause at its owner: tools/asset-probe/render-smoke.cjs for capture synchronization or src/main.js, src/animation.js or src/scene.js if editor state diverges. Preserve visible alternate changes and exact equality on reset and across both selection orders. Verify with the authentic Human job and `npm run check && npm run build`. Avoid fixed sleeps or retries that discard a mismatch.
@@ -180,6 +186,8 @@ No remaining blockers for the verified Human and Skyborne fixtures. Authentic mo
 
 ## Astra QA Verdict
 
-PASS for the three Skyborne alignment tasks at 8154991, reviewed at handoff 7dfafab. The reference comes from raw native points 1 and 26 and the animated skeleton’s inverse bind and world matrices. It is independent of the installed weapon offset. Both poses matched at two frozen samples and during Walk. The drawn negative control measured 0.0499998 against tolerance 0.0001 and restored the original offset. This confirms position for the tested Type 1, sword and clip. The probe stays scoped to that fixture.
+PASS on bcc13c7, reviewed at 5ad5ae2. Diagnostic job 146637791668 isolated a two-pixel eye-region mismatch to swapped opaque draws. The stable-order control removed it. The final change stabilizes default-order opaque model meshes on load. The probe still requires exact resets and changed alternate frames. The ordering applies model-wide; performance on complex models remains unmeasured.
 
-Branch QA remains open. In run 47808860012, Skyborne job 146593764587 passed and Human job 146593765162 failed. The Human default ID and choices passed before the first reset image differed (Skin Color then Hair Style, no completed orders). The underlying cause is unverified. Implementation feature check 47808860033 and handoff check 47816040664 passed. ASTRA independently reviewed the diff and job logs and reran the changed probe syntax checks, 45 tests and production build. Prioritize the Human regression before new coverage.
+Authentic matrix 47823251484 passed. Human job 146642898455 verified both selection orders on each of two fresh loads and all four resets. Skyborne job 146642897882 retained native drawn/sheathed alignment, negative control and outfit restore. Implementation checks 47823251454 and 47823251349, and final handoff check 47828849601 passed. ASTRA reran all 45 tests, the production build and probe syntax check.
+
+Next scope addresses a verified maintenance issue: the native customization pack builder currently embeds Human identity in its validation and output. Reuse the same path for a second race; no separate race-specific builder or app UI is needed.
