@@ -11,9 +11,9 @@
 
 ## Active Sprint — restore exact Human default pixels
 
-1. [ ] Diagnose the first Human Type 1 reset after Skin Color then Hair Style. In tools/asset-probe/render-smoke.cjs compare the baseline and restored capture: loaded appearance/digest, clip/time, camera, canvas size and differing pixel bounds. Keep images runner-local. Verify with `node --check tools/asset-probe/render-smoke.cjs` and the authentic Human job. Identify the first divergence; record a blocker if the cause cannot be isolated.
-2. [ ] Fix the demonstrated cause at its owner: tools/asset-probe/render-smoke.cjs for capture synchronization or src/main.js, src/animation.js or src/scene.js if editor state diverges. Preserve visible alternate changes and exact equality on reset and across both selection orders. Verify with the authentic Human job and `npm run check && npm run build`. Avoid fixed sleeps or retries that discard a mismatch.
-3. [ ] In tools/asset-probe/render-smoke.cjs exercise both selection orders again after a fresh editor load in the same Human job, comparing each reset to that load’s baseline. Reuse the existing scenario. Run the full .github/workflows/asset-probe.yml matrix on the final implementation and record passing Human, Skyborne and independent feature checks with revision and run IDs.
+1. [x] Diagnose the first Human Type 1 reset after Skin Color then Hair Style. In tools/asset-probe/render-smoke.cjs compare the baseline and restored capture: loaded appearance/digest, clip/time, camera, canvas size and differing pixel bounds. Keep images runner-local. Verify with `node --check tools/asset-probe/render-smoke.cjs` and the authentic Human job. Identify the first divergence; record a blocker if the cause cannot be isolated.
+2. [x] Fix the demonstrated cause at its owner: tools/asset-probe/render-smoke.cjs for capture synchronization or src/main.js, src/animation.js or src/scene.js if editor state diverges. Preserve visible alternate changes and exact equality on reset and across both selection orders. Verify with the authentic Human job and `npm run check && npm run build`. Avoid fixed sleeps or retries that discard a mismatch.
+3. [x] In tools/asset-probe/render-smoke.cjs exercise both selection orders again after a fresh editor load in the same Human job, comparing each reset to that load’s baseline. Reuse the existing scenario. Run the full .github/workflows/asset-probe.yml matrix on the final implementation and record passing Human, Skyborne and independent feature checks with revision and run IDs.
 
 ## Previous sprint — independently verify Skyborne weapon alignment
 
@@ -166,6 +166,15 @@ Implementation `81549910735febc9bbbcea6a6ecf035ae9ebdbcd` matches locally tested
 3. At the frozen drawn sample, a `+0.05` shift on local X produced distance `0.04999979929295172` against tolerance `0.0001` exported model units. The native reference stayed fixed and the alignment assertion rejected the shift. Both unmodified poses passed. A synthetic transformed-root test also measured `0` before perturbation and approximately `0.05` after. `npm run check && npm run build` passed all 45 tests and the build.
 
 GitHub independent checks run 47808860033 passed. The aggregate asset-probe run is red because companion Human job 146593765162 failed its default pixel-reset assertion. The Skyborne job passed and is scoped to High Order Type 1 and the exact Retail Elune's Fury appearance (`190093/69614/194795`, modifier `0`). Handoff check 47810176269 passed on 6590438.
+
+### Exact Human default pixels — 2026-12-07
+
+Implementation `bcc13c735a931b5f0a54737f3ca57d42f9433a70` matches the locally tested commit `60c67a2d89d30aa242de56e702276f7ce24d51c1`.
+1. `node --check tools/asset-probe/render-smoke.cjs` passed. Runs 47817327968 and 47818568589 reproduced a two-pixel mismatch in inclusive bounds `[502,160,503,163]`, maximum channel difference `31`, across the two selection orders. Both captures had the same default GLB digest `c796d5f3…`, native selections, paused Stand (ID 0 variation 0) at time 0, bone matrices, camera/world projection and 860×736 canvas at DPR 1. The direct WebGL readback had the same mismatch. In run 47821765945, Human job 146637791668 reproduced the first reset mismatch and showed opaque `Eyes1` and `EyeGlowB1` swapping draw order. A stable traversal-order control produced zero differing pixels.
+2. Model load now gives default-order opaque meshes stable traversal order while leaving transparent and transmissive meshes on their existing sort path. The probe retains exact PNG comparisons for visible alternates, combined order independence and each reset. All 45 tests and the production build passed.
+3. Full asset-probe run 47823251484 passed. Human job 146642898455 checked Skin Color → Hair Style and Hair Style → Skin Color in each of two fresh editor loads. Both combined frames matched exactly within each load, and all four resets matched their own baseline. Skyborne job 146642897882 passed both native weapon poses, its negative control and outfit restore. Independent feature run 47823251454 and appearance runtime run 47823251349 passed.
+
+No remaining blockers for the verified Human and Skyborne fixtures. Authentic models and images stayed runner-local.
 
 ## Astra QA Verdict
 

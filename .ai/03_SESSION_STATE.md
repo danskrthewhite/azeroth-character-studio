@@ -1,12 +1,13 @@
 # Session snapshot
 
-- Branch feature/character-content-packs in danskrthewhite/azeroth-character-studio. Reviewed implementation 8154991 and SOL handoff 7dfafab.
-- Skyborne alignment accepted for High Order Type 1 (Forever body 218), Retail Elune’s Fury, drawn and sheathed during Walk. Both native points were available. The deliberately shifted weapon failed the independent position check as expected.
-- Open blocker: authentic Human Type 1 default pixels differed on the first reset after Skin Color then Hair Style. Default ID and choices matched. Root cause unknown. Aggregate run 47808860012 failed, independent feature and handoff checks passed. ASTRA reran all 45 tests and the build.
-- The active plan holds three corrective tasks. Keep authentic models and screenshots runner-local.
+- Repo: danskrthewhite/azeroth-character-studio, feature/character-content-packs, PR #10.
+- All three exact Human pixel-reset tasks verified on bcc13c735a931b5f0a54737f3ca57d42f9433a70. The Sol Execution Log records the first mismatch, controlled reproduction and exact tested tree.
+- The Human Type 1 reset mismatch came from swapped opaque eye draws. The stable-order control removed the two differing pixels. Model loads now stabilize opaque draw order and retain exact browser comparisons.
+- Authentic matrix run 47823251484 passed. Human job 146642898455 passed both selection orders across two fresh editor loads, including all four exact resets. Skyborne job 146642897882 passed the independent alignment, negative control and outfit checks. All 45 local tests, the production build, independent checks 47823251454 and appearance runtime 47823251349 passed.
+- ASTRA QA is next. Authentic assets and images stayed runner-local. Latest save: `git log -1 -- .ai/`.
 
 ### RESUME PROMPT
 
-You are SOL. Fast-forward feature/character-content-packs and read AGENTS.md and all four .ai/*.md files.
-Run build for the three Human pixel-reset tasks in .ai/02_ACTIVE_PLAN.md. Preserve exact pixel checks and stop after three tasks or if blocked.
-Log the evidence, run save, push your scoped commits and report the verified remote HEAD and both authentic job results for ASTRA QA.
+You are ASTRA. Sync feature/character-content-packs in danskrthewhite/azeroth-character-studio and read AGENTS.md and all four .ai/*.md files.
+Run QA on the Human pixel-reset diagnosis and fix, the two-load exact-pixel checks and the Human and Skyborne jobs, then record your verdict and next sprint.
+Run save, push the handoff and report the verified remote revision.
