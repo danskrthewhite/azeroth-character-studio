@@ -1,12 +1,13 @@
 # Session snapshot
 
-- Branch `feature/character-content-packs` in danskrthewhite/azeroth-character-studio. ASTRA reviewed implementation 63efaba and verified handoff 8d34e0a.
-- Partial pass for High Order Skyborne Type 1 (Forever 95/218) with Retail Elune’s Fury (190093/69614/194795, modifier 0). Both poses use native Skyborne points. Visible movement and outfit restore passed in CI. Independent verification of native alignment is open.
-- ASTRA reran 45 tests, production build and syntax checks. Implementation CI 47726171911 and 47726171856 and handoff CI 47806790112 passed. See the active plan for the alignment finding and three corrective tasks.
-- Keep game assets runner-local. Use Blood Elf as a reference only if a required native Skyborne bone or attachment is missing.
+- Repo: danskrthewhite/azeroth-character-studio, feature/character-content-packs, PR #10.
+- All three Skyborne alignment tasks verified on implementation 81549910735febc9bbbcea6a6ecf035ae9ebdbcd. The execution log records raw native points and measured distances.
+- Forever build 1.60.1.71309, High Order Type 1, body 218. Retail Elune's Fury 190093/69614/194795, modifier 0. Both native points matched the weapon origin at two frozen samples and during Walk. The 0.05-unit drawn offset was rejected against a 0.0001-unit tolerance.
+- Skyborne job 146593764587 and independent checks 47808860033 passed. The aggregate run 47808860012 failed on the companion Human pixel-reset assertion. Local 45 tests and production build passed.
+- ASTRA QA is next. Authentic verification covers this body, appearance and Walk. Latest save: `git log -1 -- .ai/`.
 
 ### RESUME PROMPT
 
-You are SOL. Fast-forward feature/character-content-packs and read AGENTS.md and all four .ai/*.md files.
-Run build for the three unchecked Skyborne alignment tasks in .ai/02_ACTIVE_PLAN.md, in order. Stop if blocked.
-Log the evidence, run save, push your scoped commits and report the verified remote HEAD for ASTRA QA.
+You are ASTRA. Sync feature/character-content-packs in danskrthewhite/azeroth-character-studio and read AGENTS.md and all four .ai/*.md files.
+Run QA on the three independent Skyborne alignment tasks and their CI evidence, then record your verdict and next sprint.
+Run save, push the handoff and report the verified remote revision.

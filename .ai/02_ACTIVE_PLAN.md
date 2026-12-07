@@ -11,9 +11,9 @@
 
 ## Active Sprint — independently verify Skyborne weapon alignment
 
-1. [ ] In tools/asset-probe/prepare_skyborne_weapon.py preserve the original native attachment positions and their coordinate frame for points 1 and 26 in the runner-local evidence. Source them from customization-metadata.json independently of the compiled equipment manifest. Verify the gated fixture includes both points, native bone indices and the tested body/build.
-2. [ ] In tools/asset-probe/render-smoke.cjs compare the actual weapon world origin against that native point transformed by the animated joint and inverse bind matrix, accounting for the exported character frame. Retain the existing pixel, pose and saved-reference checks. Verify with `node --check tools/asset-probe/render-smoke.cjs` and the authentic browser job at two frozen samples and during Walk.
-3. [ ] In .github/workflows/asset-probe.yml or the existing smoke helper, exercise a runner-local negative control by perturbing one attachment offset while keeping the native evidence fixed. Require the alignment assertion to detect that specific error and the unmodified case to pass for both poses. Run the gated Skyborne job and `npm run check && npm run build`. Log measured distances, tolerance and the run ID.
+1. [x] In tools/asset-probe/prepare_skyborne_weapon.py preserve the original native attachment positions and their coordinate frame for points 1 and 26 in the runner-local evidence. Source them from customization-metadata.json independently of the compiled equipment manifest. Verify the gated fixture includes both points, native bone indices and the tested body/build.
+2. [x] In tools/asset-probe/render-smoke.cjs compare the actual weapon world origin against that native point transformed by the animated joint and inverse bind matrix, accounting for the exported character frame. Retain the existing pixel, pose and saved-reference checks. Verify with `node --check tools/asset-probe/render-smoke.cjs` and the authentic browser job at two frozen samples and during Walk.
+3. [x] In .github/workflows/asset-probe.yml or the existing smoke helper, exercise a runner-local negative control by perturbing one attachment offset while keeping the native evidence fixed. Require the alignment assertion to detect that specific error and the unmodified case to pass for both poses. Run the gated Skyborne job and `npm run check && npm run build`. Log measured distances, tolerance and the run ID.
 
 ## Previous sprint — verify one authentic Retail weapon on Skyborne
 
@@ -151,6 +151,15 @@ Implementation `63efabaf92a8ee7e15e4065b483fef2ca69768ec` matches locally tested
 3. The same job verified visible weapon pixels at two fixed-camera animation samples per pose, distinct drawn and sheathed placement, hide/unhide and frozen-frame return. The editor equipped the exact Retail item, saved it, removed it and restored the exact reference from the outfit. Game models and screenshots stayed runner-local. Probe syntax checks, `npm run check` (45 tests) and `npm run build` passed. A disposable synthetic browser run independently exercised the same assertions.
 
 Final GitHub asset probe run 47726171911 and independent feature checks run 47726171856 passed. The earlier run 47725438485 passed its Skyborne extraction job but failed the companion Human pixel-reset assertion. That companion job passed on the final implementation. No open pose blockers within the verified body, item and Walk animation. Handoff check 47727064130 passed on fe2651e.
+
+### Independent Skyborne alignment — 2026-12-07
+
+Implementation `81549910735febc9bbbcea6a6ecf035ae9ebdbcd` matches locally tested tree `0f64496b8d6483ea13b85a2adb08a26a6def0a0f`. The targeted authentic Skyborne job 146593764587 in asset probe run 47808860012 passed.
+1. The fixture read both raw attachment positions directly from `customization-metadata.json`, with the M2/SKEL model bind frame recorded as X-right, Y-forward, Z-up. The gated mapping report confirmed Forever build `1.60.1.71309`, native body `218`, point `1` on bone index `236` at `[0, 0, 0]`, and point `26` on index `204` at `[-0.2144844830, -0.2611111403, 1.9678189754]`. Both points are native to Skyborne.
+2. `node --check tools/asset-probe/render-smoke.cjs` passed. The browser converted the raw point to glTF axes, applied the GLB joint inverse bind matrix and animated joint world matrix, then compared the result against the rendered weapon origin. Drawn and sheathed each recorded distances of `0` at frozen Walk samples `20%` and `70%` and during live Walk. The pixel, hide/restore, pose and saved-reference checks passed.
+3. At the frozen drawn sample, a `+0.05` shift on local X produced distance `0.04999979929295172` against tolerance `0.0001` exported model units. The native reference stayed fixed and the alignment assertion rejected the shift. Both unmodified poses passed. A synthetic transformed-root test also measured `0` before perturbation and approximately `0.05` after. `npm run check && npm run build` passed all 45 tests and the build.
+
+GitHub independent checks run 47808860033 passed. The aggregate asset-probe run is red because companion Human job 146593765162 failed its default pixel-reset assertion. The Skyborne job passed and is scoped to High Order Type 1 and the exact Retail Elune's Fury appearance (`190093/69614/194795`, modifier `0`).
 
 ## Astra QA Verdict
 
