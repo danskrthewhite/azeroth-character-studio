@@ -18,6 +18,16 @@ async function humanFrameState(page) {
   });
 }
 
+async function humanFramebuffer(page) {
+  const png = await page.evaluate(() => {
+    const {view} = window.readHumanProbe();
+    // Read the same WebGL canvas synchronously after a completed draw.
+    view.renderer.render(view.scene,view.camera);
+    return view.renderer.domElement.toDataURL();
+  });
+  return Buffer.from(png.split(',')[1],'base64');
+}
+
 async function compareHumanPixels(page, baseline, restored) {
   return page.evaluate(async ([first,second]) => {
     async function read(base64) {
@@ -276,6 +286,7 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
             await waitForAppearance('default');
             const defaultImage = await capturePose();
             const baselineState = await humanFrameState(page);
+            const baselineFramebuffer = await humanFramebuffer(page);
             let combinedImage;
             const orders = targets.length === 2 ? [[0,1],[1,0]] : [[0]];
             for (const order of orders) {
@@ -296,6 +307,7 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
               const restoredImage = await capturePose();
               if (!defaultImage.equals(restoredImage)) {
                 const restoredState = await humanFrameState(page);
+                const restoredFramebuffer = await humanFramebuffer(page);
                 const {bones:beforeBones,...baseline} = baselineState;
                 const {bones:afterBones,...restored} = restoredState;
                 const digest = state => body.appearances.find(a=>a.id===state.displayedPlayable.appearanceId)?.sha256;
@@ -304,7 +316,8 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
                   baseline:{...baseline,verifiedDigest:digest(baseline)},
                   restored:{...restored,verifiedDigest:digest(restored)},
                   bonesEqual:beforeBones.length===afterBones.length && beforeBones.every((value,index)=>value===afterBones[index]),
-                  pixels:await compareHumanPixels(page,defaultImage,restoredImage)
+                  pixels:await compareHumanPixels(page,defaultImage,restoredImage),
+                  framebuffer:await compareHumanPixels(page,baselineFramebuffer,restoredFramebuffer)
                 };
                 throw new Error('Native default appearance did not restore exactly');
               }
