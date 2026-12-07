@@ -174,6 +174,8 @@ Implementation `bcc13c735a931b5f0a54737f3ca57d42f9433a70` matches the locally te
 2. Model load now gives default-order opaque meshes stable traversal order while leaving transparent and transmissive meshes on their existing sort path. The probe retains exact PNG comparisons for visible alternates, combined order independence and each reset. All 45 tests and the production build passed.
 3. Full asset-probe run 47823251484 passed. Human job 146642898455 checked Skin Color → Hair Style and Hair Style → Skin Color in each of two fresh editor loads. Both combined frames matched exactly within each load, and all four resets matched their own baseline. Skyborne job 146642897882 passed both native weapon poses, its negative control and outfit restore. Independent feature run 47823251454 and appearance runtime run 47823251349 passed.
 
+GitHub handoff check 47824810399 passed on 39585cb.
+
 No remaining blockers for the verified Human and Skyborne fixtures. Authentic models and images stayed runner-local.
 
 ## Astra QA Verdict
