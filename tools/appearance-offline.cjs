@@ -233,6 +233,9 @@ async function verifyOfflineAppearance(race, body, viewport, {
       assert.ok(color.matches,'Expected the ' + (channel===0?'red':'blue') + ' synthetic model: ' + JSON.stringify(color));
     };
     if (launchApp) await expectColor(original,0);
+    const originalFrame = await session.frameDigest?.(canvas);
+    if (originalFrame) assert.ok(originalFrame.redPixels > originalFrame.width*originalFrame.height/400,
+      'Expected red model pixels in the original WebGL frame: ' + JSON.stringify(originalFrame));
     const alternates = [];
     if (body.customization) await page.locator('#native-customization summary').click();
     const variants = appearances.slice(1);
@@ -262,7 +265,14 @@ async function verifyOfflineAppearance(race, body, viewport, {
       else await page.locator('#appearance').selectOption(baseline.id);
       await waitForModel(page,baseline);
       await measure(baseline,'reset');
-      assert.ok(original.equals(await capture()), 'Offline reset must restore exact baseline pixels');
+      const restored = await capture();
+      if (originalFrame) {
+        await expectColor(restored,0);
+        assert.deepEqual(await session.frameDigest(canvas), originalFrame,
+          'Offline reset must restore exact WebGL pixels');
+      } else {
+        assert.ok(original.equals(restored), 'Offline reset must restore exact baseline pixels');
+      }
     }
     let fidelity;
     let retained;

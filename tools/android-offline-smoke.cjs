@@ -106,8 +106,23 @@ async function run(apk) {
       },{png:screen.toString('base64'),rect:{...rect,x:rect.x+viewOrigin.x,y:rect.y+viewOrigin.y}});
       return Buffer.from(clipped,'base64');
     };
+    const frameDigest = canvas => canvas.evaluate(async element => {
+      // Read the same drawing buffer submitted by the app's animation loop,
+      // before Android composites the WebView and its transient UI surfaces.
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const gl = element.getContext('webgl2');
+      const {drawingBufferWidth:width,drawingBufferHeight:height} = gl;
+      const pixels = new Uint8Array(width*height*4);
+      gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256',pixels));
+      let redPixels = 0;
+      for (let i=0;i<pixels.length;i+=4) {
+        if (pixels[i+3] && pixels[i] > 45 && pixels[i] > Math.max(pixels[i+1],pixels[i+2])*2) redPixels++;
+      }
+      return {width,height,redPixels,sha256:Array.from(digest,byte=>byte.toString(16).padStart(2,'0')).join('')};
+    });
     return {
-      page,android,pid:webView.pid(),close:forceStop,capture,
+      page,android,pid:webView.pid(),close:forceStop,capture,frameDigest,
       ...(phase === 'offline' ? {providerRequests:()=>attempts.slice()} : {}),
     };
   };
