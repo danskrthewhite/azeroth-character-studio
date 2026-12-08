@@ -13,7 +13,7 @@ const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swif
 
 async function verifyOfflineAppearance(race, body, viewport, {
   verifyStorageLoss = false, profileLoads = false, deferAnimations = false,
-  launchDesktop, assetsDir = 'public/assets',
+  launchApp, afterProviderStop, assetsDir = 'public/assets',
 } = {}) {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'acs-offline-'));
   let session;
@@ -65,7 +65,7 @@ async function verifyOfflineAppearance(race, body, viewport, {
     const hostUrl = 'https://127.0.0.1:' + host.address().port;
     const profile = path.join(temp,'profile');
     const launch = async phase => {
-      if (launchDesktop) return launchDesktop({profile,cert,args,phase,temp});
+      if (launchApp) return launchApp({profile,cert,args,phase,temp,hostUrl});
       const context = await chromium.launchPersistentContext(profile, {
         viewport, hasTouch:viewport.width < 700, ignoreHTTPSErrors:true, args,
         executablePath:process.env.ACS_CHROMIUM || undefined,
@@ -77,7 +77,7 @@ async function verifyOfflineAppearance(race, body, viewport, {
       await page.waitForFunction(name => {
         const status = document.querySelector('#status').textContent;
         return status.startsWith(name + ' · ') || status.startsWith('Model load failed:');
-      }, statusName(appearance), {timeout:launchDesktop ? 20000 : 180000});
+      }, statusName(appearance), {timeout:launchApp ? 20000 : 180000});
       assert.ok((await page.locator('#status').textContent()).startsWith(statusName(appearance) + ' · '),
         await page.locator('#status').textContent());
       assert.equal(await page.locator('#race').inputValue(),race.id);
@@ -102,7 +102,7 @@ async function verifyOfflineAppearance(race, body, viewport, {
     const onlineSession = session;
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    if (!launchDesktop) await page.goto(appUrl);
+    if (!launchApp) await page.goto(appUrl);
     const storage = await page.evaluate(async () => ({
       protocol:location.protocol, secureContext:isSecureContext,
       cacheStorage:await globalThis.caches?.open('acs-offline-character-v1').then(() => true, error => error.message),
@@ -137,15 +137,16 @@ async function verifyOfflineAppearance(race, body, viewport, {
     }
     await session.close();
     session = null;
-    if (launchDesktop) assert.ok((await onlineSession.providerRequests(hostUrl)).includes(hostUrl + '/model-1.glb'),
+    if (onlineSession.providerRequests) assert.ok((await onlineSession.providerRequests(hostUrl)).includes(hostUrl + '/model-1.glb'),
       'The first process network log must include the installed alternate');
     host.closeAllConnections();
     await new Promise(resolve => host.close(resolve));
+    await afterProviderStop?.(hostUrl);
 
     let startedAt = performance.now();
     session = await launch('offline');
     page = session.page;
-    if (launchDesktop) assert.notEqual(session.pid,onlineSession.pid,'The restarted editor must be a new process');
+    if (launchApp) assert.notEqual(session.pid,onlineSession.pid,'The restarted editor must be a new process');
     page.on('pageerror', error => errors.push(error.message));
     const offlineRequests = [];
     page.on('request', request => {
@@ -177,7 +178,7 @@ async function verifyOfflineAppearance(race, body, viewport, {
         }));
       };
     }, deferAnimations);
-    if (!launchDesktop) {
+    if (!launchApp) {
       startedAt = performance.now();
       await page.goto(appUrl);
     }
@@ -188,7 +189,7 @@ async function verifyOfflineAppearance(race, body, viewport, {
     const canvas = page.locator('#stage canvas');
     const capture = async () => {
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      return canvas.screenshot();
+      return session.capture ? session.capture(canvas) : canvas.screenshot();
     };
     const timings = [];
     const measure = async (appearance, run) => {
@@ -220,7 +221,7 @@ async function verifyOfflineAppearance(race, body, viewport, {
       image.close();
       return [...context.getImageData(canvas.width>>1,canvas.height>>1,1,1).data];
     },frame.toString('base64'));
-    if (launchDesktop) {
+    if (launchApp) {
       const [red,green,blue] = await centerPixel(original);
       assert.ok(red > Math.max(green,blue)*2,'Expected the red synthetic model at the center pixel');
     }
@@ -242,7 +243,7 @@ async function verifyOfflineAppearance(race, body, viewport, {
       const repeat = index >= variants.length;
       await measure(appearance,repeat ? 'repeat' : 'first');
       const frame = await capture();
-      if (launchDesktop) {
+      if (launchApp) {
         const [red,green,blue] = await centerPixel(frame);
         assert.ok(blue > Math.max(red,green)*2,'Expected the blue synthetic model at the center pixel');
       }
@@ -306,16 +307,21 @@ async function verifyOfflineAppearance(race, body, viewport, {
     }
     assert.deepEqual(errors,[]);
     const localBrowser = await page.evaluate(() => navigator.userAgent);
-    const desktop = session.desktop;
-    if (launchDesktop) {
+    const {desktop,android} = session;
+    const measuredViewport = android
+      ? await page.evaluate(() => ({width:innerWidth,height:innerHeight,dpr:devicePixelRatio}))
+      : viewport;
+    let providerAttempts;
+    if (session.providerRequests) {
       const completedSession = session;
       await session.close();
       session = null;
-      assert.deepEqual(await completedSession.providerRequests(hostUrl),[],
-        'Provider traffic observed in the restarted process network log');
+      const attempts = await completedSession.providerRequests(hostUrl);
+      providerAttempts = attempts.length;
+      assert.deepEqual(attempts,[],'Provider traffic observed after the restart');
     }
-    return {viewport,platform:os.platform()+' '+os.release()+' '+os.arch(),browser:localBrowser,
-      storage, ...(desktop ? {desktop,fullRestart:true} : {}),
+    return {viewport:measuredViewport,platform:os.platform()+' '+os.release()+' '+os.arch(),browser:localBrowser,
+      storage, ...(launchApp ? {desktop,android,fullRestart:true,providerAttempts} : {}),
       modelBytes,metadataBytes,storedBytes:modelBytes + metadataBytes,firstFrameMs:timings[0].inputToFrameMs,
       alternateFrameMs:Object.fromEntries(timings.filter(timing=>timing.run==='first').map(timing=>[timing.name,timing.inputToFrameMs])),
       ...(profileLoads ? {timings,retained,fidelity,firstWalkMs} : {}),

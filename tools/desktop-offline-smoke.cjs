@@ -15,7 +15,7 @@ async function run() {
   if (executablePath) await fs.access(executablePath);
   const localArgs = process.platform === 'linux' && !process.env.DISPLAY
     ? ['--headless','--ozone-platform=headless'] : [];
-  const launchDesktop = async ({profile, cert, args, phase, temp}) => {
+  const launchApp = async ({profile, cert, args, phase, temp}) => {
     const netLog = path.join(temp,phase + '-netlog.json');
     const key = new X509Certificate(cert).publicKey.export({type:'spki',format:'der'});
     const pin = createHash('sha256').update(key).digest('base64');
@@ -64,7 +64,7 @@ async function run() {
     const assetsDir = path.join(fixture,'public','assets');
     const {races:[race]} = JSON.parse(await fs.readFile(path.join(assetsDir,'manifest.json'),'utf8'));
     const result = await verifyOfflineAppearance(race,race.bodies[0],{width:1280,height:850},{
-      launchDesktop,assetsDir,verifyStorageLoss:true,
+      launchApp,assetsDir,verifyStorageLoss:true,
     });
     console.log(JSON.stringify({fixture:'synthetic',...result}));
   } finally {

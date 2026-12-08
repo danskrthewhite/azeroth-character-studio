@@ -2,6 +2,7 @@ name: Prototype builds
 on:
   push:
     branches: [main, feature/character-content-packs]
+    paths-ignore: ["**/*.md"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,8 +11,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   android:
-    if: github.ref_name == 'main' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -43,6 +44,23 @@ jobs:
       - run: npx cap add android
       - run: bash gradlew assembleDebug
         working-directory: android
+      - run: npm install --no-save playwright@1.56.1
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - name: Enable emulator hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Verify offline restart in the debug APK on Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: node tools/android-offline-smoke.cjs android/app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Azeroth-Studio-Android-debug
