@@ -203,6 +203,27 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
       await measure(baseline,'reset');
       assert.ok(original.equals(await capture()), 'Offline reset must restore exact baseline pixels');
     }
+    let fidelity;
+    let retained;
+    if (cdp) {
+      const digest = pixels => createHash('sha256').update(pixels).digest('hex');
+      fidelity = Object.fromEntries(appearances.map(({id},index) => [id,digest(index ? alternates[index-1] : original)]));
+      const walk = await page.locator('#clip option').evaluateAll(options =>
+        options.find(option => /^Walk\b/i.test(option.textContent))?.value);
+      if (walk !== undefined) {
+        await page.locator('#clip').selectOption(walk);
+        await page.locator('#time').evaluate(input => {
+          if (!(Number(input.max) > 0)) throw new Error('Expected a nonzero Walk duration');
+          input.value = String(Number(input.max) * 0.4);
+          input.dispatchEvent(new Event('input',{bubbles:true}));
+        });
+        fidelity.walkPose = digest(await capture());
+      }
+      // Collect after timing so GC does not perturb the measured selections.
+      await cdp.send('HeapProfiler.collectGarbage');
+      const {usedSize,backingStorageSize} = await cdp.send('Runtime.getHeapUsage');
+      retained = {jsHeapBytes:usedSize,backingStorageBytes:backingStorageSize};
+    }
     const metadataBytes = await page.evaluate(async () => {
       const cache = await caches.open('acs-offline-character-v1');
       return (await (await cache.match('https://acs-cache.invalid/offline-character')).arrayBuffer()).byteLength;
@@ -223,7 +244,7 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
     return {viewport,platform:os.platform()+' '+os.release()+' '+os.arch(),browser:localBrowser,
       modelBytes,metadataBytes,storedBytes:modelBytes + metadataBytes,firstFrameMs:timings[0].inputToFrameMs,
       alternateFrameMs:Object.fromEntries(timings.filter(timing=>timing.run==='first').map(timing=>[timing.name,timing.inputToFrameMs])),
-      ...(profileLoads ? {timings} : {}),
+      ...(profileLoads ? {timings,retained,fidelity} : {}),
       exactReset:true,offlineModelRequests:offlineRequests.length,metadataUpdateVerified:verifyStorageLoss,storageLossDetected:verifyStorageLoss};
   } finally {
     await context?.close();
