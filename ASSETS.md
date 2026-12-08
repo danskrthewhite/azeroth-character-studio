@@ -186,3 +186,18 @@ before it can be used on Skyborne. Record unresolved poses individually.
 3. Reopen Character Studio with the same browser profile and application origin. The installed body loads locally before contacting any provider. Use the existing appearance or native customization picker. To refresh from the provider, load the catalog again and install the new revision. A failed install preserves the previous complete revision.
 
 The editor keeps one active installed body. Browser storage eviction or clearing site data can remove installed files. The app itself must still be available, such as from its local package or an accessible app origin. This installs character appearances. Equipment catalogs and models have their own delivery paths.
+
+### Skyborne animation provenance
+
+High Order Skyborne Type 1 keeps its own native clips, including sequences inherited
+from its native skeleton or resolved through its native alias table. Compare exact
+animation ID and variation against Retail Blood Elf Type 1 in the gated asset probe.
+A sequence present in native records but absent from the GLB is an export omission,
+so it does not qualify as a donor clip.
+
+Only one donor-only sequence may be examined per comparison. Transfer requires one
+unambiguous native key or CRC mapping for every animated joint, matching parent chains,
+and equivalent native pivots and exported rest transforms. Unsupported mappings stop
+the transfer. The browser checks the supported sequence at two fixed samples and checks
+the exact original native pose on reset. Any donor appearance is a runner-local test
+fixture. The game's models, animation bytes, and screenshots stay on the runner.

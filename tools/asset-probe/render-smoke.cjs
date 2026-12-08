@@ -44,6 +44,58 @@ async function compareCustomizationPixels(page, baseline, restored) {
   },[baseline.toString('base64'),restored.toString('base64')]);
 }
 
+async function verifySkyborneAnimation(page, evidence, race, body, seek) {
+  if (evidence.mode === 'blocked') return evidence;
+  const canvas = page.locator('#stage canvas');
+  const menu = page.locator('#clip');
+  const select = name => menu.selectOption({label:name});
+  const names = () => menu.locator('option').allTextContents();
+  assert.deepEqual(await names(),evidence.nativeClips);
+  assert.equal(body.appearances[0].sha256,evidence.baselineDigest);
+  await select(evidence.baseline);
+  await seek(0);
+  const original = await canvas.screenshot();
+  const openAppearance = async appearance => {
+    await page.locator('#appearance').selectOption(appearance.id);
+    await page.waitForFunction(label => document.querySelector('#status').textContent.startsWith(label + ' · '),
+      race.name + ' · ' + body.name + ' · ' + appearance.name,{timeout:180000});
+  };
+  if (evidence.mode === 'donor') {
+    const probe = body.appearances.find(appearance => appearance.id==='donor-probe');
+    assert.equal(probe?.sha256,evidence.probeDigest);
+    await openAppearance(probe);
+    assert.deepEqual(await names(),[...evidence.nativeClips,evidence.clip]);
+  } else {
+    assert.equal(body.appearances.length,1,'Native-only comparison must carry no donor');
+  }
+  await select(evidence.clip);
+  const matrices = () => page.evaluate(indices => {
+    const {model} = window.readWeaponProbe();
+    const skins = new Set();
+    model.traverse(node=>{if (node.isSkinnedMesh) skins.add(node.skeleton);});
+    const [skin] = skins;
+    if (skins.size!==1) throw new Error('Expected the verified native skin');
+    model.updateWorldMatrix(true,true);
+    return indices.map(index=>skin.bones[index].matrixWorld.toArray());
+  },evidence.joints);
+  const poses = [];
+  for (const fraction of [0.2,0.7]) {
+    await seek(fraction);
+    poses.push({matrices:await matrices(),pixels:await canvas.screenshot()});
+  }
+  const movingJoints = evidence.joints.filter((_,index)=>poses[0].matrices[index].some((value,axis)=>
+    Math.abs(value-poses[1].matrices[index][axis])>1e-5));
+  assert.ok(movingJoints.length,'Expected motion on a selected clip joint');
+  assert.ok(!poses[0].pixels.equals(poses[1].pixels),'Expected a visible pose change');
+  if (evidence.mode==='donor') await openAppearance(body.appearances[0]);
+  assert.deepEqual(await names(),evidence.nativeClips);
+  await select(evidence.baseline);
+  await seek(0);
+  assert.ok(original.equals(await canvas.screenshot()),'Original native pose pixels must restore exactly');
+  return {mode:evidence.mode,sequence:evidence.sequence,clip:evidence.clip,
+    samples:[0.2,0.7],movingJoints,exactNativeReset:true,donorAdded:evidence.mode==='donor'};
+}
+
 async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
   const result = {...evidence, poses:{...evidence.poses}};
   const supported = Object.entries(evidence.poses).filter(([, pose]) => pose.status === 'mapped');
@@ -202,7 +254,10 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
     browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
     const manifest = JSON.parse(await fs.readFile('public/assets/manifest.json', 'utf8'));
     let weaponEvidence;
+    let animationEvidence;
     try { weaponEvidence = JSON.parse(await fs.readFile('skyborne-weapon-mapping.json','utf8')); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+    try { animationEvidence = JSON.parse(await fs.readFile('skyborne-animation-evidence.json','utf8')); }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
     for (const race of manifest.races) {
       // Replay the exact same scenario with new page state and a fresh baseline.
@@ -246,6 +301,9 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
             }, fraction);
             await settle();
           };
+          if (animationEvidence && race.id === 'forever:skyborne') {
+            item.skyborneAnimation = await verifySkyborneAnimation(page,animationEvidence,race,body,seek);
+          }
           if (weaponEvidence && race.id === weaponEvidence.race) {
             item.weapon = await verifySkyborneWeapon(page,weaponEvidence,clips,seek,settle);
           }
