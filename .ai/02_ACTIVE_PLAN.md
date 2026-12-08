@@ -284,6 +284,8 @@ Renderer measurements use CDP JavaScript heap plus backing storage. After the sa
 
 Stored payload is 1,352 model bytes plus 820 catalog bytes. Restart timing runs from relaunch invocation through the model-ready check and two animation frames. Switch timing starts before the Playwright picker action and includes the same frame wait. These measurements include harness overhead and use a synthetic fixture on a hosted Windows runner.
 
+On handoff `01547df`, the [Windows rerun](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/47976801052/job/147176055474) passed with zero provider requests in both modes. The 2,172-byte synthetic pack restarted and switched in 640/78 ms in unpackaged Electron and 675/70 ms in the packaged executable. The [independent check](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/47976801139) also passed.
+
 ## Astra QA Verdict
 
 PASS on 0081a21, handoff 41c20ff. Installation and readiness now share snapshot serialization. The metadata-only update, failed write and retry are covered; the synthetic editor check verifies restart with the changed label. ASTRA reran 47 tests, the production build and probe syntax checks. Implementation CI 47968783971, 47968784212 and 47968784255 and final handoff CI 47970822220 passed.
