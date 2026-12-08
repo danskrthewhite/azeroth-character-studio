@@ -203,6 +203,23 @@ function packModels(race) {
   return models;
 }
 
+function offlineManifest(race, body) {
+  // Serialize the parsed body back to the portable v1 catalog format.
+  const schema = body.customization;
+  return { version: 1, races: [{ id:race.id, name:race.name, group:race.group, source:race.source, bodies: [{
+    id:body.id, name:body.name, appearances:body.appearances,
+    customization: schema && {
+      race: schema.race, body: schema.body, defaults: serializeCustomization(schema.defaults),
+      options: [...schema.options.values()].map(option => ({...option, choices: [...option.choices.values()]})),
+    },
+  }] }] };
+}
+
+export function matchesOfflineCharacter(pack, race, body) {
+  return Boolean(pack && race && body &&
+    pack.snapshot === JSON.stringify(offlineManifest(race, body)));
+}
+
 async function decodeOfflinePack(response, base) {
   const metadata = await readBounded(response, MAX_MANIFEST_BYTES);
   const { manifest, catalogUrl, modelBytes } = JSON.parse(new TextDecoder().decode(metadata));
@@ -210,7 +227,8 @@ async function decodeOfflinePack(response, base) {
   if (!race || manifest.races.length !== 1 || !Number.isSafeInteger(modelBytes) || modelBytes <= 0) {
     throw new Error('Invalid offline character pack.');
   }
-  return { race, catalogUrl, models: packModels(race), modelBytes, metadataBytes: metadata.byteLength };
+  return { race, catalogUrl, models: packModels(race), modelBytes, metadataBytes: metadata.byteLength,
+    snapshot: JSON.stringify(offlineManifest(race, race.bodies[0])) };
 }
 
 export async function readOfflineCharacter({cacheStorage = globalThis.caches, base = globalThis.location?.href} = {}) {
@@ -236,15 +254,7 @@ export async function installOfflineCharacter(race, body, {
   cacheStorage = globalThis.caches, base = globalThis.location?.href,
 } = {}) {
   if (!race?.bodies.includes(body)) throw new Error('Select a playable body to install.');
-  // Serialize the parsed body back to the portable v1 catalog format.
-  const schema = body.customization;
-  const manifest = { version: 1, races: [{ ...race, bodies: [{
-    ...body,
-    customization: schema && {
-      race: schema.race, body: schema.body, defaults: serializeCustomization(schema.defaults),
-      options: [...schema.options.values()].map(option => ({...option, choices: [...option.choices.values()]})),
-    },
-  }] }] };
+  const manifest = offlineManifest(race, body);
   const models = packModels(parseManifest(manifest, base)[0]);
   const cache = await cacheStorage?.open(OFFLINE_CACHE);
   if (!cache) throw new Error('Offline character storage is unavailable.');

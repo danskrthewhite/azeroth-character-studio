@@ -48,7 +48,7 @@ test('bounded reader rejects oversized streaming responses without content lengt
 });
 
 test('offline install deduplicates, survives interrupted and quota-limited revisions, and retries locally', async () => {
- const { installOfflineCharacter, readOfflineCharacter, fetchModel } = await import('../src/assets.js');
+ const { installOfflineCharacter, readOfflineCharacter, fetchModel, matchesOfflineCharacter, parseManifest } = await import('../src/assets.js');
  const base = 'https://app.example/';
  const makeAsset = async (id, value) => {
    const bytes = fixture();
@@ -57,10 +57,11 @@ test('offline install deduplicates, survives interrupted and quota-limited revis
    return { id, name: id, url: 'https://content.example/' + id, sha256, bytes };
  };
  const [a,b,c] = await Promise.all(['a','b','c'].map((id, i) => makeAsset(id,i)));
- const body = (id, appearances) => ({ id, name:id, appearances });
- const first = body('first',[a,{ ...a, id:'same', url:a.url+'-duplicate' }]);
- const next = body('next',[b,c]);
- const race = { id:'test:race', name:'Race', source:'test', bodies:[first,next] };
+ const body = (id, appearances) => ({ id, name:id, customization:null, appearances:appearances.map(({bytes,...item})=>item) });
+ const [race] = parseManifest({version:1,races:[{id:'test:race',name:'Race',source:'test',
+   bodies:[body('first',[a,{...a,id:'same',url:a.url+'-duplicate'}]),body('next',[b,c])],
+ }]},base);
+ const [first,next] = race.bodies;
  const stores = new Map();
  let failPut = () => false;
  const cacheStorage = {open: async name => {
@@ -84,6 +85,17 @@ test('offline install deduplicates, survives interrupted and quota-limited revis
  assert.equal((await installOfflineCharacter(race,first,options)).modelBytes,24);
  const installedBody = async () => (await readOfflineCharacter(options))?.race.bodies[0].id;
  assert.equal(await installedBody(),'first');
+ const renamed = body(first.id, first.appearances.map(item => ({...item, name:item.name + ' updated'})));
+ const updatedRace = {...race, bodies:[renamed,next]};
+ assert.equal(matchesOfflineCharacter(await readOfflineCharacter(options),race,first),true);
+ assert.equal(matchesOfflineCharacter(await readOfflineCharacter(options),updatedRace,renamed),false);
+ failPut = key => key.endsWith('/offline-character');
+ await assert.rejects(installOfflineCharacter(updatedRace,renamed,options), {name:'QuotaExceededError'});
+ assert.equal(matchesOfflineCharacter(await readOfflineCharacter(options),race,first),true);
+ failPut = () => false;
+ await installOfflineCharacter(updatedRace,renamed,options);
+ assert.equal(matchesOfflineCharacter(await readOfflineCharacter(options),updatedRace,renamed),true);
+ assert.deepEqual(downloads,[a.url]);
  const controller = new AbortController();
  await assert.rejects(installOfflineCharacter(race,next,{...options,signal:controller.signal,
    onProgress: ({completed}) => { if (completed === 1) controller.abort(); },

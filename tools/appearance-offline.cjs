@@ -11,7 +11,7 @@ const { chromium } = require('playwright');
 const appUrl = 'http://127.0.0.1:4173/';
 const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
 
-async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss = false } = {}) {
+async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss = false, profileLoads = false } = {}) {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'acs-offline-'));
   let context;
   let host;
@@ -34,7 +34,7 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
       if (!seenDigests.has(sha256)) modelBytes += size;
       seenDigests.add(sha256);
     }
-    const manifest = JSON.stringify({version:1,races:[{
+    const manifest = () => JSON.stringify({version:1,races:[{
       ...race,bodies:[{...body,appearances}],
     }]});
     const requests = [];
@@ -44,7 +44,7 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
       res.setHeader('Cache-Control','no-store');
       if (req.url === '/manifest.json') {
         res.setHeader('Content-Type','application/json');
-        res.end(manifest);
+        res.end(manifest());
       } else if (files.has(req.url)) {
         const {file,size} = files.get(req.url);
         res.setHeader('Content-Length',size);
@@ -103,6 +103,16 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
     await waitForModel(page,appearances[0]);
     assert.ok(appearances.slice(1).every(appearance => requests.includes(appearance.url) ||
       appearance.sha256 === appearances[0].sha256));
+    if (verifyStorageLoss) {
+      const modelRequests = requests.filter(url => files.has(url)).length;
+      appearances[0].name += ' Updated';
+      await page.locator('#character-catalog-load').click();
+      await waitForModel(page,appearances[0]);
+      assert.ok(await page.locator('#offline-character-install').isEnabled(), 'Changed metadata must be installable');
+      await page.locator('#offline-character-install').click();
+      await page.waitForFunction(() => document.querySelector('#offline-character-status').textContent.startsWith('Ready offline'), null, {timeout:180000});
+      assert.equal(requests.filter(url => files.has(url)).length,modelRequests,'Metadata update redownloaded a model');
+    }
     await context.close();
     context = null;
     host.closeAllConnections();
@@ -115,24 +125,30 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
     page.on('request', request => {
       if (request.url().startsWith(hostUrl + '/') || /\.glb(?:$|\?)/.test(request.url())) offlineRequests.push(request.url());
     });
-    // Observe the regular editor status and wait for the renderer to present the frame.
-    // Time origin is navigation for the first frame and the picker change for alternates.
+    const cdp = profileLoads ? await context.newCDPSession(page) : null;
+    // The app reports readiness; two animation frames later the renderer has presented it.
     await page.addInitScript(() => {
-      window.offlineTimings = {};
+      window.offlineTimings = [];
       let start = 0;
       document.addEventListener('change', event => {
         if (event.target.closest('#native-options, #appearance')) start = performance.now();
       }, true);
-      new MutationObserver(() => {
-        const status = document.querySelector('#status')?.textContent;
-        const id = document.querySelector('#appearance')?.value;
-        if (!id || !/ · \d+ animations$/.test(status) || Object.hasOwn(window.offlineTimings,id)) return;
-        window.offlineTimings[id] = null;
-        const startedAt = start;
+      document.addEventListener('click', event => {
+        if (event.target.closest('#native-reset')) start = performance.now();
+      }, true);
+      window.reportModelLoad = ({startedAt, bytesAt, parsedAt, readyAt}) => {
+        const id = document.querySelector('#appearance').value;
+        const inputAt = start;
         requestAnimationFrame(() => requestAnimationFrame(() => {
-          window.offlineTimings[id] = Math.round(performance.now() - startedAt);
+          const presentedAt = performance.now();
+          const ms = elapsed => Math.round(elapsed);
+          window.offlineTimings.push({
+            id, cacheReadAndIntegrityMs:ms(bytesAt - startedAt), parseMs:ms(parsedAt - bytesAt),
+            sceneSetupMs:ms(readyAt - parsedAt), presentationMs:ms(presentedAt - readyAt),
+            inputToFrameMs:ms(presentedAt - inputAt),
+          });
         }));
-      }).observe(document, {subtree:true, childList:true});
+      };
     });
     await page.goto(appUrl);
     const baseline = appearances[0];
@@ -144,16 +160,26 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       return canvas.screenshot();
     };
-    const timings = {};
-    const measure = async appearance => {
-      await page.waitForFunction(id => Number.isInteger(window.offlineTimings[id]),appearance.id);
-      timings[appearance.name] = await page.evaluate(id => window.offlineTimings[id],appearance.id);
+    const timings = [];
+    const measure = async (appearance, run) => {
+      const index = timings.length;
+      await page.waitForFunction(index => window.offlineTimings.length > index,index);
+      const measured = await page.evaluate(index => window.offlineTimings[index],index);
+      assert.equal(measured.id,appearance.id);
+      if (cdp) {
+        const {usedSize, backingStorageSize} = await cdp.send('Runtime.getHeapUsage');
+        measured.jsHeapBytes = usedSize;
+        measured.backingStorageBytes = backingStorageSize;
+      }
+      timings.push({...measured,run,name:appearance.name});
     };
-    await measure(baseline);
+    await measure(baseline,'startup');
     const original = await capture();
     const alternates = [];
     if (body.customization) await page.locator('#native-customization summary').click();
-    for (const appearance of appearances.slice(1)) {
+    const variants = appearances.slice(1);
+    const scenario = profileLoads ? [...variants,...variants] : variants;
+    for (const [index,appearance] of scenario.entries()) {
       if (body.customization) {
         const defaults = new Map(body.customization.defaults.map(entry => [entry.optionID,entry.choiceID]));
         const changed = appearance.customization.filter(entry => defaults.get(entry.optionID) !== entry.choiceID);
@@ -163,13 +189,18 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
         await page.locator('#appearance').selectOption(appearance.id);
       }
       await waitForModel(page,appearance);
-      await measure(appearance);
+      const repeat = index >= variants.length;
+      await measure(appearance,repeat ? 'repeat' : 'first');
       const frame = await capture();
-      assert.ok(!frame.equals(original) && alternates.every(alternate => !frame.equals(alternate)),appearance.name + ' must render distinct pixels');
-      alternates.push(frame);
+      if (repeat) assert.ok(frame.equals(alternates[index - variants.length]),'Repeat changed the appearance pixels');
+      else {
+        assert.ok(!frame.equals(original) && alternates.every(alternate => !frame.equals(alternate)),appearance.name + ' must render distinct pixels');
+        alternates.push(frame);
+      }
       if (body.customization) await page.locator('#native-reset').click();
       else await page.locator('#appearance').selectOption(baseline.id);
       await waitForModel(page,baseline);
+      await measure(baseline,'reset');
       assert.ok(original.equals(await capture()), 'Offline reset must restore exact baseline pixels');
     }
     const metadataBytes = await page.evaluate(async () => {
@@ -190,9 +221,10 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
     assert.deepEqual(errors,[]);
     const localBrowser = await page.evaluate(() => navigator.userAgent);
     return {viewport,platform:os.platform()+' '+os.release()+' '+os.arch(),browser:localBrowser,
-      modelBytes,metadataBytes,storedBytes:modelBytes + metadataBytes,firstFrameMs:timings[baseline.name],
-      alternateFrameMs:Object.fromEntries(Object.entries(timings).filter(([name])=>name!==baseline.name)),
-      exactReset:true,offlineModelRequests:offlineRequests.length,storageLossDetected:verifyStorageLoss};
+      modelBytes,metadataBytes,storedBytes:modelBytes + metadataBytes,firstFrameMs:timings[0].inputToFrameMs,
+      alternateFrameMs:Object.fromEntries(timings.filter(timing=>timing.run==='first').map(timing=>[timing.name,timing.inputToFrameMs])),
+      ...(profileLoads ? {timings} : {}),
+      exactReset:true,offlineModelRequests:offlineRequests.length,metadataUpdateVerified:verifyStorageLoss,storageLossDetected:verifyStorageLoss};
   } finally {
     await context?.close();
     if (host?.listening) {

@@ -396,7 +396,7 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
       browser = null;
       assert.deepEqual(hairstyles.appearances.map(appearance=>appearance.customization.find(choice=>choice.optionID === 9022)?.choiceID),
         [60817,60818,60819]);
-      report.offline = await verifyOfflineAppearance(skyborne,hairstyles,{width:1200,height:800});
+      report.offline = await verifyOfflineAppearance(skyborne,hairstyles,{width:1200,height:800},{profileLoads:true});
     }
 
   } catch (e) {

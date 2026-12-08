@@ -12,7 +12,7 @@ import { indexAppearances, resolveAppearance } from './appearance-resolution.js'
 import { restoreCustomization, serializeCustomization, selectCustomization } from './customization.js';
 import { readPresets, savePreset } from './character-presets.js';
 import { initOutfitLibrary } from './outfit-library.js';
-import { characterCatalogUrl, fetchModel, installOfflineCharacter, loadCharacterCatalog, parseManifest, readOfflineCharacter } from './assets.js';
+import { characterCatalogUrl, fetchModel, installOfflineCharacter, loadCharacterCatalog, matchesOfflineCharacter, parseManifest, readOfflineCharacter } from './assets.js';
 import { BACKDROPS, makeBackdrop } from './studio-background.js';
 import {EquipmentRenderer} from './equipment-renderer.js';
 import {itemSources,loadEquipmentCatalog} from './item-provider.js';
@@ -139,13 +139,18 @@ function applySettings() {
 
 // Keep the current character visible if a replacement fails to load.
 async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = null, onReady = null, request = ++requestId) {
+  const reportLoad = globalThis.reportModelLoad;
+  const startedAt = reportLoad && performance.now();
   pendingDownload?.abort();
   const controller = new AbortController();
   pendingDownload = controller;
   syncCaptureAvailability();
   if (request !== restoreRequest) status('Loading model...');
   try {
-    const gltf = await loader.parseAsync(await getBytes(controller.signal), '');
+    const bytes = await getBytes(controller.signal);
+    const bytesAt = reportLoad && performance.now();
+    const gltf = await loader.parseAsync(bytes, '');
+    const parsedAt = reportLoad && performance.now();
     // Ignore stale imports when the user selects another model mid-load.
     if (request !== requestId) {
       disposeModel(gltf.scene);
@@ -189,6 +194,7 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = n
     view.frame(model);
     status(name + ' · ' + gltf.animations.length + ' animations');
     onReady?.();
+    reportLoad?.({startedAt, bytesAt, parsedAt, readyAt:performance.now()});
     return true;
   } catch (error) {
     if (request !== requestId) return;
@@ -477,7 +483,7 @@ function nativeChoices(body, appearance) {
     : [];
 }
 function loadPlayable(race, body, appearance, onReady, request) {
-  const storedOnly = matchesInstalledCharacter(race, body);
+  const storedOnly = matchesOfflineCharacter(installedCharacter, race, body);
   return loadModel(race.name + ' · ' + body.name + ' · ' + appearance.name,
     async signal => {
       try {
@@ -508,20 +514,11 @@ const npcBrowser = createNpcBrowser($, variant => {
     -1, null, appearance.effects);
 });
 
-function matchesInstalledCharacter(race, body) {
-  const saved = installedCharacter?.race;
-  const installedBody = saved?.bodies[0];
-  return Boolean(body && saved?.id === race.id && saved.source === race.source && installedBody.id === body.id
-    && installedBody.appearances.length === body.appearances.length
-    && body.appearances.every(({id, sha256}) =>
-      installedBody.appearances.some(item => item.id === id && item.sha256 === sha256)));
-}
-
 function syncOfflineCharacter() {
   const race = selectedRace();
   const body = race?.bodies.find(item => item.id === $('body').value);
   const supported = Boolean(globalThis.caches && body?.appearances.every(item => item.sha256));
-  const ready = matchesInstalledCharacter(race, body);
+  const ready = matchesOfflineCharacter(installedCharacter, race, body);
   offlineInstall.disabled = installingCharacter || ready || !supported;
   if (installingCharacter) return;
   offlineStatus.textContent = ready
