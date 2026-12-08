@@ -263,6 +263,8 @@ The full authentic matrix 47955973501 passed, including companion jobs for Human
 
 Renderer measurements use CDP JavaScript heap plus backing storage. After the same final Walk pose and an explicit GC, the baseline retained 80,465,267 bytes (76.7 MiB) and the candidate retained 180,143,059 bytes (171.8 MiB), an increase of 99,677,792 bytes (95.1 MiB). Largest post-frame samples were 518.9 MiB baseline and 455.3 MiB candidate. These are point-in-time renderer measurements and omit GPU memory and process RSS. Keep eager decoding as the default because the deferred parser retains substantially more memory for the active model. The probe keeps the reproducible comparison. Browser runtime 47968783971 and independent feature check 47968784212 passed. Full authentic matrix 47968784255 passed, including Human customization job 147149240393 and Skyborne weapon alignment job 147149239958. No sprint blockers.
 
+[GitHub handoff check 47970462789](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/47970462789) passed on `9199503`.
+
 ## Astra QA Verdict
 
 PARTIAL PASS on c0b258d, handoff 687b5d0. The installed Skyborne body restored after Chromium restarted with the provider stopped. Previously unopened Swept and Falcon rendered locally, exact resets passed and zero provider requests were observed. Interruption and quota tests preserve the previous complete pack. All 47 local tests, production build and probe syntax checks passed. Verified implementation runs 47955973472, 47955973511 and 47955973501 plus final handoff check 47963266680.
