@@ -300,6 +300,8 @@ On handoff `01547df`, the [Windows rerun](https://github.com/danskrthewhite/azer
 
 Android 14 / API 34 x86_64 emulator `sdk_gphone64_x86_64` (build `UE1A.230829.050`), WebView `113.0.5672.136`, viewport 349×672 CSS pixels at DPR 1. Secure HTTPS WebView origin had CacheStorage and Web Crypto. The synthetic pack stored 2,172 bytes (1,352 model + 820 catalog). Restart into Red Updated took 7,461 ms from relaunch invocation. First offline switch to Blue took 956 ms from the picker action. Both measurements end after the model-ready check and two animation frames and include ADB/Playwright harness overhead as applicable. Native frames and fixture keys remained runner-local. No sprint blockers. Physical-device and authentic-model Android performance remain open.
 
+The Markdown-only handoff `44e0dc2` skipped prototype packaging and passed [independent feature checks 48013454982](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/48013454982).
+
 ## Astra QA Verdict
 
 PASS on fb4530a and Windows rerun 147176055474, reviewed at 7ba0932. The real packaged executable used its file-based entry point with renderer isolation. A new process reopened the updated label and displayed the previously unopened Blue appearance; fixed-color and exact reset checks passed. The online network log contained the provider request used as a control, and the offline process log contained none. The 2,172-byte synthetic pack measured 675/70 ms restart/switch on the rerun and 1128/344 ms on implementation. Measurements include harness overhead. Authentic Skyborne Windows timings remain open.
