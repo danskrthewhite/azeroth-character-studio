@@ -125,7 +125,7 @@ def prepare(sky_dir,elf_dir,assets):
     sky_doc,elf_doc = read_glb(dst),read_glb(src)
     sky_bones,sky_joints = skeleton(sky,sky_doc)
     elf_bones,elf_joints = skeleton(elf,elf_doc)
-    base_clips = [clip['name'] for clip in sky_doc['animations'] if clip['channels']]
+    base_clips = [clip['name'] for clip in sky_doc['animations']]
     stand, = [clip['name'] for clip in sky['exported'] if clip['sequence']==[0,0]]
     manifest_path = assets/'manifest.json'
     manifest = json.loads(manifest_path.read_text())
@@ -178,7 +178,10 @@ def prepare(sky_dir,elf_dir,assets):
     except ValueError as error:
         result.update(mode='blocked',reason=str(error))
     Path('skyborne-animation-evidence.json').write_text(json.dumps(result,indent=2))
-    print('Skyborne animation outcome:',json.dumps({key:value for key,value in result.items() if key not in ('nativeClips','joints','mapping')}))
+    print('Skyborne animation outcome:',json.dumps({key:value for key,value in result.items()
+                                                   if key not in ('nativeClips','joints','mapping')}))
+    if result['mode']=='donor':
+        print('Skyborne mapped joints:',len(result['mapping']), 'examples:', json.dumps(result['mapping'][:3]))
 
 
 if __name__ == '__main__':
