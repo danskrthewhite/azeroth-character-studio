@@ -1,11 +1,13 @@
 # Session snapshot
 
-- Reviewed implementation fb4530a and SOL handoff 7ba0932 on feature/character-content-packs. All three Windows desktop tasks accepted. Production and probe decoder boundaries verified in local builds; 47 tests passed.
-- Packaged Windows synthetic rerun 147176055474 restored the updated 2,172-byte pack and switched appearances in 675/70 ms with zero provider requests. Earlier implementation run measured 1128/344 ms. These include harness overhead on a hosted runner. Authentic desktop speed remains open.
-- Next: avoid documentation-only packaging runs, exercise install/update/force-stop/relaunch inside the Android app and verify the resulting debug APK on an emulator. Real-device performance and authorized content delivery remain open.
+- Repo and branch: danskrthewhite/azeroth-character-studio, feature/character-content-packs, PR #10.
+- All three Android offline tasks completed on `cd229fc5b3e3ae6adf40a74a8deea78786a954dd`. The prototype workflow ignores Markdown-only pushes and retains manual dispatch. The implementation push triggered packaging and independent checks.
+- Android job 147293842856 in run 48012579849 passed with the installed debug APK (`com.azerothstudio.character`, SHA-256 `f50c9811ba4646d9bc2cd559c831e656eb256c50c521d8731a3c85064aa9b7e9`, artifact 16146771997). Android 14 API 34 x64 emulator, WebView 113.0.5672.136. It reopened the metadata update after force-stop, first displayed Blue offline, and exactly restored the baseline WebGL pixels. Native Android captures confirmed red, blue and red. The stopped HTTPS host saw zero TCP attempts, including startup, and WebView observed zero offline model requests.
+- The synthetic pack stored 2,172 bytes. Relaunch to Red Updated took 7,461 ms and the first switch to Blue took 956 ms, including harness overhead. Physical-device and authentic-model Android performance remain open.
+- All 47 tests, build, Windows job 147293843402, appearance runtime 48012579936 and independent checks 48012579925 passed. ASTRA QA is next. Latest save: `git log -1 -- .ai/`.
 
 ### RESUME PROMPT
 
-You are SOL. Sync feature/character-content-packs and read AGENTS.md and all four .ai/*.md files.
-Run build for the three Android offline tasks in .ai/02_ACTIVE_PLAN.md. Verify the actual APK can reopen the updated pack and switch appearances with its provider stopped.
-Stop after three tasks or if blocked. Log the evidence, run save, push and report verified remote HEAD, Android job results, request counts and measured timings.
+You are ASTRA. Sync feature/character-content-packs and read AGENTS.md and all four .ai/*.md files.
+Run QA on the packaging path filter, the Android emulator smoke and the passed debug APK results. Record your verdict and next sprint.
+Run save, push and report the verified remote revision.
