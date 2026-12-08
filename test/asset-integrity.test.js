@@ -46,3 +46,62 @@ test('bounded reader rejects oversized streaming responses without content lengt
  const controller=new AbortController();controller.abort();
  await assert.rejects(readBounded(new Response(new Uint8Array(2)),12,controller.signal),/abort/i);
 });
+
+test('offline install deduplicates, survives interrupted and quota-limited revisions, and retries locally', async () => {
+ const { installOfflineCharacter, readOfflineCharacter, fetchModel } = await import('../src/assets.js');
+ const base = 'https://app.example/';
+ const makeAsset = async (id, value) => {
+   const bytes = fixture();
+   new Uint8Array(bytes).set(new TextEncoder().encode('[' + value + '] '), 20);
+   const sha256 = Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex');
+   return { id, name: id, url: 'https://content.example/' + id, sha256, bytes };
+ };
+ const [a,b,c] = await Promise.all(['a','b','c'].map((id, i) => makeAsset(id,i)));
+ const body = (id, appearances) => ({ id, name:id, appearances });
+ const first = body('first',[a,{ ...a, id:'same', url:a.url+'-duplicate' }]);
+ const next = body('next',[b,c]);
+ const race = { id:'test:race', name:'Race', source:'test', bodies:[first,next] };
+ const stores = new Map();
+ let failPut = () => false;
+ const cacheStorage = {open: async name => {
+   if (!stores.has(name)) stores.set(name,new Map());
+   const store = stores.get(name);
+   return {
+     match: async key => store.get(key)?.clone(),
+     delete: async key => store.delete(key),
+     put: async (key, response) => {
+       if (failPut(key)) throw new DOMException('Storage quota reached', 'QuotaExceededError');
+       store.set(key,response.clone());
+     },
+   };
+ }};
+ const downloads = [];
+ const fetcher = async url => {
+   downloads.push(url);
+   return new Response([a,b,c].find(asset=>asset.url===url).bytes);
+ };
+ const options = {cacheStorage,fetcher,base};
+ assert.equal((await installOfflineCharacter(race,first,options)).modelBytes,24);
+ const installedBody = async () => (await readOfflineCharacter(options))?.race.bodies[0].id;
+ assert.equal(await installedBody(),'first');
+ const controller = new AbortController();
+ await assert.rejects(installOfflineCharacter(race,next,{...options,signal:controller.signal,
+   onProgress: ({completed}) => { if (completed === 1) controller.abort(); },
+ }), /abort/i);
+ assert.equal(await installedBody(),'first');
+ failPut = key => key.endsWith(c.sha256);
+ await assert.rejects(installOfflineCharacter(race,next,options), {name:'QuotaExceededError'});
+ assert.equal(await installedBody(),'first');
+ failPut = key => key.endsWith('/offline-character');
+ await assert.rejects(installOfflineCharacter(race,next,options), {name:'QuotaExceededError'});
+ assert.equal(await installedBody(),'first');
+ failPut = () => false;
+ assert.equal((await installOfflineCharacter(race,next,options)).modelBytes,48);
+ assert.equal(await installedBody(),'next');
+ assert.deepEqual(downloads,[a.url,b.url,c.url,c.url]);
+ assert.deepEqual(await fetchModel(c.url,{...options,sha256:c.sha256,storedOnly:true}),c.bytes);
+ await (await cacheStorage.open('acs-models-v2')).delete(assetCacheKey(c.url,c.sha256));
+ assert.equal(await installedBody(),undefined);
+ await assert.rejects(fetchModel(c.url,{...options,sha256:c.sha256,storedOnly:true}),/Reinstall/);
+ assert.equal(downloads.length,4);
+});

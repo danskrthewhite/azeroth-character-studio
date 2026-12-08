@@ -12,7 +12,7 @@ import { indexAppearances, resolveAppearance } from './appearance-resolution.js'
 import { restoreCustomization, serializeCustomization, selectCustomization } from './customization.js';
 import { readPresets, savePreset } from './character-presets.js';
 import { initOutfitLibrary } from './outfit-library.js';
-import { characterCatalogUrl, fetchModel, loadCharacterCatalog, parseManifest } from './assets.js';
+import { characterCatalogUrl, fetchModel, installOfflineCharacter, loadCharacterCatalog, parseManifest, readOfflineCharacter } from './assets.js';
 import { BACKDROPS, makeBackdrop } from './studio-background.js';
 import {EquipmentRenderer} from './equipment-renderer.js';
 import {itemSources,loadEquipmentCatalog} from './item-provider.js';
@@ -22,6 +22,11 @@ import initialManifest from '../public/assets/manifest.json';
 
 const $ = id => document.getElementById(id);
 const status = message => { $('status').textContent = message; };
+const offlineStatus = $('offline-character-status');
+const offlineInstall = $('offline-character-install');
+let installedCharacter = null;
+let installingCharacter = false;
+let catalogProvider = '';
 const view = createScene($('stage'));
 const loader = new GLTFLoader();
 const files = [];
@@ -337,11 +342,11 @@ $('restore').onclick = () => {
 
 
 /** Catalog entries are visible even when the asset provider has no model yet. */
-function populateRaces() {
+function populateRaces(preferredRace, preferredBody) {
   const characters = catalog.filter(entry => !isNpcEntry(entry));
   const selector = $('race');
-  const previous = selector.value;
-  const previousBody = $('body').value;
+  const previous = preferredRace ?? selector.value;
+  const previousBody = preferredBody ?? $('body').value;
   const previousAppearance = $('appearance').value;
   selector.replaceChildren();
   for (const race of characters) {
@@ -448,6 +453,7 @@ function populateAppearances(body, preferredAppearance) {
   $('appearance').replaceChildren(...(body?.appearances || []).map(appearance => new Option(appearance.name, appearance.id)));
   if (body?.appearances.some(appearance => appearance.id === preferredAppearance)) $('appearance').value = preferredAppearance;
   $('appearance').disabled = !body?.appearances.length;
+  syncOfflineCharacter();
 }
 function selectAppearance() {
   const race = selectedRace();
@@ -471,8 +477,16 @@ function nativeChoices(body, appearance) {
     : [];
 }
 function loadPlayable(race, body, appearance, onReady, request) {
+  const storedOnly = matchesInstalledCharacter(race, body);
   return loadModel(race.name + ' · ' + body.name + ' · ' + appearance.name,
-    signal => fetchModel(appearance.url, { signal, sha256: appearance.sha256 }), -1, race.id+':'+body.id, appearance.effects, () => {
+    async signal => {
+      try {
+        return await fetchModel(appearance.url, { signal, sha256: appearance.sha256, storedOnly });
+      } catch (error) {
+        if (storedOnly && !signal.aborted) void recheckOfflineCharacter();
+        throw error;
+      }
+    }, -1, race.id+':'+body.id, appearance.effects, () => {
       displayedPlayable = {source:race.source, raceId:race.id, bodyId:body.id,
         appearanceId:appearance.id, customization:nativeChoices(body, appearance)};
       onReady?.();
@@ -494,6 +508,67 @@ const npcBrowser = createNpcBrowser($, variant => {
     -1, null, appearance.effects);
 });
 
+function matchesInstalledCharacter(race, body) {
+  const saved = installedCharacter?.race;
+  const installedBody = saved?.bodies[0];
+  return Boolean(body && saved?.id === race.id && saved.source === race.source && installedBody.id === body.id
+    && installedBody.appearances.length === body.appearances.length
+    && body.appearances.every(({id, sha256}) =>
+      installedBody.appearances.some(item => item.id === id && item.sha256 === sha256)));
+}
+
+function syncOfflineCharacter() {
+  const race = selectedRace();
+  const body = race?.bodies.find(item => item.id === $('body').value);
+  const supported = Boolean(globalThis.caches && body?.appearances.every(item => item.sha256));
+  const ready = matchesInstalledCharacter(race, body);
+  offlineInstall.disabled = installingCharacter || ready || !supported;
+  if (installingCharacter) return;
+  offlineStatus.textContent = ready
+    ? 'Ready offline · ' + (installedCharacter.modelBytes + installedCharacter.metadataBytes).toLocaleString() + ' bytes stored'
+    : supported ? 'Install all exported appearances for this body.'
+      : body ? 'Offline installation requires local storage and verified model hashes.' : '';
+}
+
+async function recheckOfflineCharacter() {
+  if (!installedCharacter || installingCharacter) return;
+  const previous = installedCharacter;
+  const current = await readOfflineCharacter();
+  if (installedCharacter !== previous || installingCharacter) return;
+  installedCharacter = current;
+  syncOfflineCharacter();
+  if (!current) offlineStatus.textContent = 'Installed files are missing. Reinstall this character pack.';
+}
+window.addEventListener('focus', recheckOfflineCharacter);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) void recheckOfflineCharacter();
+});
+
+offlineInstall.onclick = async () => {
+  if (installingCharacter) return;
+  const race = selectedRace();
+  const body = race?.bodies.find(item => item.id === $('body').value);
+  const provider = catalogProvider;
+  installingCharacter = true;
+  offlineInstall.disabled = true;
+  offlineStatus.textContent = 'Preparing offline installation…';
+  let failure;
+  try {
+    installedCharacter = await installOfflineCharacter(race, body, {
+      catalogUrl: provider,
+      onProgress: ({completed, total}) => {
+        offlineStatus.textContent = `Installing ${race.name} · ${body.name} (${completed}/${total} model files)…`;
+      },
+    });
+  } catch (error) {
+    failure = error;
+  } finally {
+    installingCharacter = false;
+    syncOfflineCharacter();
+    if (failure) offlineStatus.textContent = 'Could not install this pack: ' + failure.message;
+  }
+};
+
 const catalogUrlKey = 'acs-character-catalog-url-v1';
 const catalogInput = $('character-catalog-url');
 const catalogStatus = $('character-catalog-status');
@@ -511,6 +586,7 @@ async function updateCharacterCatalog() {
   try {
     const url = characterCatalogUrl(catalogInput.value.trim());
     const { entries, cached } = await loadCharacterCatalog(url);
+    catalogProvider = url;
     applyCatalog(entries);
     catalogInput.value = url;
     catalogStatus.textContent = cached ? 'Using the last saved copy of this catalog.' : 'Character catalog loaded.';
@@ -529,19 +605,40 @@ $('character-catalog-form').onsubmit = event => {
 $('character-catalog-reset').onclick = () => {
   try { localStorage.removeItem(catalogUrlKey); } catch { /* The bundled catalog is still available. */ }
   catalogInput.value = '';
+  catalogProvider = '';
   applyCatalog();
   catalogStatus.textContent = 'Using the bundled catalog.';
 };
 
-// Vite embeds the initial manifest so Electron file:// does not require fetch.
-try {
-  bundledEntries = parseManifest(initialManifest, new URL('./assets/manifest.json', location.href).href);
-  applyCatalog();
-} catch (error) {
-  $('asset-status').textContent = error.message;
+async function restoreCharacterCatalog() {
+  // Vite embeds the initial manifest so Electron file:// does not require fetch.
+  try {
+    bundledEntries = parseManifest(initialManifest, new URL('./assets/manifest.json', location.href).href);
+  } catch (error) {
+    $('asset-status').textContent = error.message;
+  }
+  try { catalogInput.value = localStorage.getItem(catalogUrlKey) ?? ''; } catch { /* Optional preference. */ }
+  $('character-catalog-load').disabled = $('character-catalog-reset').disabled = catalogInput.disabled = true;
+  installedCharacter = await readOfflineCharacter();
+  $('character-catalog-load').disabled = $('character-catalog-reset').disabled = catalogInput.disabled = false;
+  if (!installedCharacter) {
+    applyCatalog();
+    if (catalogInput.value) void updateCharacterCatalog();
+    return;
+  }
+  const {race, catalogUrl} = installedCharacter;
+  catalogProvider = catalogUrl;
+  if (!catalogInput.value) catalogInput.value = catalogUrl;
+  const otherBodies = bundledEntries.find(entry => entry.id === race.id)?.bodies ?? [];
+  catalog = mergeCatalog([...bundledEntries, {
+    ...race, bodies: [...race.bodies, ...otherBodies.filter(body => body.id !== race.bodies[0].id)],
+  }]);
+  npcBrowser.setCatalog(catalog, activeWorkspace === 'npc');
+  // Select the installed body before loading; the provider is optional until manually refreshed.
+  populateRaces(race.id, race.bodies[0].id);
+  catalogStatus.textContent = 'Using the installed character pack. Load a catalog to refresh from its provider.';
 }
-try { catalogInput.value = localStorage.getItem(catalogUrlKey) ?? ''; } catch { /* Optional preference. */ }
-if (catalogInput.value) updateCharacterCatalog();
+void restoreCharacterCatalog();
 
 const outfits = initOutfitLibrary($,outfit=>equipment.setOutfit(outfit));
 const savedCharacters = $('character-library');

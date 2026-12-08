@@ -1,10 +1,13 @@
-import { parseCustomization } from './customization.js';
+import { isNpcEntry } from './catalog.js';
+import { parseCustomization, serializeCustomization } from './customization.js';
 import { indexAppearances } from './appearance-resolution.js';
 import { verifyGlb, assetCacheKey } from './asset-integrity.js';
 import { parseMaterialEffects } from './material-effects.js';
 // A provider publishes a versioned manifest of permitted, self-contained GLBs.
 // No third-party endpoint or proprietary file ID is guessed by this client.
 const CACHE = 'acs-models-v2';
+const OFFLINE_CACHE = 'acs-offline-character-v1';
+const OFFLINE_PACK = 'https://acs-cache.invalid/offline-character';
 const CATALOG_CACHE = 'acs-character-catalog-v1';
 export const MAX_MODEL_BYTES = 512 * 1024 * 1024;
 const MAX_BYTES = MAX_MODEL_BYTES;
@@ -147,7 +150,8 @@ export async function loadCharacterCatalog(url, { fetcher = fetch, cacheStorage 
 }
 
 // Cache only verified GLBs. A corrupt cached entry is evicted and retried.
-export async function fetchModel(url, { signal, sha256, fetcher = fetch, cacheStorage = globalThis.caches } = {}) {
+export async function fetchModel(url, { signal, sha256, fetcher = fetch, cacheStorage = globalThis.caches,
+  persist = false, storedOnly = false } = {}) {
   const key = assetCacheKey(url, sha256);
   let cache;
   try { cache = await cacheStorage?.open(CACHE); } catch { /* Optional on desktop. */ }
@@ -159,6 +163,7 @@ export async function fetchModel(url, { signal, sha256, fetcher = fetch, cacheSt
     signal?.throwIfAborted();
     return verifyGlb(bytes, sha256, MAX_BYTES);
   }
+  if (persist && !cache) throw new Error('Offline model storage is unavailable.');
   let cached;
   try { cached = await cache?.match(key); } catch { /* Continue without cache. */ }
   if (cached) {
@@ -168,10 +173,99 @@ export async function fetchModel(url, { signal, sha256, fetcher = fetch, cacheSt
       try { await cache.delete(key); } catch { /* Optional cache. */ }
     }
   }
+  if (storedOnly) throw new Error('Installed model is unavailable. Reinstall the character pack.');
   const bytes = await checked(await fetcher(url, { signal, credentials: 'omit' }));
   signal?.throwIfAborted();
   try {
     await cache?.put(key, new Response(bytes, { headers: { 'Content-Type': 'model/gltf-binary' } }));
-  } catch { /* Quota limits must not prevent rendering. */ }
+    if (persist) {
+      const saved = await cache.match(key);
+      if (!saved) throw new Error('Downloaded model could not be read from storage.');
+      await checked(saved);
+    }
+  } catch (error) {
+    if (persist) throw error;
+    // Quota limits must not prevent ordinary streaming.
+  }
   return bytes;
+}
+
+function packModels(race) {
+  const body = race.bodies[0];
+  if (isNpcEntry(race) || race.bodies.length !== 1 || body.appearances.some(item => !item.sha256)) {
+    throw new Error('Offline installation requires a playable body with verified model hashes.');
+  }
+  const models = new Map();
+  for (const item of body.appearances) {
+    const key = assetCacheKey(item.url, item.sha256);
+    if (!models.has(key)) models.set(key, item);
+  }
+  return models;
+}
+
+async function decodeOfflinePack(response, base) {
+  const metadata = await readBounded(response, MAX_MANIFEST_BYTES);
+  const { manifest, catalogUrl, modelBytes } = JSON.parse(new TextDecoder().decode(metadata));
+  const [race] = parseManifest(manifest, base);
+  if (!race || manifest.races.length !== 1 || !Number.isSafeInteger(modelBytes) || modelBytes <= 0) {
+    throw new Error('Invalid offline character pack.');
+  }
+  return { race, catalogUrl, models: packModels(race), modelBytes, metadataBytes: metadata.byteLength };
+}
+
+export async function readOfflineCharacter({cacheStorage = globalThis.caches, base = globalThis.location?.href} = {}) {
+  try {
+    const cache = await cacheStorage?.open(OFFLINE_CACHE);
+    const response = await cache?.match(OFFLINE_PACK);
+    if (!response) return null;
+    const pack = await decodeOfflinePack(response, base);
+    const models = await cacheStorage.open(CACHE);
+    for (const key of pack.models.keys()) {
+      const saved = await models.match(key);
+      if (!saved?.ok || !saved.body) return null;
+      void saved.body.cancel().catch(() => {});
+    }
+    return pack;
+  } catch {
+    return null;
+  }
+}
+
+export async function installOfflineCharacter(race, body, {
+  catalogUrl = '', signal, onProgress = () => {}, fetcher = fetch,
+  cacheStorage = globalThis.caches, base = globalThis.location?.href,
+} = {}) {
+  if (!race?.bodies.includes(body)) throw new Error('Select a playable body to install.');
+  // Serialize the parsed body back to the portable v1 catalog format.
+  const schema = body.customization;
+  const manifest = { version: 1, races: [{ ...race, bodies: [{
+    ...body,
+    customization: schema && {
+      race: schema.race, body: schema.body, defaults: serializeCustomization(schema.defaults),
+      options: [...schema.options.values()].map(option => ({...option, choices: [...option.choices.values()]})),
+    },
+  }] }] };
+  const models = packModels(parseManifest(manifest, base)[0]);
+  const cache = await cacheStorage?.open(OFFLINE_CACHE);
+  if (!cache) throw new Error('Offline character storage is unavailable.');
+  let modelBytes = 0;
+  let completed = 0;
+  onProgress({ completed, total: models.size, modelBytes });
+  // Cache by digest so an interrupted install can reuse files without replacing
+  // any bytes referenced by the previous complete pack.
+  for (const item of models.values()) {
+    signal?.throwIfAborted();
+    const bytes = await fetchModel(item.url, { sha256: item.sha256, persist: true, signal, fetcher, cacheStorage });
+    modelBytes += bytes.byteLength;
+    onProgress({ completed: ++completed, total: models.size, modelBytes });
+  }
+  const metadata = new Response(JSON.stringify({manifest, catalogUrl, modelBytes}));
+  const pack = await decodeOfflinePack(metadata.clone(), base);
+  signal?.throwIfAborted();
+  // CacheStorage replaces this single entry atomically, after all model reads succeed.
+  await cache.put(OFFLINE_PACK, metadata);
+  const saved = await cache.match(OFFLINE_PACK);
+  if (!saved) throw new Error('Offline character metadata could not be read from storage.');
+  await decodeOfflinePack(saved, base);
+  return pack;
 }

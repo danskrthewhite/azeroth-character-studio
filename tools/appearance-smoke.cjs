@@ -1,8 +1,9 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
+const { verifyOfflineAppearance } = require('./appearance-offline.cjs');
 (async()=>{
- const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
+ const browser=await chromium.launch({headless:true,executablePath:process.env.ACS_CHROMIUM || undefined,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
  try{
   for (const viewport of [{width:1200,height:900},{width:390,height:844}]) {
   const page=await browser.newPage({viewport,acceptDownloads:true,hasTouch:viewport.width<700});
@@ -95,6 +96,9 @@ const fs=require('node:fs/promises');
   assert.deepEqual(errors,[]);
   console.log(JSON.stringify({viewport,appearanceChanged:true,unavailableRetained:true,defaultRestored:true,contentPackUpdatedWithoutRebuild:true,npcBrowsingAndCapture:true,errors}));
   await page.close();
+  const manifest = JSON.parse(await fs.readFile('public/assets/manifest.json','utf8'));
+  const [race] = manifest.races;
+  console.log(JSON.stringify({offline:await verifyOfflineAppearance(race,race.bodies[0],viewport,{verifyStorageLoss:true})}));
   }
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -178,3 +178,11 @@ table identifies those points as 1 and 26.
 The runner keeps the catalogs, GLBs and editor inspection hook local to CI.
 A missing mapping needs separate Blood Elf hierarchy and transform evidence
 before it can be used on Skyborne. Record unresolved poses individually.
+
+### Install a body for offline use
+
+1. Load a version 1 catalog through **Character catalog**, then select the playable race and body. An assembled catalog includes SHA-256 digests for every model.
+2. Select **Install for offline use**. The editor downloads and verifies every exported appearance for the selected body, sharing stored files with the streaming cache by digest. **Ready offline** appears after the files and the catalog snapshot are stored. It reports the combined model and snapshot bytes, excluding browser storage overhead.
+3. Reopen Character Studio with the same browser profile and application origin. The installed body loads locally before contacting any provider. Use the existing appearance or native customization picker. To refresh from the provider, load the catalog again and install the new revision. A failed install preserves the previous complete revision.
+
+The editor keeps one active installed body. Browser storage eviction or clearing site data can remove installed files. The app itself must still be available, such as from its local package or an accessible app origin. This installs character appearances. Equipment catalogs and models have their own delivery paths.

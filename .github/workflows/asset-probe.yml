@@ -4,6 +4,7 @@ on:
     branches: [main, feature/character-content-packs]
     paths:
       - 'tools/asset-probe/**'
+      - 'tools/appearance-offline.cjs'
       - '.github/workflows/asset-probe.yml'
       - 'tools/assemble-character-catalog.mjs'
   workflow_dispatch:

@@ -1,3 +1,4 @@
+const { verifyOfflineAppearance } = require('../appearance-offline.cjs');
 const { chromium } = require('playwright');
 const fs = require('node:fs/promises');
 const assert = require('node:assert/strict');
@@ -388,6 +389,16 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
       }
     }
     if (report.errors.length || !report.models.length) throw new Error('Rendering smoke test failed');
+    const skyborne = manifest.races.find(race => race.id === 'forever:skyborne');
+    const hairstyles = skyborne?.bodies.find(body => body.customization?.additionalCases?.length);
+    if (hairstyles) {
+      await browser.close();
+      browser = null;
+      assert.deepEqual(hairstyles.appearances.map(appearance=>appearance.customization.find(choice=>choice.optionID === 9022)?.choiceID),
+        [60817,60818,60819]);
+      report.offline = await verifyOfflineAppearance(skyborne,hairstyles,{width:1200,height:800});
+    }
+
   } catch (e) {
     report.errors.push(e.message);
     process.exitCode = 1;

@@ -1,0 +1,206 @@
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
+const { createReadStream } = require('node:fs');
+const fs = require('node:fs/promises');
+const https = require('node:https');
+const os = require('node:os');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const appUrl = 'http://127.0.0.1:4173/';
+const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+
+async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss = false } = {}) {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'acs-offline-'));
+  let context;
+  let host;
+  try {
+    const keyFile = path.join(temp,'key.pem');
+    const certFile = path.join(temp,'cert.pem');
+    execFileSync('openssl', ['req','-x509','-newkey','rsa:2048','-nodes','-days','1',
+      '-subj','/CN=localhost','-keyout',keyFile,'-out',certFile], {stdio:'ignore'});
+    const files = new Map();
+    const seenDigests = new Set();
+    let modelBytes = 0;
+    const appearances = [];
+    for (const [index,appearance] of body.appearances.entries()) {
+      const file = path.resolve('public/assets', appearance.url);
+      const size = (await fs.stat(file)).size;
+      const sha256 = appearance.sha256 ?? createHash('sha256').update(await fs.readFile(file)).digest('hex');
+      const url = '/model-' + index + '.glb';
+      files.set(url, {file,size});
+      appearances.push({...appearance,url,sha256});
+      if (!seenDigests.has(sha256)) modelBytes += size;
+      seenDigests.add(sha256);
+    }
+    const manifest = JSON.stringify({version:1,races:[{
+      ...race,bodies:[{...body,appearances}],
+    }]});
+    const requests = [];
+    host = https.createServer({key:await fs.readFile(keyFile),cert:await fs.readFile(certFile)}, (req,res) => {
+      requests.push(req.url);
+      res.setHeader('Access-Control-Allow-Origin','*');
+      res.setHeader('Cache-Control','no-store');
+      if (req.url === '/manifest.json') {
+        res.setHeader('Content-Type','application/json');
+        res.end(manifest);
+      } else if (files.has(req.url)) {
+        const {file,size} = files.get(req.url);
+        res.setHeader('Content-Length',size);
+        res.setHeader('Content-Type','model/gltf-binary');
+        const stream = createReadStream(file);
+        res.on('close', () => stream.destroy());
+        stream.on('error', error => res.destroy(error));
+        stream.pipe(res);
+      } else {
+        res.writeHead(404).end();
+      }
+    });
+    await new Promise((resolve,reject) => host.once('error',reject).listen(0,'127.0.0.1',resolve));
+    const hostUrl = 'https://127.0.0.1:' + host.address().port;
+    const profile = path.join(temp,'profile');
+    const launch = () => chromium.launchPersistentContext(profile, {
+      viewport, hasTouch:viewport.width < 700, ignoreHTTPSErrors:true, args,
+      executablePath:process.env.ACS_CHROMIUM || undefined,
+    });
+    const statusName = appearance => [race.name,body.name,appearance.name].join(' · ');
+    const waitForModel = async (page,appearance) => {
+      await page.waitForFunction(name => document.querySelector('#status').textContent.startsWith(name + ' · '),
+        statusName(appearance), {timeout:180000});
+      assert.equal(await page.locator('#race').inputValue(),race.id);
+      assert.equal(await page.locator('#body').inputValue(),body.id);
+      assert.equal(await page.locator('#appearance').inputValue(),appearance.id);
+      const displayed = await page.evaluate(() => window.readCustomizationProbe?.().displayedPlayable);
+      if (displayed) {
+        assert.deepEqual([displayed.source,displayed.raceId,displayed.bodyId,displayed.appearanceId],
+          [race.source,race.id,body.id,appearance.id]);
+      }
+      if (body.customization) {
+        const choices = new Map(body.customization.defaults.map(entry => [entry.optionID,entry.choiceID]));
+        for (const {optionID,choiceID} of appearance.customization) choices.set(optionID,choiceID);
+        for (const [option,choice] of choices) {
+          assert.equal(await page.locator(`#native-options select[data-option-id="${option}"]`).inputValue(),String(choice));
+        }
+      }
+    };
+
+    context = await launch();
+    let page = context.pages()[0];
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(appUrl);
+    await page.getByText('Character catalog',{exact:true}).click();
+    await page.locator('#character-catalog-url').fill(hostUrl + '/manifest.json');
+    await page.locator('#character-catalog-load').click();
+    await page.waitForFunction(() => document.querySelector('#character-catalog-status').textContent === 'Character catalog loaded.');
+    await page.locator('#race').selectOption(race.id);
+    await page.locator('#body').selectOption(body.id);
+    await waitForModel(page,appearances[0]);
+    assert.ok(appearances.slice(1).every(appearance => !requests.includes(appearance.url)));
+    await page.locator('#offline-character-install').click();
+    await page.waitForFunction(() => document.querySelector('#offline-character-status').textContent.startsWith('Ready offline'), null, {timeout:180000});
+    await waitForModel(page,appearances[0]);
+    assert.ok(appearances.slice(1).every(appearance => requests.includes(appearance.url) ||
+      appearance.sha256 === appearances[0].sha256));
+    await context.close();
+    context = null;
+    host.closeAllConnections();
+    await new Promise(resolve => host.close(resolve));
+
+    context = await launch();
+    page = context.pages()[0];
+    page.on('pageerror', error => errors.push(error.message));
+    const offlineRequests = [];
+    page.on('request', request => {
+      if (request.url().startsWith(hostUrl + '/') || /\.glb(?:$|\?)/.test(request.url())) offlineRequests.push(request.url());
+    });
+    // Observe the regular editor status and wait for the renderer to present the frame.
+    // Time origin is navigation for the first frame and the picker change for alternates.
+    await page.addInitScript(() => {
+      window.offlineTimings = {};
+      let start = 0;
+      document.addEventListener('change', event => {
+        if (event.target.closest('#native-options, #appearance')) start = performance.now();
+      }, true);
+      new MutationObserver(() => {
+        const status = document.querySelector('#status')?.textContent;
+        const id = document.querySelector('#appearance')?.value;
+        if (!id || !/ · \d+ animations$/.test(status) || Object.hasOwn(window.offlineTimings,id)) return;
+        window.offlineTimings[id] = null;
+        const startedAt = start;
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          window.offlineTimings[id] = Math.round(performance.now() - startedAt);
+        }));
+      }).observe(document, {subtree:true, childList:true});
+    });
+    await page.goto(appUrl);
+    const baseline = appearances[0];
+    await waitForModel(page,baseline);
+    assert.ok(await page.locator('#offline-character-install').isDisabled());
+    await page.addStyleTag({content:'#status, #stage .view-tools { visibility:hidden !important; }'});
+    const canvas = page.locator('#stage canvas');
+    const capture = async () => {
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      return canvas.screenshot();
+    };
+    const timings = {};
+    const measure = async appearance => {
+      await page.waitForFunction(id => Number.isInteger(window.offlineTimings[id]),appearance.id);
+      timings[appearance.name] = await page.evaluate(id => window.offlineTimings[id],appearance.id);
+    };
+    await measure(baseline);
+    const original = await capture();
+    const alternates = [];
+    if (body.customization) await page.locator('#native-customization summary').click();
+    for (const appearance of appearances.slice(1)) {
+      if (body.customization) {
+        const defaults = new Map(body.customization.defaults.map(entry => [entry.optionID,entry.choiceID]));
+        const changed = appearance.customization.filter(entry => defaults.get(entry.optionID) !== entry.choiceID);
+        assert.equal(changed.length,1);
+        await page.locator(`#native-options select[data-option-id="${changed[0].optionID}"]`).selectOption(String(changed[0].choiceID));
+      } else {
+        await page.locator('#appearance').selectOption(appearance.id);
+      }
+      await waitForModel(page,appearance);
+      await measure(appearance);
+      const frame = await capture();
+      assert.ok(!frame.equals(original) && alternates.every(alternate => !frame.equals(alternate)),appearance.name + ' must render distinct pixels');
+      alternates.push(frame);
+      if (body.customization) await page.locator('#native-reset').click();
+      else await page.locator('#appearance').selectOption(baseline.id);
+      await waitForModel(page,baseline);
+      assert.ok(original.equals(await capture()), 'Offline reset must restore exact baseline pixels');
+    }
+    const metadataBytes = await page.evaluate(async () => {
+      const cache = await caches.open('acs-offline-character-v1');
+      return (await (await cache.match('https://acs-cache.invalid/offline-character')).arrayBuffer()).byteLength;
+    });
+    const status = await page.locator('#offline-character-status').textContent();
+    assert.equal(Number(status.match(/Ready offline · (.+) bytes stored/)[1].replace(/\D/g,'')),modelBytes + metadataBytes);
+    assert.deepEqual(offlineRequests, []);
+    if (verifyStorageLoss) {
+      await page.evaluate(async () => {
+        await caches.delete('acs-models-v2');
+        window.dispatchEvent(new Event('focus'));
+      });
+      await page.waitForFunction(() => document.querySelector('#offline-character-status').textContent.includes('missing'));
+      assert.ok(await page.locator('#offline-character-install').isEnabled());
+    }
+    assert.deepEqual(errors,[]);
+    const localBrowser = await page.evaluate(() => navigator.userAgent);
+    return {viewport,platform:os.platform()+' '+os.release()+' '+os.arch(),browser:localBrowser,
+      modelBytes,metadataBytes,storedBytes:modelBytes + metadataBytes,firstFrameMs:timings[baseline.name],
+      alternateFrameMs:Object.fromEntries(Object.entries(timings).filter(([name])=>name!==baseline.name)),
+      exactReset:true,offlineModelRequests:offlineRequests.length,storageLossDetected:verifyStorageLoss};
+  } finally {
+    await context?.close();
+    if (host?.listening) {
+      host.closeAllConnections();
+      await new Promise(resolve => host.close(resolve));
+    }
+    await fs.rm(temp,{recursive:true,force:true});
+  }
+}
+
+module.exports = { verifyOfflineAppearance };
