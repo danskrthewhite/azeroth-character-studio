@@ -63,8 +63,51 @@ async function run(apk) {
     const webView = await device.webView({pkg:appId},{timeout:20000});
     const page = await webView.page();
     await page.waitForURL(url => url.protocol === 'https:' && url.hostname === 'localhost');
+    let viewOrigin;
+    const capture = async canvas => {
+      // Capture the Android compositor rather than an offscreen WebView surface.
+      await canvas.evaluate(() => window.scrollTo(0,0));
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      if (!viewOrigin) {
+        const dump = '/data/local/tmp/acs-offline-window.xml';
+        await adb('shell','uiautomator','dump',dump);
+        try {
+          const hierarchy = await adb('shell','cat',dump);
+          const webView = hierarchy.match(/<node [^>]*class="android\.webkit\.WebView"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+          assert.ok(webView,'Expected native WebView bounds in the Android hierarchy');
+          viewOrigin = {x:Number(webView[1]),y:Number(webView[2])};
+        } finally {
+          await adb('shell','rm','-f',dump);
+        }
+      }
+      const rect = await canvas.evaluate(element => {
+        const {x,y,width,height} = element.getBoundingClientRect();
+        const scale = devicePixelRatio;
+        return {x:Math.round(x*scale),y:Math.round(y*scale),width:Math.round(width*scale),height:Math.round(height*scale)};
+      });
+      const screen = await device.screenshot();
+      const clipped = await page.evaluate(async ({png,rect}) => {
+        const encoded = Uint8Array.from(atob(png),char=>char.charCodeAt(0));
+        const image = await createImageBitmap(new Blob([encoded],{type:'image/png'}));
+        const {x,y,width,height} = rect;
+        if (x < 0 || y < 0 || x + width > image.width || y + height > image.height) {
+          throw new Error('Canvas exceeds the native screenshot: ' + JSON.stringify({rect,screen:[image.width,image.height]}));
+        }
+        const output = new OffscreenCanvas(width,height);
+        output.getContext('2d').drawImage(image,x,y,width,height,0,0,width,height);
+        image.close();
+        const pngBlob = await output.convertToBlob({type:'image/png'});
+        return new Promise((resolve,reject) => {
+          const reader = new FileReader();
+          reader.onerror = reject;
+          reader.onload = () => resolve(reader.result.split(',')[1]);
+          reader.readAsDataURL(pngBlob);
+        });
+      },{png:screen.toString('base64'),rect:{...rect,x:rect.x+viewOrigin.x,y:rect.y+viewOrigin.y}});
+      return Buffer.from(clipped,'base64');
+    };
     return {
-      page,android,pid:webView.pid(),close:forceStop,
+      page,android,pid:webView.pid(),close:forceStop,capture,
       ...(phase === 'offline' ? {providerRequests:()=>attempts.slice()} : {}),
     };
   };

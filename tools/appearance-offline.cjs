@@ -212,19 +212,27 @@ async function verifyOfflineAppearance(race, body, viewport, {
     };
     await measure(baseline,'startup');
     const original = await capture();
-    const centerPixel = frame => page.evaluate(async base64 => {
-      const bytes = Uint8Array.from(atob(base64),char=>char.charCodeAt(0));
-      const image = await createImageBitmap(new Blob([bytes],{type:'image/png'}));
-      const canvas = new OffscreenCanvas(image.width,image.height);
-      const context = canvas.getContext('2d');
-      context.drawImage(image,0,0);
-      image.close();
-      return [...context.getImageData(canvas.width>>1,canvas.height>>1,1,1).data];
-    },frame.toString('base64'));
-    if (launchApp) {
-      const [red,green,blue] = await centerPixel(original);
-      assert.ok(red > Math.max(green,blue)*2,'Expected the red synthetic model at the center pixel');
-    }
+    const expectColor = async (frame,channel) => {
+      const color = await page.evaluate(async ({base64,channel,android}) => {
+        const bytes = Uint8Array.from(atob(base64),char=>char.charCodeAt(0));
+        const image = await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+        const canvas = new OffscreenCanvas(image.width,image.height);
+        const context = canvas.getContext('2d');
+        context.drawImage(image,0,0);
+        image.close();
+        const dominates = (pixels,index) => pixels[index+channel] > 45
+          && pixels[index+channel] > 2 * Math.max(pixels[index+1],pixels[index+2-channel]);
+        const center = context.getImageData(canvas.width>>1,canvas.height>>1,1,1).data;
+        if (!android) return {matches:dominates(center,0),center:[...center]};
+        // Native viewport geometry can move the model away from the single center pixel.
+        const pixels = context.getImageData(0,0,canvas.width,canvas.height).data;
+        let count = 0;
+        for (let i=0;i<pixels.length;i+=4) if (dominates(pixels,i)) count++;
+        return {matches:count > pixels.length/1600,count,center:[...center]};
+      },{base64:frame.toString('base64'),channel,android:Boolean(session.android)});
+      assert.ok(color.matches,'Expected the ' + (channel===0?'red':'blue') + ' synthetic model: ' + JSON.stringify(color));
+    };
+    if (launchApp) await expectColor(original,0);
     const alternates = [];
     if (body.customization) await page.locator('#native-customization summary').click();
     const variants = appearances.slice(1);
@@ -243,10 +251,7 @@ async function verifyOfflineAppearance(race, body, viewport, {
       const repeat = index >= variants.length;
       await measure(appearance,repeat ? 'repeat' : 'first');
       const frame = await capture();
-      if (launchApp) {
-        const [red,green,blue] = await centerPixel(frame);
-        assert.ok(blue > Math.max(red,green)*2,'Expected the blue synthetic model at the center pixel');
-      }
+      if (launchApp) await expectColor(frame,2);
       if (repeat) assert.ok(frame.equals(alternates[index - variants.length]),'Repeat changed the appearance pixels');
       else {
         assert.ok(!frame.equals(original) && alternates.every(alternate => !frame.equals(alternate)),appearance.name + ' must render distinct pixels');
