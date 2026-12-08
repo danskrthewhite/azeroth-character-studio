@@ -1,11 +1,13 @@
 # Session snapshot
 
-- Reviewed implementation cd229fc and SOL handoff e5c0cb2 on feature/character-content-packs. All three Android sprint tasks accepted. ASTRA reran 47 tests and production build. Docs-only handoffs skipped packaging and passed independent checks.
-- Android job 147293842856 installed the verified debug APK on an API 34 emulator. The 2,172-byte synthetic pack restored in 7,461 ms and switched in 956 ms, including harness overhead. Exact WebGL reset, native visible colors and zero provider connection attempts passed. Physical phone and authentic-model Android performance remain open.
-- Next: compare source-scoped Skyborne and Blood Elf Type 1 animation inventories, keep Skyborne native sequences, and verify one Blood Elf fallback only for a proven gap with a supported mapping. The existing Retail sword uses native Skyborne attachment points. No donor animation has yet been verified.
+- Repo and branch: danskrthewhite/azeroth-character-studio, feature/character-content-packs, PR #10.
+- All three Skyborne/Blood Elf animation tasks completed on `4afe88932a593f30aeb4140173131f698ba2e9e2`. Authentic sources were Forever `wowf` build `1.60.1.71309` (95/218) and Retail `wow` build `12.1.7.71319` (10/19), both Type 1.
+- The probe found 11 donor-only exported sequences. Only Blood Elf EmoteDance ID 69 variation 3 was tested. All 254 tracks mapped to 163 joints through native keys or CRCs, matching ancestry, pivots and glTF rest transforms. Root 1 → 1 uses key 26 and CRC 3066451557. The fixture retained all 395 native Skyborne menu entries and appended only the donor clip.
+- Authentic job 147573771980 in run 48093651172 passed. All 163 joints moved between 20% and 70%, visible pixels changed, and returning to native Stand (0/0) restored the exact original pixels. The weapon alignment, negative control and outfit restore also passed. Game exports and screenshots stayed runner-local. Mapping artifact 16182712642 contains the evidence.
+- All 47 local tests, build, probe syntax checks, independent check 48093650768 and Prototype builds 48093650738 passed. No sprint blockers. ASTRA QA is next. Latest save: `git log -1 -- .ai/`.
 
 ### RESUME PROMPT
 
-You are SOL. Sync feature/character-content-packs and read AGENTS.md and all four .ai/*.md files.
-Run build for the three Skyborne/Blood Elf animation tasks in .ai/02_ACTIVE_PLAN.md. Prefer native Skyborne and test one donor clip only for a verified gap.
-Stop after three tasks or if blocked. Log the exact builds, sequence and mapping evidence, run save, push and report verified remote HEAD and job results.
+You are ASTRA. Sync feature/character-content-packs and read AGENTS.md and all four .ai/*.md files.
+Run QA on the native animation inventory, the single Blood Elf donor mapping, the exact Skyborne pose reset, and the weapon regression. Record your verdict and next sprint.
+Run save, push and report the verified remote revision.

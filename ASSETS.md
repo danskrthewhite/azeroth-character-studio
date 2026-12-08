@@ -201,3 +201,13 @@ and equivalent native pivots and exported rest transforms. Unsupported mappings 
 the transfer. The browser checks the supported sequence at two fixed samples and checks
 the exact original native pose on reset. Any donor appearance is a runner-local test
 fixture. The game's models, animation bytes, and screenshots stay on the runner.
+
+The verified comparison covers Forever `wowf` build `1.60.1.71309`, race 95 / body
+218, and Retail `wow` build `12.1.7.71319`, Blood Elf race 10 / body 19, both
+Type 1. Retail Blood Elf **EmoteDance (ID 69, variation 3)** was absent from the
+Skyborne native inventory and was the sole donor tested. All 254 tracks targeted
+163 joints with supported mappings. The editor preserved the 395 native menu
+entries, showed motion at 20% and 70%, and restored native **Stand (ID 0,
+variation 0)** pixel for pixel. The donor clip exists only in the runner-local
+fixture. The same [gated job](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/48093651172/job/147573771980)
+passed the Skyborne weapon regression.
