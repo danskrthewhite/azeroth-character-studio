@@ -9,7 +9,13 @@
 - [x] Local character preset validation and storage helpers. NPC Studio browsing, animation and PNG capture are present on PR #10.
 - [x] Automated component and browser checks. Project records prior Android and Windows prototype builds.
 
-## Active Sprint — install one playable character pack for offline use
+## Active Sprint — correct offline revision readiness and reduce switch latency
+
+1. [ ] In src/assets.js and src/main.js match readiness to the selected body’s installable catalog metadata and assets. Reuse snapshot serialization. When metadata changes with the same model digests, enable updating the snapshot, reuse verified models and preserve the old revision on failure. Extend test/asset-integrity.test.js and tools/appearance-offline.cjs with a changed label or native mapping: update, restart without provider, check the new metadata and zero model downloads. Run `npm run check && npm run build` and the synthetic appearance smoke.
+2. [ ] Profile the authentic Skyborne offline path with tools/appearance-offline.cjs and the gated probe. Time cache read/integrity, GLB parse and scene setup through displayed frame for each appearance; include cold first selection and a repeated switch. Compare like-for-like on the same runner. Keep diagnostics runner-local and preserve exact pixel and zero-request assertions. Verify via the gated Skyborne job; record individual timings and the measured largest contributor.
+3. [ ] Optimize the largest measured contributor in its owner (src/assets.js, src/main.js or the verified export path under tools/asset-probe/). Bound any added memory use and preserve digest verification, visual fidelity and stale-load cancellation. Compare baseline and candidate on the same fixture and runner configuration, including cold and repeat latency and memory cost. Run `npm run check && npm run build`, appearance runtime and the authentic matrix. If the candidate adds cost without reproducible benefit, retain the baseline and record the evidence.
+
+## Previous sprint — install one playable character pack for offline use
 
 1. [x] In src/assets.js and test/asset-integrity.test.js (or a focused sibling test), install all exported appearances of one selected playable body from an assembled v1 catalog into local storage. Reuse GLB integrity checks and deduplicate matching assets. Report completion only after catalog metadata and every required model are stored and readable. Cover interrupted writes, quota failure and retry without redownloading verified files. Retain the last complete revision on failure. Run `npm run check`.
 2. [x] In index.html and src/main.js expose installation for the selected body with progress and a truthful “Ready offline” state. Restore an installed revision on restart without waiting for its provider. Render any included appearance through the existing picker. Recheck availability if local data is cleared. Keep normal streaming available. Run `npm run check && npm run build`.
@@ -233,6 +239,8 @@ The full authentic matrix 47955973501 passed, including companion jobs for Human
 
 ## Astra QA Verdict
 
-PASS on 46d1c05, reviewed at 46217ab. Exact native choice lists reuse the exporter, validate option membership and build, and give new choices stable IDs. Flipped and Swept retained their IDs and digests. Falcon (60819) differed visibly from both; both fresh editor loads restored Flipped exactly. No blocking finding for the tested scope. The inline workflow matrix is growing; further hairstyle requests on the same build need only append verified IDs.
+PARTIAL PASS on c0b258d, handoff 687b5d0. The installed Skyborne body restored after Chromium restarted with the provider stopped. Previously unopened Swept and Falcon rendered locally, exact resets passed and zero provider requests were observed. Interruption and quota tests preserve the previous complete pack. All 47 local tests, production build and probe syntax checks passed. Verified implementation runs 47955973472, 47955973511 and 47955973501 plus final handoff check 47963266680.
 
-Verified authentic matrix 47849002793 (Skyborne hairstyles 146732358980, Human 146732359193, weapon 146732358457), independent feature check 47849002882 and final handoff check 47891834292. ASTRA reran probe syntax checks, 46 tests and production build. The three runner-local Skyborne GLBs total 330,927,300 bytes; installed size and device loading times remain unmeasured.
+Open defect: matchesInstalledCharacter checks appearance IDs and hashes but omits their catalog metadata. ASTRA reproduced a changed appearance label matching an old snapshot using the production predicate and two parsed manifests. The UI disables install on that match, so restart restores stale metadata. Fix before extending pack coverage.
+
+Skyborne job 147105912064 measured 330,939,022 payload bytes, 2,744 ms navigation-to-frame, and 2,725/2,633 ms to Swept/Falcon on Chromium 141 with SwiftShader. Timing ends two animation frames after model-ready. Physical-device speed and actual disk allocation are unmeasured. Profile before adding another cache or changing export fidelity.
