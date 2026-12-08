@@ -20,6 +20,10 @@ function selectRequestedPlayableChoices(native, request) {
 }
 
 function inventoryNativeAnimations(renderer) {
+  if ((renderer.m2.skeletonFileID > 0 && !renderer.skelLoader) ||
+      renderer.skelLoader?.parent_skel_file_id > 0) {
+    throw new Error('Cannot establish the complete native skeleton ancestry');
+  }
   const sources = renderer.skelLoader
     ? [['skeleton',renderer.skelLoader],['override',renderer.childSkelLoader],['model',renderer.m2]]
     : [['model',renderer.m2]];
