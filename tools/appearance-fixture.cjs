@@ -66,7 +66,7 @@ if (process.env.ACS_EFFECT_FIXTURE !== '1') {
  const input = path.join(inputDir, 'pack.json');
  try {
   fs.writeFileSync(input, JSON.stringify(pack));
-  execFileSync(process.execPath, ['tools/assemble-character-catalog.mjs', path.join(dir,'fixture-character-catalog'), input], { stdio:'inherit' });
+  execFileSync(process.execPath, [path.join(__dirname,'assemble-character-catalog.mjs'), path.join(dir,'fixture-character-catalog'), input], { stdio:'inherit' });
  } finally {
   fs.rmSync(inputDir, { recursive:true, force:true });
  }

@@ -1,7 +1,7 @@
 name: Prototype builds
 on:
   push:
-    branches: [main]
+    branches: [main, feature/character-content-packs]
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,6 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   android:
+    if: github.ref_name == 'main' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -49,6 +50,7 @@ jobs:
           if-no-files-found: error
   windows:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -57,7 +59,14 @@ jobs:
       - run: npm install
       - run: npm run check
       - run: npm run build
+      - run: npm install --no-save playwright@1.56.1
+      - name: Verify offline restart through the Electron entry point
+        shell: bash
+        run: node tools/desktop-offline-smoke.cjs
       - run: npm run package:windows
+      - name: Verify offline restart through the packaged Windows executable
+        shell: bash
+        run: node tools/desktop-offline-smoke.cjs --executable "release/Azeroth Character Studio-win32-x64/Azeroth Character Studio.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: Azeroth-Studio-Windows-portable

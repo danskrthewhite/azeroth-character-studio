@@ -11,9 +11,12 @@ const { chromium } = require('playwright');
 const appUrl = 'http://127.0.0.1:4173/';
 const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
 
-async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss = false, profileLoads = false, deferAnimations = false } = {}) {
+async function verifyOfflineAppearance(race, body, viewport, {
+  verifyStorageLoss = false, profileLoads = false, deferAnimations = false,
+  launchDesktop, assetsDir = 'public/assets',
+} = {}) {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'acs-offline-'));
-  let context;
+  let session;
   let host;
   try {
     const keyFile = path.join(temp,'key.pem');
@@ -25,7 +28,7 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
     let modelBytes = 0;
     const appearances = [];
     for (const [index,appearance] of body.appearances.entries()) {
-      const file = path.resolve('public/assets', appearance.url);
+      const file = path.resolve(assetsDir, appearance.url);
       const size = (await fs.stat(file)).size;
       const sha256 = appearance.sha256 ?? createHash('sha256').update(await fs.readFile(file)).digest('hex');
       const url = '/model-' + index + '.glb';
@@ -38,7 +41,8 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
       ...race,bodies:[{...body,appearances}],
     }]});
     const requests = [];
-    host = https.createServer({key:await fs.readFile(keyFile),cert:await fs.readFile(certFile)}, (req,res) => {
+    const cert = await fs.readFile(certFile);
+    host = https.createServer({key:await fs.readFile(keyFile),cert}, (req,res) => {
       requests.push(req.url);
       res.setHeader('Access-Control-Allow-Origin','*');
       res.setHeader('Cache-Control','no-store');
@@ -60,14 +64,22 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
     await new Promise((resolve,reject) => host.once('error',reject).listen(0,'127.0.0.1',resolve));
     const hostUrl = 'https://127.0.0.1:' + host.address().port;
     const profile = path.join(temp,'profile');
-    const launch = () => chromium.launchPersistentContext(profile, {
-      viewport, hasTouch:viewport.width < 700, ignoreHTTPSErrors:true, args,
-      executablePath:process.env.ACS_CHROMIUM || undefined,
-    });
+    const launch = async phase => {
+      if (launchDesktop) return launchDesktop({profile,cert,args,phase,temp});
+      const context = await chromium.launchPersistentContext(profile, {
+        viewport, hasTouch:viewport.width < 700, ignoreHTTPSErrors:true, args,
+        executablePath:process.env.ACS_CHROMIUM || undefined,
+      });
+      return {context,page:context.pages()[0],close:()=>context.close()};
+    };
     const statusName = appearance => [race.name,body.name,appearance.name].join(' · ');
     const waitForModel = async (page,appearance) => {
-      await page.waitForFunction(name => document.querySelector('#status').textContent.startsWith(name + ' · '),
-        statusName(appearance), {timeout:180000});
+      await page.waitForFunction(name => {
+        const status = document.querySelector('#status').textContent;
+        return status.startsWith(name + ' · ') || status.startsWith('Model load failed:');
+      }, statusName(appearance), {timeout:launchDesktop ? 20000 : 180000});
+      assert.ok((await page.locator('#status').textContent()).startsWith(statusName(appearance) + ' · '),
+        await page.locator('#status').textContent());
       assert.equal(await page.locator('#race').inputValue(),race.id);
       assert.equal(await page.locator('#body').inputValue(),body.id);
       assert.equal(await page.locator('#appearance').inputValue(),appearance.id);
@@ -85,15 +97,25 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
       }
     };
 
-    context = await launch();
-    let page = context.pages()[0];
+    session = await launch('online');
+    let page = session.page;
+    const onlineSession = session;
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.goto(appUrl);
+    if (!launchDesktop) await page.goto(appUrl);
+    const storage = await page.evaluate(async () => ({
+      protocol:location.protocol, secureContext:isSecureContext,
+      cacheStorage:await globalThis.caches?.open('acs-offline-character-v1').then(() => true, error => error.message),
+      webCrypto:typeof globalThis.crypto?.subtle?.digest === 'function',
+    }));
+    assert.equal(storage.cacheStorage,true,JSON.stringify(storage));
+    assert.equal(storage.webCrypto,true,JSON.stringify(storage));
     await page.getByText('Character catalog',{exact:true}).click();
     await page.locator('#character-catalog-url').fill(hostUrl + '/manifest.json');
     await page.locator('#character-catalog-load').click();
-    await page.waitForFunction(() => document.querySelector('#character-catalog-status').textContent === 'Character catalog loaded.');
+    await page.waitForFunction(() => /^(Character catalog loaded\.|Could not load catalog:)/.test(
+      document.querySelector('#character-catalog-status').textContent));
+    assert.equal(await page.locator('#character-catalog-status').textContent(),'Character catalog loaded.');
     await page.locator('#race').selectOption(race.id);
     await page.locator('#body').selectOption(body.id);
     await waitForModel(page,appearances[0]);
@@ -113,19 +135,23 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
       await page.waitForFunction(() => document.querySelector('#offline-character-status').textContent.startsWith('Ready offline'), null, {timeout:180000});
       assert.equal(requests.filter(url => files.has(url)).length,modelRequests,'Metadata update redownloaded a model');
     }
-    await context.close();
-    context = null;
+    await session.close();
+    session = null;
+    if (launchDesktop) assert.ok((await onlineSession.providerRequests(hostUrl)).includes(hostUrl + '/model-1.glb'),
+      'The first process network log must include the installed alternate');
     host.closeAllConnections();
     await new Promise(resolve => host.close(resolve));
 
-    context = await launch();
-    page = context.pages()[0];
+    let startedAt = performance.now();
+    session = await launch('offline');
+    page = session.page;
+    if (launchDesktop) assert.notEqual(session.pid,onlineSession.pid,'The restarted editor must be a new process');
     page.on('pageerror', error => errors.push(error.message));
     const offlineRequests = [];
     page.on('request', request => {
       if (request.url().startsWith(hostUrl + '/') || /\.glb(?:$|\?)/.test(request.url())) offlineRequests.push(request.url());
     });
-    const cdp = profileLoads ? await context.newCDPSession(page) : null;
+    const cdp = profileLoads ? await session.context.newCDPSession(page) : null;
     // The app reports readiness; two animation frames later the renderer has presented it.
     if (profileLoads) await page.addInitScript(deferAnimations => {
       window.deferOfflineAnimations = deferAnimations;
@@ -151,8 +177,10 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
         }));
       };
     }, deferAnimations);
-    let startedAt = performance.now();
-    await page.goto(appUrl);
+    if (!launchDesktop) {
+      startedAt = performance.now();
+      await page.goto(appUrl);
+    }
     const baseline = appearances[0];
     await waitForModel(page,baseline);
     assert.ok(await page.locator('#offline-character-install').isDisabled());
@@ -183,6 +211,19 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
     };
     await measure(baseline,'startup');
     const original = await capture();
+    const centerPixel = frame => page.evaluate(async base64 => {
+      const bytes = Uint8Array.from(atob(base64),char=>char.charCodeAt(0));
+      const image = await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+      const canvas = new OffscreenCanvas(image.width,image.height);
+      const context = canvas.getContext('2d');
+      context.drawImage(image,0,0);
+      image.close();
+      return [...context.getImageData(canvas.width>>1,canvas.height>>1,1,1).data];
+    },frame.toString('base64'));
+    if (launchDesktop) {
+      const [red,green,blue] = await centerPixel(original);
+      assert.ok(red > Math.max(green,blue)*2,'Expected the red synthetic model at the center pixel');
+    }
     const alternates = [];
     if (body.customization) await page.locator('#native-customization summary').click();
     const variants = appearances.slice(1);
@@ -201,6 +242,10 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
       const repeat = index >= variants.length;
       await measure(appearance,repeat ? 'repeat' : 'first');
       const frame = await capture();
+      if (launchDesktop) {
+        const [red,green,blue] = await centerPixel(frame);
+        assert.ok(blue > Math.max(red,green)*2,'Expected the blue synthetic model at the center pixel');
+      }
       if (repeat) assert.ok(frame.equals(alternates[index - variants.length]),'Repeat changed the appearance pixels');
       else {
         assert.ok(!frame.equals(original) && alternates.every(alternate => !frame.equals(alternate)),appearance.name + ' must render distinct pixels');
@@ -261,18 +306,27 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
     }
     assert.deepEqual(errors,[]);
     const localBrowser = await page.evaluate(() => navigator.userAgent);
+    const desktop = session.desktop;
+    if (launchDesktop) {
+      const completedSession = session;
+      await session.close();
+      session = null;
+      assert.deepEqual(await completedSession.providerRequests(hostUrl),[],
+        'Provider traffic observed in the restarted process network log');
+    }
     return {viewport,platform:os.platform()+' '+os.release()+' '+os.arch(),browser:localBrowser,
+      storage, ...(desktop ? {desktop,fullRestart:true} : {}),
       modelBytes,metadataBytes,storedBytes:modelBytes + metadataBytes,firstFrameMs:timings[0].inputToFrameMs,
       alternateFrameMs:Object.fromEntries(timings.filter(timing=>timing.run==='first').map(timing=>[timing.name,timing.inputToFrameMs])),
       ...(profileLoads ? {timings,retained,fidelity,firstWalkMs} : {}),
       exactReset:true,offlineModelRequests:offlineRequests.length,metadataUpdateVerified:verifyStorageLoss,storageLossDetected:verifyStorageLoss};
   } finally {
-    await context?.close();
+    await session?.close();
     if (host?.listening) {
       host.closeAllConnections();
       await new Promise(resolve => host.close(resolve));
     }
-    await fs.rm(temp,{recursive:true,force:true});
+    await fs.rm(temp,{recursive:true,force:true,maxRetries:5});
   }
 }
 
