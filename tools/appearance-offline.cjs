@@ -127,7 +127,7 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
     });
     const cdp = profileLoads ? await context.newCDPSession(page) : null;
     // The app reports readiness; two animation frames later the renderer has presented it.
-    await page.addInitScript(deferAnimations => {
+    if (profileLoads) await page.addInitScript(deferAnimations => {
       window.deferOfflineAnimations = deferAnimations;
       window.offlineTimings = [];
       let start = 0;
@@ -151,6 +151,7 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
         }));
       };
     }, deferAnimations);
+    let startedAt = performance.now();
     await page.goto(appUrl);
     const baseline = appearances[0];
     await waitForModel(page,baseline);
@@ -163,6 +164,11 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
     };
     const timings = [];
     const measure = async (appearance, run) => {
+      if (!profileLoads) {
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        timings.push({run,name:appearance.name,inputToFrameMs:Math.round(performance.now()-startedAt)});
+        return;
+      }
       const index = timings.length;
       await page.waitForFunction(index => window.offlineTimings.length > index,index);
       const measured = await page.evaluate(index => window.offlineTimings[index],index);
@@ -182,6 +188,7 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
     const variants = appearances.slice(1);
     const scenario = profileLoads ? [...variants,...variants] : variants;
     for (const [index,appearance] of scenario.entries()) {
+      startedAt = performance.now();
       if (body.customization) {
         const defaults = new Map(body.customization.defaults.map(entry => [entry.optionID,entry.choiceID]));
         const changed = appearance.customization.filter(entry => defaults.get(entry.optionID) !== entry.choiceID);
@@ -199,6 +206,7 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
         assert.ok(!frame.equals(original) && alternates.every(alternate => !frame.equals(alternate)),appearance.name + ' must render distinct pixels');
         alternates.push(frame);
       }
+      startedAt = performance.now();
       if (body.customization) await page.locator('#native-reset').click();
       else await page.locator('#appearance').selectOption(baseline.id);
       await waitForModel(page,baseline);

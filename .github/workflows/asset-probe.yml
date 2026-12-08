@@ -398,7 +398,7 @@ jobs:
           if [[ -n "${{ matrix.pack.id }}" ]]; then
             printf '\nwindow.readCustomizationProbe = () => ({view, player, displayedPlayable, model});\n' >> src/main.js
           fi
-          npm run build
+          npm run build -- --mode asset-probe
           npx vite preview --host 127.0.0.1 --port 4173 > /tmp/acs-preview.log 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT

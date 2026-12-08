@@ -102,8 +102,10 @@ function disposePreview() {
   equipment.clear();
   player?.dispose();
   player = null;
-  loadDeferredClip = null;
-  $('clip').removeAttribute('aria-busy');
+  if (__ACS_ASSET_PROBE__) {
+    loadDeferredClip = null;
+    $('clip').removeAttribute('aria-busy');
+  }
   materialEffects?.dispose();
   materialEffects = null;
   if (model) {
@@ -139,8 +141,8 @@ function syncCaptureAvailability() {
 async function selectClip() {
   const activePlayer = player;
   const index = Number($('clip').value);
-  const selection = ++clipSelection;
-  if (loadDeferredClip && index >= 0 && !activePlayer.clips[index]) {
+  if (__ACS_ASSET_PROBE__ && loadDeferredClip && index >= 0 && !activePlayer.clips[index]) {
+    const selection = ++clipSelection;
     $('clip').setAttribute('aria-busy','true');
     activePlayer.select(-1, $('loop').checked);
     syncAnimation();
@@ -154,8 +156,10 @@ async function selectClip() {
       status('Animation load failed: ' + error.message);
       return;
     }
+  } else if (__ACS_ASSET_PROBE__) {
+    ++clipSelection;
   }
-  $('clip').removeAttribute('aria-busy');
+  if (__ACS_ASSET_PROBE__) $('clip').removeAttribute('aria-busy');
   activePlayer?.select(index, $('loop').checked);
   syncAnimation();
 }
@@ -178,7 +182,7 @@ function applySettings() {
 
 // Keep the current character visible if a replacement fails to load.
 async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = null, onReady = null, request = ++requestId, deferAnimations = false) {
-  const reportLoad = globalThis.reportModelLoad;
+  const reportLoad = __ACS_ASSET_PROBE__ ? globalThis.reportModelLoad : null;
   const startedAt = reportLoad && performance.now();
   pendingDownload?.abort();
   const controller = new AbortController();
@@ -188,8 +192,8 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = n
   try {
     const bytes = await getBytes(controller.signal);
     const bytesAt = reportLoad && performance.now();
-    const deferClips = deferAnimations && bytes.byteLength <= 128 * 1024 * 1024;
-    const gltf = await (deferClips ? deferAnimationLoader() : loader).parseAsync(bytes, '');
+    const deferClips = __ACS_ASSET_PROBE__ && deferAnimations && bytes.byteLength <= 128 * 1024 * 1024;
+    const gltf = await (__ACS_ASSET_PROBE__ && deferClips ? deferAnimationLoader() : loader).parseAsync(bytes, '');
     const parsedAt = reportLoad && performance.now();
     // Ignore stale imports when the user selects another model mid-load.
     if (request !== requestId) {
@@ -220,8 +224,8 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = n
     syncEffects();
     view.scene.add(model);
     player = new AnimationPlayer(model, gltf.animations, syncAnimation);
-    const clips = deferClips ? gltf.parser.json.animations ?? [] : gltf.animations;
-    if (deferClips) loadDeferredClip = index => gltf.parser.getDependency('animation',index);
+    const clips = __ACS_ASSET_PROBE__ && deferClips ? gltf.parser.json.animations ?? [] : gltf.animations;
+    if (__ACS_ASSET_PROBE__ && deferClips) loadDeferredClip = index => gltf.parser.getDependency('animation',index);
 
     if (activeWorkspace !== 'npc') {
       current = index;
@@ -229,7 +233,7 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = n
       equipment.setCharacter(model, bodyKey);
     }
     $('clip').replaceChildren(...clips.map(
-      (clip, i) => new Option(clip.name || (deferClips ? 'animation_' + i : 'Animation ' + (i + 1)), i)
+      (clip, i) => new Option(clip.name || (__ACS_ASSET_PROBE__ && deferClips ? 'animation_' + i : 'Animation ' + (i + 1)), i)
     ));
     if (!clips.length) $('clip').add(new Option('No animations', '-1'));
     $('empty').hidden = true;
@@ -539,7 +543,7 @@ function loadPlayable(race, body, appearance, onReady, request) {
       displayedPlayable = {source:race.source, raceId:race.id, bodyId:body.id,
         appearanceId:appearance.id, customization:nativeChoices(body, appearance)};
       onReady?.();
-    }, request, storedOnly && globalThis.deferOfflineAnimations === true);
+    }, request, __ACS_ASSET_PROBE__ && storedOnly && globalThis.deferOfflineAnimations === true);
 }
 
 $('race').onchange = () => selectRace();
