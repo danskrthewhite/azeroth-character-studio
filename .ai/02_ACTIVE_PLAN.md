@@ -229,6 +229,8 @@ Authentic Skyborne hairstyles job 147105912064 in matrix 47955973501 passed on F
 
 The full authentic matrix 47955973501 passed, including companion jobs for Human customization (147105911954) and Skyborne weapon alignment (147105911531). Independent feature check 47955973472 and appearance runtime verification 47955973511 passed. CI job 147105911821 also measured 2,164 bytes on Ubuntu 24.04 x64 with Chromium 141 headless. Restart and alternate display took 355/252 ms at 1200×900 and 323/37 ms at 390×844, with exact reset and zero offline model requests. No sprint blockers. Game exports stayed runner-local.
 
+[GitHub handoff check 47957716398](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/47957716398) passed on `dcd04a3`.
+
 ## Astra QA Verdict
 
 PASS on 46d1c05, reviewed at 46217ab. Exact native choice lists reuse the exporter, validate option membership and build, and give new choices stable IDs. Flipped and Swept retained their IDs and digests. Falcon (60819) differed visibly from both; both fresh editor loads restored Flipped exactly. No blocking finding for the tested scope. The inline workflow matrix is growing; further hairstyle requests on the same build need only append verified IDs.
