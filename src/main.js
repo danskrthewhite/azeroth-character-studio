@@ -29,6 +29,24 @@ let installingCharacter = false;
 let catalogProvider = '';
 const view = createScene($('stage'));
 const loader = new GLTFLoader();
+// The profiling candidate keeps one parser with the displayed model and
+// decodes only the default clip eagerly. The standard loader remains available.
+let deferredAnimationLoader;
+function deferAnimationLoader() {
+  deferredAnimationLoader ??= new GLTFLoader().register(parser => ({
+    name:'ACS_deferred_animations',
+    beforeRoot() {
+      const getDependencies = parser.getDependencies.bind(parser);
+      parser.getDependencies = type => type === 'animation'
+        ? Promise.all(parser.json.animations?.length ? [parser.getDependency('animation',0)] : [])
+        : getDependencies(type);
+    },
+  }));
+  return deferredAnimationLoader;
+}
+let loadDeferredClip = null;
+let clipSelection = 0;
+
 const files = [];
 let model = null;
 let displayedPlayable = null;
@@ -84,6 +102,8 @@ function disposePreview() {
   equipment.clear();
   player?.dispose();
   player = null;
+  loadDeferredClip = null;
+  $('clip').removeAttribute('aria-busy');
   materialEffects?.dispose();
   materialEffects = null;
   if (model) {
@@ -116,8 +136,27 @@ function syncCaptureAvailability() {
   }
 }
 
-function selectClip() {
-  player?.select(Number($('clip').value), $('loop').checked);
+async function selectClip() {
+  const activePlayer = player;
+  const index = Number($('clip').value);
+  const selection = ++clipSelection;
+  if (loadDeferredClip && index >= 0 && !activePlayer.clips[index]) {
+    $('clip').setAttribute('aria-busy','true');
+    activePlayer.select(-1, $('loop').checked);
+    syncAnimation();
+    try {
+      const clip = await loadDeferredClip(index);
+      if (activePlayer !== player || selection !== clipSelection) return;
+      activePlayer.clips[index] = clip;
+    } catch (error) {
+      if (activePlayer !== player || selection !== clipSelection) return;
+      $('clip').removeAttribute('aria-busy');
+      status('Animation load failed: ' + error.message);
+      return;
+    }
+  }
+  $('clip').removeAttribute('aria-busy');
+  activePlayer?.select(index, $('loop').checked);
   syncAnimation();
 }
 
@@ -138,7 +177,7 @@ function applySettings() {
 }
 
 // Keep the current character visible if a replacement fails to load.
-async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = null, onReady = null, request = ++requestId) {
+async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = null, onReady = null, request = ++requestId, deferAnimations = false) {
   const reportLoad = globalThis.reportModelLoad;
   const startedAt = reportLoad && performance.now();
   pendingDownload?.abort();
@@ -149,7 +188,8 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = n
   try {
     const bytes = await getBytes(controller.signal);
     const bytesAt = reportLoad && performance.now();
-    const gltf = await loader.parseAsync(bytes, '');
+    const deferClips = deferAnimations && bytes.byteLength <= 128 * 1024 * 1024;
+    const gltf = await (deferClips ? deferAnimationLoader() : loader).parseAsync(bytes, '');
     const parsedAt = reportLoad && performance.now();
     // Ignore stale imports when the user selects another model mid-load.
     if (request !== requestId) {
@@ -180,21 +220,24 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = n
     syncEffects();
     view.scene.add(model);
     player = new AnimationPlayer(model, gltf.animations, syncAnimation);
+    const clips = deferClips ? gltf.parser.json.animations ?? [] : gltf.animations;
+    if (deferClips) loadDeferredClip = index => gltf.parser.getDependency('animation',index);
+
     if (activeWorkspace !== 'npc') {
       current = index;
       $('variants').value = String(index);
       equipment.setCharacter(model, bodyKey);
     }
-    $('clip').replaceChildren(...gltf.animations.map(
-      (clip, i) => new Option(clip.name || 'Animation ' + (i + 1), i)
+    $('clip').replaceChildren(...clips.map(
+      (clip, i) => new Option(clip.name || (deferClips ? 'animation_' + i : 'Animation ' + (i + 1)), i)
     ));
-    if (!gltf.animations.length) $('clip').add(new Option('No animations', '-1'));
+    if (!clips.length) $('clip').add(new Option('No animations', '-1'));
     $('empty').hidden = true;
     selectClip();
     view.frame(model);
-    status(name + ' · ' + gltf.animations.length + ' animations');
+    status(name + ' · ' + clips.length + ' animations');
     onReady?.();
-    reportLoad?.({startedAt, bytesAt, parsedAt, readyAt:performance.now()});
+    reportLoad?.({startedAt, bytesAt, parsedAt, readyAt:performance.now(), deferredAnimations:deferClips});
     return true;
   } catch (error) {
     if (request !== requestId) return;
@@ -496,7 +539,7 @@ function loadPlayable(race, body, appearance, onReady, request) {
       displayedPlayable = {source:race.source, raceId:race.id, bodyId:body.id,
         appearanceId:appearance.id, customization:nativeChoices(body, appearance)};
       onReady?.();
-    }, request);
+    }, request, storedOnly && globalThis.deferOfflineAnimations === true);
 }
 
 $('race').onchange = () => selectRace();

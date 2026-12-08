@@ -1,9 +1,6 @@
 const { verifyOfflineAppearance } = require('../appearance-offline.cjs');
 const { chromium } = require('playwright');
 const fs = require('node:fs/promises');
-const { execFileSync } = require('node:child_process');
-const os = require('node:os');
-const path = require('node:path');
 const assert = require('node:assert/strict');
 
 async function customizationFrameState(page) {
@@ -399,28 +396,13 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
       browser = null;
       assert.deepEqual(hairstyles.appearances.map(appearance=>appearance.customization.find(choice=>choice.optionID === 9022)?.choiceID),
         [60817,60818,60819]);
-      const compareDir = await fs.mkdtemp(path.join(os.tmpdir(),'acs-animation-accessors-'));
-      try {
-        const viewport = {width:1200,height:800};
-        const baseline = await verifyOfflineAppearance(skyborne,hairstyles,viewport,{profileLoads:true});
-        report.offline = {baseline};
-        const optimized = [];
-        const appearances = hairstyles.appearances.map((appearance,index) => {
-          const output = path.join(compareDir,index + '.glb');
-          const evidence = JSON.parse(execFileSync('python3',['tools/asset-probe/share_animation_accessors.py',
-            path.resolve('public/assets',appearance.url),output],{encoding:'utf8'}));
-          optimized.push({id:appearance.id,...evidence});
-          return {...appearance,url:output,sha256:undefined};
-        });
-        report.offline.optimized = optimized;
-        assert.ok(optimized.every(record=>record.redirected > 0),'Expected shared animation accessors in each export');
-        const candidate = await verifyOfflineAppearance(skyborne,{...hairstyles,appearances},viewport,{profileLoads:true});
-        report.offline.candidate = candidate;
-        assert.ok(baseline.fidelity.walkPose,'Expected a native Walk pose for comparison');
-        assert.deepEqual(candidate.fidelity,baseline.fidelity,'Optimization changed fixed-pose pixels');
-      } finally {
-        await fs.rm(compareDir,{recursive:true,force:true});
-      }
+      const viewport = {width:1200,height:800};
+      const baseline = await verifyOfflineAppearance(skyborne,hairstyles,viewport,{profileLoads:true});
+      report.offline = {baseline};
+      const candidate = await verifyOfflineAppearance(skyborne,hairstyles,viewport,{profileLoads:true,deferAnimations:true});
+      report.offline.candidate = candidate;
+      assert.ok(baseline.fidelity.walkPose,'Expected a native Walk pose for comparison');
+      assert.deepEqual(candidate.fidelity,baseline.fidelity,'Optimization changed fixed-pose pixels');
     }
 
   } catch (e) {

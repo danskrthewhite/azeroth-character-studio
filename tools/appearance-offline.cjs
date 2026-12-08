@@ -11,7 +11,7 @@ const { chromium } = require('playwright');
 const appUrl = 'http://127.0.0.1:4173/';
 const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
 
-async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss = false, profileLoads = false } = {}) {
+async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss = false, profileLoads = false, deferAnimations = false } = {}) {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'acs-offline-'));
   let context;
   let host;
@@ -127,7 +127,8 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
     });
     const cdp = profileLoads ? await context.newCDPSession(page) : null;
     // The app reports readiness; two animation frames later the renderer has presented it.
-    await page.addInitScript(() => {
+    await page.addInitScript(deferAnimations => {
+      window.deferOfflineAnimations = deferAnimations;
       window.offlineTimings = [];
       let start = 0;
       document.addEventListener('change', event => {
@@ -136,20 +137,20 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
       document.addEventListener('click', event => {
         if (event.target.closest('#native-reset')) start = performance.now();
       }, true);
-      window.reportModelLoad = ({startedAt, bytesAt, parsedAt, readyAt}) => {
+      window.reportModelLoad = ({startedAt, bytesAt, parsedAt, readyAt, deferredAnimations}) => {
         const id = document.querySelector('#appearance').value;
         const inputAt = start;
         requestAnimationFrame(() => requestAnimationFrame(() => {
           const presentedAt = performance.now();
           const ms = elapsed => Math.round(elapsed);
           window.offlineTimings.push({
-            id, cacheReadAndIntegrityMs:ms(bytesAt - startedAt), parseMs:ms(parsedAt - bytesAt),
+            id, deferredAnimations, cacheReadAndIntegrityMs:ms(bytesAt - startedAt), parseMs:ms(parsedAt - bytesAt),
             sceneSetupMs:ms(readyAt - parsedAt), presentationMs:ms(presentedAt - readyAt),
             inputToFrameMs:ms(presentedAt - inputAt),
           });
         }));
       };
-    });
+    }, deferAnimations);
     await page.goto(appUrl);
     const baseline = appearances[0];
     await waitForModel(page,baseline);
@@ -166,6 +167,7 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
       await page.waitForFunction(index => window.offlineTimings.length > index,index);
       const measured = await page.evaluate(index => window.offlineTimings[index],index);
       assert.equal(measured.id,appearance.id);
+      assert.equal(measured.deferredAnimations,deferAnimations,'Expected loader mode was not used');
       if (cdp) {
         const {usedSize, backingStorageSize} = await cdp.send('Runtime.getHeapUsage');
         measured.jsHeapBytes = usedSize;
@@ -205,13 +207,23 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
     }
     let fidelity;
     let retained;
+    let firstWalkMs;
     if (cdp) {
       const digest = pixels => createHash('sha256').update(pixels).digest('hex');
       fidelity = Object.fromEntries(appearances.map(({id},index) => [id,digest(index ? alternates[index-1] : original)]));
       const walk = await page.locator('#clip option').evaluateAll(options =>
         options.find(option => /^Walk\b/i.test(option.textContent))?.value);
       if (walk !== undefined) {
+        await page.locator('#clip').evaluate(element => {
+          element.addEventListener('change',() => { window.walkStartedAt = performance.now(); },{capture:true,once:true});
+        });
         await page.locator('#clip').selectOption(walk);
+        await page.waitForFunction(() => !document.querySelector('#clip').hasAttribute('aria-busy')
+          && Number(document.querySelector('#time').max) > 0);
+        firstWalkMs = await page.evaluate(async () => {
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          return Math.round(performance.now()-window.walkStartedAt);
+        });
         await page.locator('#time').evaluate(input => {
           if (!(Number(input.max) > 0)) throw new Error('Expected a nonzero Walk duration');
           input.value = String(Number(input.max) * 0.4);
@@ -244,7 +256,7 @@ async function verifyOfflineAppearance(race, body, viewport, { verifyStorageLoss
     return {viewport,platform:os.platform()+' '+os.release()+' '+os.arch(),browser:localBrowser,
       modelBytes,metadataBytes,storedBytes:modelBytes + metadataBytes,firstFrameMs:timings[0].inputToFrameMs,
       alternateFrameMs:Object.fromEntries(timings.filter(timing=>timing.run==='first').map(timing=>[timing.name,timing.inputToFrameMs])),
-      ...(profileLoads ? {timings,retained,fidelity} : {}),
+      ...(profileLoads ? {timings,retained,fidelity,firstWalkMs} : {}),
       exactReset:true,offlineModelRequests:offlineRequests.length,metadataUpdateVerified:verifyStorageLoss,storageLossDetected:verifyStorageLoss};
   } finally {
     await context?.close();
