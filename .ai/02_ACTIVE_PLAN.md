@@ -11,9 +11,9 @@
 
 ## Active Sprint — correct offline revision readiness and reduce switch latency
 
-1. [ ] In src/assets.js and src/main.js match readiness to the selected body’s installable catalog metadata and assets. Reuse snapshot serialization. When metadata changes with the same model digests, enable updating the snapshot, reuse verified models and preserve the old revision on failure. Extend test/asset-integrity.test.js and tools/appearance-offline.cjs with a changed label or native mapping: update, restart without provider, check the new metadata and zero model downloads. Run `npm run check && npm run build` and the synthetic appearance smoke.
-2. [ ] Profile the authentic Skyborne offline path with tools/appearance-offline.cjs and the gated probe. Time cache read/integrity, GLB parse and scene setup through displayed frame for each appearance; include cold first selection and a repeated switch. Compare like-for-like on the same runner. Keep diagnostics runner-local and preserve exact pixel and zero-request assertions. Verify via the gated Skyborne job; record individual timings and the measured largest contributor.
-3. [ ] Optimize the largest measured contributor in its owner (src/assets.js, src/main.js or the verified export path under tools/asset-probe/). Bound any added memory use and preserve digest verification, visual fidelity and stale-load cancellation. Compare baseline and candidate on the same fixture and runner configuration, including cold and repeat latency and memory cost. Run `npm run check && npm run build`, appearance runtime and the authentic matrix. If the candidate adds cost without reproducible benefit, retain the baseline and record the evidence.
+1. [x] In src/assets.js and src/main.js match readiness to the selected body’s installable catalog metadata and assets. Reuse snapshot serialization. When metadata changes with the same model digests, enable updating the snapshot, reuse verified models and preserve the old revision on failure. Extend test/asset-integrity.test.js and tools/appearance-offline.cjs with a changed label or native mapping: update, restart without provider, check the new metadata and zero model downloads. Run `npm run check && npm run build` and the synthetic appearance smoke.
+2. [x] Profile the authentic Skyborne offline path with tools/appearance-offline.cjs and the gated probe. Time cache read/integrity, GLB parse and scene setup through displayed frame for each appearance; include cold first selection and a repeated switch. Compare like-for-like on the same runner. Keep diagnostics runner-local and preserve exact pixel and zero-request assertions. Verify via the gated Skyborne job; record individual timings and the measured largest contributor.
+3. [x] Optimize the largest measured contributor in its owner (src/assets.js, src/main.js or the verified export path under tools/asset-probe/). Bound any added memory use and preserve digest verification, visual fidelity and stale-load cancellation. Compare baseline and candidate on the same fixture and runner configuration, including cold and repeat latency and memory cost. Run `npm run check && npm run build`, appearance runtime and the authentic matrix. If the candidate adds cost without reproducible benefit, retain the baseline and record the evidence.
 
 ## Previous sprint — install one playable character pack for offline use
 
@@ -236,6 +236,32 @@ Authentic Skyborne hairstyles job 147105912064 in matrix 47955973501 passed on F
 The full authentic matrix 47955973501 passed, including companion jobs for Human customization (147105911954) and Skyborne weapon alignment (147105911531). Independent feature check 47955973472 and appearance runtime verification 47955973511 passed. CI job 147105911821 also measured 2,164 bytes on Ubuntu 24.04 x64 with Chromium 141 headless. Restart and alternate display took 355/252 ms at 1200×900 and 323/37 ms at 390×844, with exact reset and zero offline model requests. No sprint blockers. Game exports stayed runner-local.
 
 [GitHub handoff check 47957716398](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/47957716398) passed on `dcd04a3`.
+
+### Offline catalog revisions and switch latency — 2026-12-08
+
+1. Baseline implementation `d7894e64e500b93050962c077c3f7718c8f97c13` matches local tree at `06530c0`. The update predicate uses the same canonical playable-body serialization as installation. `npm run check` (47 tests) and `npm run build` passed. The storage regression checks a renamed appearance with the same digest, a rejected snapshot write, successful retry, and no new model downloads. `node tools/appearance-smoke.cjs` passed in the disposable Vite preview at 1200×900 and 390×844, including the updated label after restart with the provider stopped, zero model requests and lost-storage detection. Appearance runtime 47966601666 and independent check 47966601815 passed.
+2. Authentic Skyborne profile 147141876153 (run 47966601673) passed on Chromium 141 headless with SwiftShader, Ubuntu x64 (Linux 7.0.0-1018-aws), 1200×800. Profile timings below are cache read + SHA-256 integrity / GLB parse / scene setup / presentation / input to displayed frame, in ms. Startup is measured from navigation. Parsing was the largest component for every sampled load. Resets retained exact Flipped pixels and the offline editor made zero model or provider requests.
+
+| Selection | Cache + integrity | Parse | Setup | Present | Total |
+|---|---:|---:|---:|---:|---:|
+| Restart into Flipped | 459 | 1382 | 215 | 250 | 2489 |
+| First Swept | 713 | 1380 | 233 | 234 | 2563 |
+| First Falcon | 695 | 1352 | 221 | 230 | 2501 |
+| Repeat Swept | 692 | 1370 | 222 | 224 | 2511 |
+| Repeat Falcon | 666 | 1370 | 218 | 223 | 2478 |
+
+3. The first experiment (`39e22d9`, authentic job 147145484382) attempted lossless reuse of identical packed animation accessors. All three native exports produced zero eligible redirects, so the parity check correctly stopped that comparison. Removed the unused rewrite. The next comparison implementation `0081a213fdaa75de6056b04ede0a99e6c07c3b82` matches the local tree at `27bbc00`. It loads only the initial clip eagerly in the experimental loader, holds no additional models, limits the experiment to verified offline GLBs at most 128 MiB, and resolves other clips on demand. A newer clip selection or replacement model supersedes an in-flight lookup. Both loader modes passed the synthetic offline fixture with identical hairstyle and Walk frames. Probe syntax checks, `npm run check` (47 tests) and `npm run build` passed. Same-runner authentic Skyborne job 147149240280 (run 47968784255) passed on Ubuntu x64 (Linux 7.0.0-1020-azure), Chromium 141 headless, SwiftShader, 1200×800. Both modes used the same 330,939,022-byte installed payload and a fresh Chromium process, with the HTTPS content host shut down. Modes matched all three appearance frame hashes and the Walk pose hash, restored exact baseline pixels and made zero provider/model requests.
+
+| Same-runner selection | Baseline parse (ms) | Deferred parse (ms) | Baseline to frame (ms) | Deferred to frame (ms) |
+|---|---:|---:|---:|---:|
+| Restart into Flipped | 1668 | 494 | 3048 | 1892 |
+| First Swept | 1562 | 486 | 3010 | 1875 |
+| First Falcon | 1565 | 452 | 2917 | 1727 |
+| Repeat Swept | 1565 | 500 | 2825 | 1862 |
+| Repeat Falcon | 1554 | 447 | 2834 | 1758 |
+| First Walk selection | — | — | 75 | 105 |
+
+Renderer measurements use CDP JavaScript heap plus backing storage. After the same final Walk pose and an explicit GC, the baseline retained 80,465,267 bytes (76.7 MiB) and the candidate retained 180,143,059 bytes (171.8 MiB), an increase of 99,677,792 bytes (95.1 MiB). Largest post-frame samples were 518.9 MiB baseline and 455.3 MiB candidate. These are point-in-time renderer measurements and omit GPU memory and process RSS. Keep eager decoding as the default because the deferred parser retains substantially more memory for the active model. The probe keeps the reproducible comparison. Browser runtime 47968783971 and independent feature check 47968784212 passed. Full authentic matrix 47968784255 passed, including Human customization job 147149240393 and Skyborne weapon alignment job 147149239958. No sprint blockers.
 
 ## Astra QA Verdict
 
