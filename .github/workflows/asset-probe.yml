@@ -156,6 +156,7 @@ jobs:
           ACS_VARIANT_OPTION: ${{ matrix.option }}
           ACS_PLAYABLE_PACK: ${{ matrix.pack && toJSON(matrix.pack) || '' }}
           ACS_ATTACHMENT_PROBE: ${{ matrix.weapon && '1' || '0' }}
+          ACS_ANIMATION_PROBE: ${{ matrix.weapon && '1' || '0' }}
           ACS_SECOND_VARIANT_OPTION: ${{ !inputs.single_option && matrix.secondOption || '' }}
         shell: bash
         run: |
@@ -209,6 +210,26 @@ jobs:
       - name: Inventory Skyborne skeleton and native attachments
         if: matrix.weapon
         run: python3 tools/asset-probe/compile_native_attachments.py "$RUNNER_TEMP/playable-output"
+      - name: Inventory the Retail Blood Elf Type 1 animation source
+        if: matrix.weapon
+        shell: bash
+        env:
+          ACS_RACE_BATCH: '10'
+          ACS_BODY: Type 1
+          ACS_PRODUCT: wow
+          ACS_ANIMATION_PROBE: '1'
+        run: |
+          set -euo pipefail
+          export WOWEXPORT_HOME="$(dirname "$(find "$RUNNER_TEMP/wx" -type f -iname 'wow.export' -print -quit)")"
+          export XDG_CACHE_HOME="$RUNNER_TEMP/retail-probe-cache"
+          export PYTHONUNBUFFERED=1
+          mkdir -p "$RUNNER_TEMP/blood-elf-output"
+          printf '%s\n' '{"product":"wow"}' > "$RUNNER_TEMP/blood-elf-job.json"
+          xvfb-run -a -e /dev/stderr python3 "$RUNNER_TEMP/batch/run_job.py" "$RUNNER_TEMP/blood-elf-job.json" --cdn eu --product wow --export-dir "$RUNNER_TEMP/blood-elf-output" --timeout 1200
+          python3 tools/asset-probe/compact_glb.py "$RUNNER_TEMP/blood-elf-output"
+      - name: Compare native animation sequences and exported channels
+        if: matrix.weapon
+        run: python3 tools/asset-probe/compare_skyborne_animation.py "$RUNNER_TEMP/playable-output" "$RUNNER_TEMP/blood-elf-output"
       - name: Export exact Retail sword in a separate client session
         if: matrix.weapon
         shell: bash
@@ -419,6 +440,8 @@ jobs:
             customization-metadata.json
             native-attachment-report.json
             skyborne-weapon-mapping.json
+            skyborne-animation-inventory.json
+            skyborne-animation-evidence.json
             weapon-report.json
             weapon-selection.json
             probe-diagnostics/

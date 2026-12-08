@@ -19,6 +19,37 @@ function selectRequestedPlayableChoices(native, request) {
   });
 }
 
+function inventoryNativeAnimations(renderer) {
+  const sources = renderer.skelLoader
+    ? [['skeleton',renderer.skelLoader],['override',renderer.childSkelLoader],['model',renderer.m2]]
+    : [['model',renderer.m2]];
+  return sources.filter(([,source])=>source?.animations).map(([role,source])=>({
+    role, skeletonFileId:renderer.m2.skeletonFileID ?? null, parentFileId:renderer.childSkelLoader?.parent_skel_file_id ?? null,
+    bones:(source.bones ?? []).map(bone=>({key:bone.boneID,crc:bone.boneNameCRC,parent:bone.parentBone,pivot:Array.from(bone.pivot)})),
+    sequences:source.animations.map((animation,index)=>{
+      const visited = new Set([index]);
+      let resolved = animation;
+      while (resolved.flags & 0x40) {
+        const target = resolved.aliasNext;
+        if (visited.has(target) || !source.animations[target]) throw new Error('Unresolved native animation alias '+index);
+        visited.add(target);
+        resolved = source.animations[target];
+      }
+      const tracks = [0,0,0];
+      for (const bone of source.bones ?? []) {
+        ['translation','rotation','scale'].forEach((channel,i)=>{
+          if (bone[channel]?.timestamps?.[index]?.length) tracks[i]++;
+        });
+      }
+      const files = (source.animFileIDs ?? []).filter(file=>file.animID === resolved.id &&
+        file.subAnimID === resolved.variationIndex && file.fileDataID > 0).map(file=>file.fileDataID);
+      return {id:animation.id,variation:animation.variationIndex,flags:animation.flags,
+        variationNext:animation.variationNext,alias:[...visited].slice(1),resolved:[resolved.id,resolved.variationIndex],
+        tracks,files};
+    }),
+  }));
+}
+
 const export_playable = async (job, result) => {
   const state = core.view;
   Object.assign(state.config, {
@@ -110,6 +141,9 @@ const export_playable = async (job, result) => {
         pivot:Array.from(bone.pivot ?? []), parent:bone.parentBone ?? bone.parent,
         key:bone.keyBoneId ?? bone.keyBoneID}));
     }
+    if (process.env.ACS_ANIMATION_PROBE === '1') {
+      customization.animationSources = inventoryNativeAnimations(state.chrModelViewerContext.getActiveRenderer());
+    }
     const configured = pack?.nativeChoices;
     const declared = configured && selectRequestedPlayableChoices(customization, configured);
     if (declared && (requested.length !== 1 || requested[0] !== declared[0].label)) {
@@ -118,7 +152,8 @@ const export_playable = async (job, result) => {
     metadata.push(customization);
     const saveMetadata = () => fs.writeFileSync(path.join(job.export_dir, 'customization-metadata.json'), JSON.stringify(metadata, null, 2));
     saveMetadata();
-    log('Customization metadata:', JSON.stringify(customization));
+    const {animationSources,...summary} = customization;
+    log('Customization metadata:', JSON.stringify(summary));
     const exportVariant = async (id, name, choices) => {
       const suffix = id === 'default' ? '' : '-' + id;
       const before = Date.now() - 500;
