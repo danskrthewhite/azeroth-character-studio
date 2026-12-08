@@ -1,11 +1,14 @@
 # Session snapshot
 
-- Branch feature/character-content-packs in danskrthewhite/azeroth-character-studio. Reviewed implementation 46d1c05 and SOL handoff 46217ab. All three cumulative hairstyle tasks accepted.
-- Forever High Order Type 1 (95/218), Hair Style 9022: Flipped 60817, Swept 60818 and Falcon 60819 verified. Human customization and Skyborne weapon regression jobs passed. Matrix 47849002793; final handoff CI 47891834292. Local 46 tests and build passed.
-- Next: install one selected character body and its exported appearances for offline use, then verify restart and switching with its content host unreachable. Current on-demand caching alone does not establish offline readiness. Use existing tools and runner-local assets. Public content hosting and physical desktop/Android performance are separate open milestones.
+- Repo and branch: danskrthewhite/azeroth-character-studio, feature/character-content-packs, PR #10.
+- All three offline character-pack tasks verified on implementation `c0b258d35760e11b116887152e3948fd8f287f0a`. One selected body and its exported appearances are installed using the digest cache and a durable catalog snapshot. Interruption and quota failures preserve the previous complete pack.
+- Authentic Skyborne hairstyles job 147105912064 (matrix 47955973501) passed on Forever 1.60.1.71309, Type 1 race/body 95/218. After Chromium restarted and the content host was shut down, Flipped 60817 loaded and previously unopened Swept 60818 and Falcon 60819 both displayed. Both resets matched the original pixels and the host received zero requests.
+- Authentic storage was 330,939,022 bytes (330,927,300 model and 11,722 catalog). At 1200×800, Chromium 141 headless on Ubuntu 24.04 x64 with SwiftShader measured 2,744 ms from navigation to the first Flipped frame, 2,725 ms from picker change to Swept and 2,633 ms to Falcon. This run measures browser behavior. Physical device validation remains open.
+- All 47 local tests, production build, independent feature check 47955973472 and browser verification 47955973511 passed. Synthetic desktop and mobile separately verified local restart, exact reset and cache clearing. The full authentic matrix 47955973501 passed, including Human customization 147105911954 and Skyborne weapon alignment 147105911531.
+- ASTRA QA is next. Game assets and screenshots stayed runner-local. Authorized live delivery and physical desktop/Android performance remain open. Latest save: `git log -1 -- .ai/`.
 
 ### RESUME PROMPT
 
-You are SOL. Sync feature/character-content-packs and read AGENTS.md and all four .ai/*.md files.
-Run build for the three offline character-pack tasks in .ai/02_ACTIVE_PLAN.md. Verify restart and hairstyle switching with the content host unreachable.
-Stop after three tasks or if blocked. Log the evidence, run save, push and report verified remote HEAD, check results and measured load times.
+You are ASTRA. Sync feature/character-content-packs and read AGENTS.md and all four .ai/*.md files.
+Run QA on the offline character-pack install, previous-revision retention and the authentic restart results. Record your verdict and next sprint.
+Run save, push and report the verified remote revision.
