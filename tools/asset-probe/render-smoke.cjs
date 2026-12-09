@@ -1,4 +1,4 @@
-const { verifyOfflineAppearance } = require('../appearance-offline.cjs');
+const { verifyOfflineAppearance, downloadStudioPng, decodePhotoPixels } = require('../appearance-offline.cjs');
 const { chromium } = require('playwright');
 const fs = require('node:fs/promises');
 const assert = require('node:assert/strict');
@@ -234,6 +234,121 @@ async function verifyEquippedCloseup(page,evidence,seek,settle) {
   } finally {
     await overlay.evaluate(element=>element.remove());
   }
+}
+
+function equippedOfflinePhoto(evidence) {
+  const waitForSword = page => page.waitForFunction(() => {
+    const weapon = window.readWeaponProbe().equipment.active.get('mainHand');
+    return weapon?.pose === 'drawn' && weapon.object?.visible;
+  },null,{timeout:120000});
+  const assertItem = async page => {
+    const actual = await page.evaluate(() => window.readWeaponProbe().equipment.outfit.items.mainHand);
+    assert.deepEqual(actual,evidence.item);
+  };
+  return {
+    async install(page) {
+      await page.locator('#mode-editor').click();
+      await page.locator('#draw-all').evaluate(button=>{button.closest('details').open=true;});
+      await page.locator('select[data-weapon-slot="mainHand"]').selectOption('drawn');
+      await page.locator('#gear-weapons .gear-slot').filter({hasText:/Main.hand/i}).click();
+      await page.locator('.item-result button').click();
+      await waitForSword(page);
+      await assertItem(page);
+      await page.locator('#outfit-name').fill('Offline Skyborne sword');
+      await page.locator('#outfit-save').click();
+    },
+    async capture(page,canvas,capture) {
+      await page.locator('#mode-editor').click();
+      await page.locator('#outfit-library').selectOption('Offline Skyborne sword');
+      await page.locator('#outfit-load').click();
+      await waitForSword(page);
+      await assertItem(page);
+      await page.locator('#mode-studio').click();
+      await page.locator('#studio-controls').click();
+      await page.locator('#backdrop').selectOption('black');
+      const walk = await page.locator('#clip option').evaluateAll(options=>options.find(option=>/^Walk(?: |$)/.test(option.textContent)).textContent);
+      await page.locator('#clip').selectOption({label:walk});
+      await page.locator('#time').evaluate(input=>{
+        input.value = String(Number(input.max)*.2);
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+      });
+      await page.locator('#studio-controls').click();
+      const quality = page.locator('#res');
+      const button = page.locator('#studio-shot');
+      const toggleSword = () => page.locator('.gear-eye[data-slot="mainHand"]').evaluate(button=>button.click());
+      const limits = await canvas.evaluate(canvas=>{
+        const gl = canvas.getContext('webgl2');
+        return {viewport:[...gl.getParameter(gl.MAX_VIEWPORT_DIMS)],renderbuffer:gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),dpr:devicePixelRatio};
+      });
+      const photos=[];
+      const side=128;
+      const decode = png => decodePhotoPixels(page,png,side);
+      const save = async long => {
+        if (long!==7680) return {png:await downloadStudioPng(page,button),long};
+        const outcome=await Promise.race([
+          downloadStudioPng(page,button).then(png=>({png,long})),
+          page.waitForFunction(()=>document.querySelector('#status').textContent.includes('A smaller photo size is selected'),null,
+            {timeout:60000}).then(()=>({long:null}))
+        ]);
+        if (outcome.png) return outcome;
+        const fallback=Number(await quality.inputValue());
+        assert.ok(fallback>0 && fallback<7680);
+        return {png:await downloadStudioPng(page,button),long:fallback,fallback:'8K export allocation or encoding failed'};
+      };
+      for (const [ratio,portrait] of [['16:9',false],['9:16',true]]) {
+        const requested = await page.locator('#capture-aspect').evaluate((select,ratio)=>{
+          select.value=ratio;
+          select.dispatchEvent(new Event('change',{bubbles:true}));
+          const quality=document.querySelector('#res');
+          const supported=[...quality.options].filter(option=>!option.disabled).at(-1);
+          if (!supported) throw new Error('No supported photo size');
+          quality.value=supported.value;
+          quality.dispatchEvent(new Event('change',{bubbles:true}));
+          document.querySelector('#view-reset').click();
+          return Number(supported.value);
+        },ratio);
+        const shown=await capture();
+        const actual=await save(requested);
+        assert.ok(shown.equals(await capture()),'Saving PNG changed the camera or frozen pose');
+        await toggleSword();
+        const hidden=await capture();
+        const hiddenPng=(await save(actual.long)).png;
+        await toggleSword();
+        assert.ok(shown.equals(await capture()),'Sword visibility control changed the frozen preview');
+        const frames=[];
+        for (const png of [shown,hidden,actual.png,hiddenPng]) frames.push(await decode(png));
+        const [a,b,c,d]=frames;
+        const size=portrait?[actual.long*9/16,actual.long]:[actual.long,actual.long*9/16];
+        assert.deepEqual(c.size,size);
+        assert.deepEqual(d.size,size);
+        const differs=(one,two,pixel)=>[0,1,2].some(channel=>
+          Math.abs(one.pixels[pixel*4+channel]-two.pixels[pixel*4+channel])>16);
+        let subject=0,error=0,weaponPreview=0,weaponPhoto=0,overlap=0;
+        for(let pixel=0;pixel<side*side;pixel++){
+          const previewWeapon=differs(a,b,pixel);
+          const exportedWeapon=differs(c,d,pixel);
+          if (previewWeapon) weaponPreview++;
+          if (exportedWeapon) weaponPhoto++;
+          if (previewWeapon && exportedWeapon) overlap++;
+          if (Math.max(...a.pixels.slice(pixel*4,pixel*4+3))>18) {
+            subject++;
+            error+=Math.max(...[0,1,2].map(channel=>Math.abs(a.pixels[pixel*4+channel]-c.pixels[pixel*4+channel])));
+          }
+        }
+        assert.ok(subject>100 && error/subject<25,'The decoded subject differs from the frozen preview');
+        assert.ok(weaponPreview>=5 && weaponPhoto>=5 && overlap>=Math.min(weaponPreview,weaponPhoto)*.5,
+          JSON.stringify({ratio,weaponPreview,weaponPhoto,overlap}));
+        const preview=await canvas.evaluate(canvas=>{
+          const rect=canvas.getBoundingClientRect();
+          const gl=canvas.getContext('webgl2');
+          return {css:[rect.width,rect.height],buffer:[gl.drawingBufferWidth,gl.drawingBufferHeight]};
+        });
+        photos.push({ratio,preview,size,requested,bytes:actual.png.length,weaponPreview,weaponPhoto,overlap,
+          subjectPixelDelta:error/subject,fallback:actual.fallback ?? (requested<7680?'Reported photo limits':null)});
+      }
+      return {limits,photos,item:evidence.item,clip:walk,poseFraction:.2};
+    }
+  };
 }
 
 async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
@@ -589,9 +704,17 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
     }
     if (report.errors.length || !report.models.length) throw new Error('Rendering smoke test failed');
     const skyborne = manifest.races.find(race => race.id === 'forever:skyborne');
+    if (weaponEvidence && skyborne) {
+      await browser.close();
+      browser = null;
+      const body=skyborne.bodies[0];
+      const nativeBody={...body,appearances:body.appearances.filter(appearance=>appearance.id!=='donor-probe')};
+      report.equippedOffline = await verifyOfflineAppearance(skyborne,nativeBody,{width:1200,height:800},
+        {equippedPhoto:equippedOfflinePhoto(weaponEvidence)});
+    }
     const hairstyles = skyborne?.bodies.find(body => body.customization?.additionalCases?.length);
     if (hairstyles) {
-      await browser.close();
+      await browser?.close();
       browser = null;
       assert.deepEqual(hairstyles.appearances.map(appearance=>appearance.customization.find(choice=>choice.optionID === 9022)?.choiceID),
         [60817,60818,60819]);

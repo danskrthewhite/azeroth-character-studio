@@ -11,6 +11,23 @@ const { chromium } = require('playwright');
 const appUrl = 'http://127.0.0.1:4173/';
 const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
 
+async function downloadStudioPng(page,button) {
+  const [download] = await Promise.all([page.waitForEvent('download',{timeout:60000}),button.click()]);
+  return fs.readFile(await download.path());
+}
+
+async function decodePhotoPixels(page,photo,side) {
+  return page.evaluate(async ({data,side})=>{
+    const bytes=Uint8Array.from(atob(data),char=>char.charCodeAt(0));
+    const bitmap=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+    const size=[bitmap.width,bitmap.height];
+    const ctx=new OffscreenCanvas(side,side).getContext('2d',{willReadFrequently:true});
+    ctx.drawImage(bitmap,0,0,side,side);
+    bitmap.close();
+    return {size,pixels:Array.from(ctx.getImageData(0,0,side,side).data)};
+  },{data:photo.toString('base64'),side});
+}
+
 async function redBounds(page,png) {
   return page.evaluate(async data => {
     const bytes=Uint8Array.from(atob(data),char=>char.charCodeAt(0));
@@ -62,10 +79,7 @@ async function verifyOfflinePhotos(session,capture,canvas,largePhoto) {
     await page.locator('#studio-controls').click();
     const before=await redBounds(page,await capture());
     assert.ok(before.bounds[2]-before.bounds[0]>15 && before.bounds[3]-before.bounds[1]>15,'Expected a visible model in the close-up');
-    const image=await (session.capturePhoto ? session.capturePhoto(button,size) : (async()=>{
-      const [download]=await Promise.all([page.waitForEvent('download',{timeout:60000}),button.click()]);
-      return fs.readFile(await download.path());
-    })());
+    const image=await (session.capturePhoto ? session.capturePhoto(button,size) : downloadStudioPng(page,button));
     assert.equal(image.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
     const exported=await redBounds(page,image);
     assert.deepEqual(exported.size,size);
@@ -104,7 +118,7 @@ async function verifyOfflinePhotos(session,capture,canvas,largePhoto) {
 
 async function verifyOfflineAppearance(race, body, viewport, {
   verifyStorageLoss = false, verifyPhotos = false, profileLoads = false, deferAnimations = false,
-  launchApp, afterProviderStop, assetsDir = 'public/assets',
+  launchApp, afterProviderStop, equippedPhoto, assetsDir = 'public/assets',
 } = {}) {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'acs-offline-'));
   let session;
@@ -226,6 +240,7 @@ async function verifyOfflineAppearance(race, body, viewport, {
       await page.waitForFunction(() => document.querySelector('#offline-character-status').textContent.startsWith('Ready offline'), null, {timeout:180000});
       assert.equal(requests.filter(url => files.has(url)).length,modelRequests,'Metadata update redownloaded a model');
     }
+    await equippedPhoto?.install(page);
     await session.close();
     session = null;
     if (onlineSession.providerRequests) assert.ok((await onlineSession.providerRequests(hostUrl)).includes(hostUrl + '/model-1.glb'),
@@ -365,7 +380,7 @@ async function verifyOfflineAppearance(race, body, viewport, {
         assert.ok(original.equals(restored), 'Offline reset must restore exact baseline pixels');
       }
     }
-    const photos = verifyPhotos
+    const photos = equippedPhoto ? await equippedPhoto.capture(page,canvas,capture) : verifyPhotos
       ? await verifyOfflinePhotos(session,capture,canvas,!launchApp && viewport.width>=700) : undefined;
     let fidelity;
     let retained;
@@ -444,4 +459,4 @@ async function verifyOfflineAppearance(race, body, viewport, {
   }
 }
 
-module.exports = { verifyOfflineAppearance };
+module.exports = { verifyOfflineAppearance, downloadStudioPng, decodePhotoPixels };
