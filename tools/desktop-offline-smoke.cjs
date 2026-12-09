@@ -42,8 +42,31 @@ async function run() {
       assert.equal(desktop.sandbox,true);
       assert.equal(await page.evaluate(() => typeof globalThis.require),'undefined');
       delete desktop.profile;
+      const capturePhoto = async button => {
+        const file = path.join(temp,'desktop-photo.png');
+        await fs.rm(file,{force:true});
+        await electron.evaluate(({BrowserWindow},savePath) => {
+          const session = BrowserWindow.getAllWindows()[0].webContents.session;
+          session.once('will-download',(_event,item) => {
+            item.setSavePath(savePath);
+            item.once('done',(_event,state) => {globalThis.acsPhotoDownload = state;});
+          });
+          globalThis.acsPhotoDownload = null;
+        },file);
+        await button.click();
+        await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('PNG generated'),null,{timeout:60000});
+        for (let attempt=0;attempt<100;attempt++) {
+          const state = await electron.evaluate(()=>globalThis.acsPhotoDownload);
+          if (state) {
+            assert.equal(state,'completed');
+            return fs.readFile(file);
+          }
+          await new Promise(resolve=>setTimeout(resolve,100));
+        }
+        throw new Error('Electron did not finish saving the PNG');
+      };
       return {
-        page, desktop, pid:electron.process().pid,
+        page, desktop, capturePhoto, pid:electron.process().pid,
         close:()=>electron.close(),
         providerRequests: async url => {
           const log = JSON.parse(await fs.readFile(netLog,'utf8'));
@@ -64,7 +87,7 @@ async function run() {
     const assetsDir = path.join(fixture,'public','assets');
     const {races:[race]} = JSON.parse(await fs.readFile(path.join(assetsDir,'manifest.json'),'utf8'));
     const result = await verifyOfflineAppearance(race,race.bodies[0],{width:1280,height:850},{
-      launchApp,assetsDir,verifyStorageLoss:true,
+      launchApp,assetsDir,verifyStorageLoss:true,verifyPhotos:true,
     });
     console.log(JSON.stringify({fixture:'synthetic',...result}));
   } finally {

@@ -117,3 +117,7 @@ body:not(.studio-mode):not(.appearance-mode) .view-tools{right:116px;top:10px;bo
 .item-result select{font-size:11px;min-width:0}
 .item-result button{margin-top:auto}
 @media(min-width:701px){body:not(.studio-mode):not(.appearance-mode) main{grid-template-columns:minmax(0,1fr) 390px}}
+
+#stage canvas.picking-detail{cursor:crosshair}
+.view-tools #focus-detail{font-size:12px}
+.view-tools #focus-detail[aria-pressed=true]{border-color:#c6a36a;background:#403323}

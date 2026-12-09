@@ -3,8 +3,8 @@ import { createScene, disposeModel } from './scene.js';
 import { AnimationPlayer } from './animation.js';
 import { EffectClock, freezeAll } from './effect-clock.js';
 import { bindMaterialEffects } from './material-effects.js';
-import { renderPng, savePng, screenshotName, recordShowcase, createVideoSurface } from './export.js';
-import { ASPECT_RATIOS, captureDimensions } from './capture-config.js';
+import { PhotoResolutionError, renderPng, savePng, screenshotName, recordShowcase, createVideoSurface } from './export.js';
+import { ASPECT_RATIOS, captureDimensions, photoDimensions, supportsPhoto } from './capture-config.js';
 import { saveSettings, restoreSettings } from './settings.js';
 import { isNpcEntry, mergeCatalog } from './catalog.js';
 import { createNpcBrowser } from './npc-browser.js';
@@ -22,6 +22,9 @@ import initialManifest from '../public/assets/manifest.json';
 
 const $ = id => document.getElementById(id);
 const status = message => { $('status').textContent = message; };
+const focusButton = $('focus-detail');
+const photoSelect = $('res');
+const failedPhotos = new Set();
 const offlineStatus = $('offline-character-status');
 const offlineInstall = $('offline-character-install');
 let installedCharacter = null;
@@ -50,6 +53,7 @@ let clipSelection = 0;
 const files = [];
 let model = null;
 let displayedPlayable = null;
+let framedBody = null;
 let modelName = '';
 let player = null;
 const effectClock = new EffectClock();
@@ -99,6 +103,8 @@ function syncEffects() {
 
 function disposePreview() {
   displayedPlayable = null;
+  framedBody = null;
+  setDetailPicking(false);
   equipment.clear();
   player?.dispose();
   player = null;
@@ -132,7 +138,7 @@ function clearPreview(title) {
 
 function syncCaptureAvailability() {
   const unavailable = !model || (activeWorkspace === 'npc' && pendingDownload !== null);
-  $('shot').disabled = unavailable || exporting;
+  $('shot').disabled = unavailable || exporting || $('custom-aspect').validity.customError || photoSelect.selectedOptions[0]?.disabled === true;
   if (!recordingBusy) {
     $('record').disabled = unavailable || !view.renderer.domElement.captureStream || !globalThis.MediaRecorder;
   }
@@ -200,6 +206,7 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = n
       disposeModel(gltf.scene);
       return;
     }
+    const preserveFraming = model && bodyKey !== null && bodyKey === framedBody;
     const nextEffects = bindMaterialEffects(gltf, effects);
     disposePreview();
     model = gltf.scene;
@@ -238,7 +245,8 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = n
     if (!clips.length) $('clip').add(new Option('No animations', '-1'));
     $('empty').hidden = true;
     selectClip();
-    view.frame(model);
+    framedBody = bodyKey;
+    if (!preserveFraming) view.frame(model);
     status(name + ' · ' + clips.length + ' animations');
     onReady?.();
     reportLoad?.({startedAt, bytesAt, parsedAt, readyAt:performance.now(), deferredAnimations:deferClips});
@@ -296,10 +304,36 @@ $('transparent').onchange = applySettings;
 $('light').oninput = applySettings;
 function resetView() {
   $('spin').value = '0';
-  view.resetView();
+  setDetailPicking(false);
+  view.resetView(model);
 }
 $('camera').onclick = resetView;
 $('view-reset').onclick = resetView;
+function setDetailPicking(active) {
+  focusButton.setAttribute('aria-pressed',String(active));
+  view.controls.enabled = !active;
+  view.renderer.domElement.classList.toggle('picking-detail',active);
+}
+focusButton.onclick = () => {
+  if (!model) return;
+  const picking = focusButton.getAttribute('aria-pressed') !== 'true';
+  setDetailPicking(picking);
+  if (picking) status('Pick a visible detail in the preview.');
+};
+view.renderer.domElement.addEventListener('click',event => {
+  if (!model || focusButton.getAttribute('aria-pressed') !== 'true') return;
+  $('spin').value = '0';
+  view.setSpin(0);
+  if (!view.focus(model,event.clientX,event.clientY)) {
+    status('Pick a visible surface in the preview.');
+    return;
+  }
+  setDetailPicking(false);
+  status('Detail focused. Zoom or orbit around it.');
+});
+window.addEventListener('keydown',event => {
+  if (event.key === 'Escape') setDetailPicking(false);
+});
 $('spin').onchange = () => view.setSpin(Number($('spin').value));
 $('drag-mode').onclick = () => {
   const pan = $('drag-mode').getAttribute('aria-pressed') !== 'true';
@@ -357,21 +391,32 @@ $('record').onclick = () => {
 };
 $('zoom-in').onclick = () => view.zoomBy(0.8);
 $('zoom-out').onclick = () => view.zoomBy(1.25);
-$('move-up').onclick = () => view.moveVertical(1);
-$('move-down').onclick = () => view.moveVertical(-1);
+$('move-up').onclick = () => view.panBy(0,-1);
+$('move-down').onclick = () => view.panBy(0,1);
+$('move-left').onclick = () => view.panBy(1,0);
+$('move-right').onclick = () => view.panBy(-1,0);
 
 $('shot').onclick = async () => {
   if (!model || exporting) return;
   exporting = true;
   $('shot').disabled = true;
+  let size;
   try {
-    const {width,height} = captureDimensions(captureRatio(),Number($('res').value));
+    size = photoDimensions(captureRatio(),Number(photoSelect.value));
+    const {width,height} = size;
     const name = screenshotName(captureName(), width, height);
     const blob = await renderPng(view.scene, view.camera, width, height, $('grayscale').checked);
     await savePng(blob, name);
     status('PNG generated: ' + width + ' × ' + height);
   } catch (error) {
-    status('Export failed: ' + error.message);
+    if (error instanceof PhotoResolutionError && size) {
+      failedPhotos.add(photoKey(size));
+      updateComposition();
+      const available = !photoSelect.selectedOptions[0]?.disabled;
+      status(error.message + (available ? ' A smaller photo size is selected. Export again to use it.' : ' No photo size is available.'));
+    } else {
+      status('Export failed: ' + error.message);
+    }
   } finally {
     exporting = false;
     syncCaptureAvailability();
@@ -806,20 +851,36 @@ for(const ratio of ASPECT_RATIOS) aspectSelect.add(new Option(ratio,ratio));
 aspectSelect.add(new Option('Custom','custom'));
 aspectSelect.value='16:9';
 function captureRatio(){return aspectSelect.value==='custom'?$('custom-aspect').value.trim():aspectSelect.value;}
+const photoKey = ({width,height}) => width+'x'+height;
 function updateComposition(){
   $('custom-aspect-row').hidden=aspectSelect.value!=='custom';
   try {
-    const photo=captureDimensions(captureRatio(),Number($('res').value));
-    const video=captureDimensions(captureRatio(),Number($('video-res').value));
-    $('photo-dimensions').textContent=photo.width+' × '+photo.height+' pixels';
+    const ratio = captureRatio();
+    const video = captureDimensions(ratio,Number($('video-res').value));
+    const requested = Number(photoSelect.value);
+    const sizes = new Map(Array.from(photoSelect.options,option => {
+      const size = photoDimensions(ratio,Number(option.value));
+      option.disabled = !supportsPhoto(size,view.limits) || failedPhotos.has(photoKey(size));
+      return [option.value,size];
+    }));
+    const supported = Array.from(photoSelect.options).filter(option=>!option.disabled);
+    if (photoSelect.selectedOptions[0]?.disabled) {
+      const fallback = supported.filter(option=>Number(option.value)<=requested).at(-1) || supported[0];
+      if (fallback) photoSelect.value = fallback.value;
+    }
+    const photo = sizes.get(photoSelect.value);
+    $('photo-dimensions').textContent = supported.length
+      ? photo.width+' × '+photo.height+' pixels'+(Number(photoSelect.value)!==requested?' · Available size selected':'')
+      : 'This device cannot export photos at this ratio.';
     $('video-dimensions').textContent=video.width+' × '+video.height+' pixels';
     $('custom-aspect').setCustomValidity('');
-    view.setCompositionAspect(document.body.classList.contains('studio-mode')?photo.width/photo.height:null);
+    view.setCompositionAspect(document.body.classList.contains('studio-mode')?video.width/video.height:null);
   }catch(error){
     $('custom-aspect').setCustomValidity(error.message);
     $('photo-dimensions').textContent=$('video-dimensions').textContent=error.message;
   }
   $('composition-grid').hidden=!document.body.classList.contains('studio-mode')||!$('thirds').checked;
+  syncCaptureAvailability();
 }
 for(const id of ['capture-aspect','custom-aspect','res','video-res','thirds']) $(id).addEventListener('change',updateComposition);
 $('flip-aspect').onclick=()=>{
@@ -890,6 +951,7 @@ view.renderer.setAnimationLoop(time => {
     $('effect-time').value = time;
   }
   view.controls.update(delta);
+  view.updateProjection();
   view.renderer.render(view.scene, view.camera);
   if (videoSurface && !recordingRenderError) {
     try { videoSurface.render(); }

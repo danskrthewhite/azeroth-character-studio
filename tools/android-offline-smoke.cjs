@@ -121,8 +121,27 @@ async function run(apk) {
       }
       return {width,height,redPixels,sha256:Array.from(digest,byte=>byte.toString(16).padStart(2,'0')).join('')};
     });
+    const capturePhoto = async (button,[width,height]) => {
+      await button.click();
+      const suffix = '-' + width + 'x' + height + '.png';
+      for (let attempt=0;attempt<100;attempt++) {
+        const files = await adb('shell','run-as',appId,'ls','cache');
+        const name = files.split('\n').find(file=>file.endsWith(suffix));
+        if (name) {
+          const activities = await adb('shell','dumpsys','activity','activities');
+          if (/ResumedActivity:.*(?:ChooserActivity|ResolverActivity)/i.test(activities)) {
+            const {stdout:png} = await runProcess('adb',['-s',device.serial(),'exec-out','run-as',appId,'cat','cache/'+name],
+              {encoding:'buffer',maxBuffer:24*1024*1024,timeout:30000});
+            await adb('shell','input','keyevent','4');
+            return png;
+          }
+        }
+        await new Promise(resolve=>setTimeout(resolve,250));
+      }
+      throw new Error('Android did not create the PNG and open the share sheet');
+    };
     return {
-      page,android,pid:webView.pid(),close:forceStop,capture,frameDigest,
+      page,android,pid:webView.pid(),close:forceStop,capture,frameDigest,capturePhoto,
       ...(phase === 'offline' ? {providerRequests:()=>attempts.slice()} : {}),
     };
   };
@@ -145,7 +164,7 @@ async function run(apk) {
     const assetsDir = path.join(fixture,'public','assets');
     const {races:[race]} = JSON.parse(await fs.readFile(path.join(assetsDir,'manifest.json'),'utf8'));
     const result = await verifyOfflineAppearance(race,race.bodies[0],null,{
-      launchApp,afterProviderStop,assetsDir,verifyStorageLoss:true,
+      launchApp,afterProviderStop,assetsDir,verifyStorageLoss:true,verifyPhotos:true,
     });
     result.android.webView = result.browser.match(/Chrome\/([\d.]+)/)?.[1];
     assert.ok(result.android.webView,'Expected a WebView version in the APK user agent');

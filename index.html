@@ -20,6 +20,9 @@
         <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out">−</button>
         <button id="move-up" type="button" aria-label="Move character up" title="Move character up">↑</button>
         <button id="move-down" type="button" aria-label="Move character down" title="Move character down">↓</button>
+        <button id="move-left" type="button" aria-label="Move character left" title="Move left">←</button>
+        <button id="move-right" type="button" aria-label="Move character right" title="Move right">→</button>
+        <button id="focus-detail" type="button" aria-pressed="false" title="Pick a detail to orbit around">Focus</button>
         <button id="drag-mode" type="button" aria-pressed="false" title="Switch between rotate and pan">Rotate</button>
         <button id="view-reset" type="button" aria-label="Restore default view" title="Restore default view">Reset view</button>
       </div>
@@ -160,7 +163,7 @@
       </label>
       <p class="note">Drag to rotate, switch to Pan to move the character freely. Pinch or scroll to zoom; two fingers pan and zoom.</p>
       <label>Showcase duration<select id="record-duration"><option value="10">10 seconds</option><option value="30">30 seconds</option><option value="60">60 seconds</option></select></label>
-      <label>Video quality<select id="video-res"><option value="1920">Standard · 1920 px long edge</option><option value="2560">High · 2560 px long edge</option><option value="3840">Ultra · 3840 px long edge</option></select></label><p class="note" id="video-dimensions"></p>
+      <label>Video quality<select id="video-res"><option value="1920">Standard · 1920 px long edge</option><option value="2560">High · 2560 px long edge</option><option value="3840">Ultra · 3840 px long edge</option><option value="7680">8K · 7680 px long edge</option></select></label><p class="note" id="video-dimensions"></p>
       <button id="record" disabled>Record showcase</button>
       <p class="note" id="record-note">Records at the selected native output size, up to 30 FPS. Device encoder and GPU limits apply. Video uses an opaque backdrop.</p>
       <h2>Photography</h2>
@@ -184,7 +187,7 @@
       <label id="custom-aspect-row" hidden>Custom ratio<input id="custom-aspect" value="3:4" placeholder="3:4" maxlength="7"></label>
       <button id="flip-aspect" type="button">Switch portrait / landscape</button>
       <label><input id="thirds" type="checkbox"> Rule-of-thirds guide</label>
-      <label>Photo quality<select id="res"><option value="1920">Standard · 1920 px long edge</option><option value="2560">High · 2560 px long edge</option><option value="3840">Ultra · 3840 px long edge</option></select></label>
+      <label>Photo quality<select id="res"><option value="1920">Standard · 1920 px long edge</option><option value="2560">High · 2560 px long edge</option><option value="3840">Ultra · 3840 px long edge</option><option value="7680">8K · 7680 px long edge</option></select></label>
       <p class="note" id="photo-dimensions"></p>
       <button id="shot" class="primary" disabled>Export PNG</button>
       <button id="camera">Restore default view</button>

@@ -1,9 +1,10 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
+const os=require('node:os');
 const { verifyOfflineAppearance } = require('./appearance-offline.cjs');
 (async()=>{
- const browser=await chromium.launch({headless:true,executablePath:process.env.ACS_CHROMIUM || undefined,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
+ const browser=await chromium.launch({headless:true,downloadsPath:os.tmpdir(),executablePath:process.env.ACS_CHROMIUM || undefined,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
  try{
   for (const viewport of [{width:1200,height:900},{width:390,height:844}]) {
   const page=await browser.newPage({viewport,acceptDownloads:true,hasTouch:viewport.width<700});
@@ -33,6 +34,28 @@ const { verifyOfflineAppearance } = require('./appearance-offline.cjs');
   await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Human · Male · Red ·'));
   await settle();
   assert.ok(red.equals(await capture()),'Reset must restore exact default appearance');
+  const box = await canvas.boundingBox();
+  await page.locator('#focus-detail').evaluate(button=>button.click());
+  const point = [box.x+box.width/2,box.y+box.height/2];
+  if (viewport.width<700) await page.touchscreen.tap(...point);
+  else await page.mouse.click(...point);
+  await page.waitForFunction(()=>document.querySelector('#focus-detail').getAttribute('aria-pressed')==='false');
+  await page.locator('#zoom-in').evaluate(button=>{for(let i=0;i<5;i++) button.click();});
+  await page.locator('#move-right').evaluate(button=>button.click());
+  await settle();
+  const closeRed = await capture();
+  assert.ok(!red.equals(closeRed),'Close-up must change the full-character frame');
+  await choice.selectOption('21');
+  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Human · Male · Blue ·'));
+  await settle();
+  assert.ok(!closeRed.equals(await capture()),'Close-up must show the changed appearance');
+  await page.locator('#native-reset').click();
+  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Human · Male · Red ·'));
+  await settle();
+  assert.ok(closeRed.equals(await capture()),'Reapplying the original appearance must preserve the close-up pixels');
+  await page.locator('#view-reset').evaluate(button=>button.click());
+  await settle();
+  assert.ok(red.equals(await capture()),'View reset must restore exact full-body pixels');
   const catalogUrl = 'http://127.0.0.1:4173/assets/fixture-character-catalog/manifest.json';
   let includeNewVariant = false;
   await page.route(catalogUrl, async route => {
@@ -94,11 +117,11 @@ const { verifyOfflineAppearance } = require('./appearance-offline.cjs');
   assert.equal(await page.locator('#npc-model optgroup option').count(), 0);
   assert.equal(await page.locator('#studio-shot').isDisabled(), true);
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({viewport,appearanceChanged:true,unavailableRetained:true,defaultRestored:true,contentPackUpdatedWithoutRebuild:true,npcBrowsingAndCapture:true,errors}));
+  console.log(JSON.stringify({viewport,appearanceChanged:true,detailFramingPreserved:true,fullBodyReset:true,unavailableRetained:true,defaultRestored:true,contentPackUpdatedWithoutRebuild:true,npcBrowsingAndCapture:true,errors}));
   await page.close();
   const manifest = JSON.parse(await fs.readFile('public/assets/manifest.json','utf8'));
   const [race] = manifest.races;
-  console.log(JSON.stringify({offline:await verifyOfflineAppearance(race,race.bodies[0],viewport,{verifyStorageLoss:true})}));
+  console.log(JSON.stringify({offline:await verifyOfflineAppearance(race,race.bodies[0],viewport,{verifyStorageLoss:true,verifyPhotos:true})}));
   }
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

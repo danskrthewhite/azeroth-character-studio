@@ -11,8 +11,99 @@ const { chromium } = require('playwright');
 const appUrl = 'http://127.0.0.1:4173/';
 const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
 
+async function redBounds(page,png) {
+  return page.evaluate(async data => {
+    const bytes=Uint8Array.from(atob(data),char=>char.charCodeAt(0));
+    const image=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+    const surface=new OffscreenCanvas(180,180);
+    const ctx=surface.getContext('2d',{willReadFrequently:true});
+    ctx.drawImage(image,0,0,180,180);
+    const {data:pixels}=ctx.getImageData(0,0,180,180);
+    const bounds=[180,180,0,0];
+    for(let y=0;y<180;y++) for(let x=0;x<180;x++) {
+      const i=(y*180+x)*4;
+      if(pixels[i]>45 && pixels[i]>2*Math.max(pixels[i+1],pixels[i+2])) {
+        bounds[0]=Math.min(bounds[0],x);
+        bounds[1]=Math.min(bounds[1],y);
+        bounds[2]=Math.max(bounds[2],x);
+        bounds[3]=Math.max(bounds[3],y);
+      }
+    }
+    const size=[image.width,image.height];
+    image.close();
+    return {size,bounds};
+  },png.toString('base64'));
+}
+
+async function verifyOfflinePhotos(session,capture,canvas,largePhoto) {
+  const {page}=session;
+  await page.locator('#mode-studio').click();
+  await page.locator('#studio-controls').click();
+  const quality=page.locator('#res');
+  const limits=await canvas.evaluate(element=>{
+    const gl=element.getContext('webgl2');
+    return {viewport:[...gl.getParameter(gl.MAX_VIEWPORT_DIMS)],renderbuffer:gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),dpr:devicePixelRatio};
+  });
+  const result={limits,photos:[]};
+  for (const [ratio,portrait] of [['16:9',false],['9:16',true]]) {
+    await page.locator('#capture-aspect').selectOption(ratio);
+    if (largePhoto) assert.ok(!await quality.locator('option[value="7680"]').evaluate(option=>option.disabled),'Expected 8K support on the desktop CI browser');
+    const long=largePhoto?7680:1920;
+    await quality.selectOption(String(long));
+    const size=portrait?[long*9/16,long]:[long,long*9/16];
+    if (!portrait) {
+      await page.locator('#camera').click();
+      await page.locator('#zoom-in').evaluate(button=>button.click());
+      await page.locator('#move-right').evaluate(button=>button.click());
+    } else {
+      await page.locator('#zoom-out').evaluate(button=>{for(let i=0;i<3;i++) button.click();});
+    }
+    const button=page.locator('#studio-shot');
+    await page.locator('#studio-controls').click();
+    const before=await redBounds(page,await capture());
+    assert.ok(before.bounds[2]-before.bounds[0]>15 && before.bounds[3]-before.bounds[1]>15,'Expected a visible model in the close-up');
+    const image=await (session.capturePhoto ? session.capturePhoto(button,size) : (async()=>{
+      const [download]=await Promise.all([page.waitForEvent('download',{timeout:60000}),button.click()]);
+      return fs.readFile(await download.path());
+    })());
+    assert.equal(image.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+    const exported=await redBounds(page,image);
+    assert.deepEqual(exported.size,size);
+    assert.ok(exported.bounds.every((coordinate,index)=>Math.abs(coordinate-before.bounds[index])<=4),
+      JSON.stringify({preview:before,exported}));
+    assert.deepEqual(await redBounds(page,await capture()),before,'PNG export changed the preview framing');
+    result.photos.push({ratio,preview:before.size,exported:size,bounds:exported.bounds,bytes:image.length});
+    await page.locator('#studio-controls').click();
+  }
+  if (largePhoto) {
+    await page.locator('#studio-controls').click();
+    const before=await redBounds(page,await capture());
+    await page.evaluate(() => {
+      const encode=HTMLCanvasElement.prototype.toBlob;
+      HTMLCanvasElement.prototype.toBlob=function(callback,...args) {
+        if(this.height===7680) return callback(null);
+        return encode.call(this,callback,...args);
+      };
+    });
+    await page.locator('#studio-shot').click();
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('A smaller photo size is selected'));
+    assert.equal(await quality.inputValue(),'3840');
+    assert.deepEqual(await redBounds(page,await capture()),before,'Resolution fallback changed the camera');
+    result.failedEncodeFallback=[2160,3840];
+    await page.locator('#studio-controls').click();
+    await page.locator('#capture-aspect').selectOption('16:9');
+    await quality.selectOption('7680');
+  }
+  await page.locator('#capture-aspect').selectOption('1:1');
+  assert.equal(await quality.locator('option[value="7680"]').evaluate(option=>option.disabled),true,
+    await page.locator('#photo-dimensions').textContent());
+  if (largePhoto) assert.equal(await quality.inputValue(),'3840','An over-budget aspect must select a supported quality');
+  await page.locator('#mode-appearance').click();
+  return result;
+}
+
 async function verifyOfflineAppearance(race, body, viewport, {
-  verifyStorageLoss = false, profileLoads = false, deferAnimations = false,
+  verifyStorageLoss = false, verifyPhotos = false, profileLoads = false, deferAnimations = false,
   launchApp, afterProviderStop, assetsDir = 'public/assets',
 } = {}) {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'acs-offline-'));
@@ -67,7 +158,7 @@ async function verifyOfflineAppearance(race, body, viewport, {
     const launch = async phase => {
       if (launchApp) return launchApp({profile,cert,args,phase,temp,hostUrl});
       const context = await chromium.launchPersistentContext(profile, {
-        viewport, hasTouch:viewport.width < 700, ignoreHTTPSErrors:true, args,
+        viewport, hasTouch:viewport.width < 700, ignoreHTTPSErrors:true, downloadsPath:temp, args,
         executablePath:process.env.ACS_CHROMIUM || undefined,
       });
       return {context,page:context.pages()[0],close:()=>context.close()};
@@ -274,6 +365,8 @@ async function verifyOfflineAppearance(race, body, viewport, {
         assert.ok(original.equals(restored), 'Offline reset must restore exact baseline pixels');
       }
     }
+    const photos = verifyPhotos
+      ? await verifyOfflinePhotos(session,capture,canvas,!launchApp && viewport.width>=700) : undefined;
     let fidelity;
     let retained;
     let firstWalkMs;
@@ -340,7 +433,7 @@ async function verifyOfflineAppearance(race, body, viewport, {
       modelBytes,metadataBytes,storedBytes:modelBytes + metadataBytes,firstFrameMs:timings[0].inputToFrameMs,
       alternateFrameMs:Object.fromEntries(timings.filter(timing=>timing.run==='first').map(timing=>[timing.name,timing.inputToFrameMs])),
       ...(profileLoads ? {timings,retained,fidelity,firstWalkMs} : {}),
-      exactReset:true,offlineModelRequests:offlineRequests.length,metadataUpdateVerified:verifyStorageLoss,storageLossDetected:verifyStorageLoss};
+      photos,exactReset:true,offlineModelRequests:offlineRequests.length,metadataUpdateVerified:verifyStorageLoss,storageLossDetected:verifyStorageLoss};
   } finally {
     await session?.close();
     if (host?.listening) {
