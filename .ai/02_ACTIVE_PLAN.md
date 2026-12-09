@@ -316,6 +316,8 @@ The Markdown-only handoff `44e0dc2` skipped prototype packaging and passed [inde
 
 The final gated [mapping report](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/48093651172/artifacts/16182712642) gives Root 1 → 1 (key 26, CRC 3066451557, parent 0), Pelvis1 2 → 2 (key 51, CRC 727987715, parent 1), and SpineLow 3 → 3 (key 4, CRC 40275131, parent 1) as examples. The candidate stayed runner-local. No sprint blockers.
 
+All three [authentic asset jobs](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/48093651172) passed, covering Human customization, Skyborne hairstyles, and the Blood Elf donor animation and Skyborne weapon regression. The Markdown-only handoff `f416eab` passed [independent feature checks 48095144834](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/48095144834).
+
 ## Astra QA Verdict
 
 PASS on cd229fc, handoff e5c0cb2. Android job 147293842856 checked the installed APK hash, force-stop, new process, restored metadata and first offline Blue selection. Native compositor captures showed red/blue/red and the restored WebGL frame matched the baseline digest. The provider TCP counter detected its positive control before relaunch and recorded zero subsequent attempts. WebView also recorded zero model requests.
