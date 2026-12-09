@@ -2,7 +2,7 @@
 
 Product acceptance follows the dressing-room flow in PROJECT.md, from live customization and gear changes through saved looks and image export.
 
-Current product priority: sharper offline preview, detail-centered zoom and pan, and higher-resolution still export. Acceptance examples are in PROJECT.md.
+Current product priority: reopen the complete saved look offline, including equipment delivered by a separate provider. PROJECT.md records the dressing and photo acceptance flow.
 
 ## Completed features on the audited PR branch
 
@@ -13,7 +13,13 @@ Current product priority: sharper offline preview, detail-centered zoom and pan,
 - [x] Local character preset validation and storage helpers. NPC Studio browsing, animation and PNG capture are present on PR #10.
 - [x] Automated component and browser checks. Project records prior Android and Windows prototype builds.
 
-## Active Sprint — revalidate Forever content and verify an equipped close-up
+## Active Sprint — reopen a saved look with hosted equipment offline
+
+1. [ ] In src/assets.js, src/equipment-assets.js and test/asset-integrity.test.js extend the existing offline snapshot to optionally retain the selected outfit's exact source-scoped attachment records, supported pose mappings and verified GLBs. Reuse the current resolver and digest cache. Preserve legacy body-only installs, deduplicate shared assets, distinguish manual or unresolved slots, and keep the previous complete revision on failure. Verify metadata-only updates, interruption, quota and local reuse with `npm run check`.
+2. [ ] In src/main.js, index.html and the existing preset/outfit flow, let the user install a saved look for offline use and reopen it after restart through the normal editor. Restore body, appearance, exact equipment references, visibility and pose before any provider refresh is needed. Report which visible gear is ready; preserve normal online browsing and explicit refresh. Test a hosted attachment absent from bundled indexes, a changed outfit and a legacy body-only install. Run `npm run check && npm run build`.
+3. [ ] Reuse tools/appearance-offline.cjs and tools/asset-probe/render-smoke.cjs. Serve both catalogs from disposable providers, with the tested attachment absent from bundled test data. Install via the UI, stop both providers, restart, reopen the saved look, compare shown/hidden sword frames and export a PNG. Assert zero attempts to either provider from startup, report decoded dimensions and exact IDs. Run the synthetic appearance runtime and gated equipped Skyborne job. Keep game exports runner-local.
+
+## Previous sprint — revalidate Forever content and verify an equipped close-up
 
 1. [x] Inspect active Forever records for High Order Skyborne Type 1 (previously 95/218), Hair Style 9022 and Flipped/Swept/Falcon 60817–60819 in tools/asset-probe/playable-runner.js and .github/workflows/asset-probe.yml. Record the observed build (failure saw 1.60.1.71346), identities, full selections and new digests. Update the exact build declaration only against matching records; document changed or unavailable choices. Keep rejection of unexpected builds. Run `node --test test/playable-probe.test.js` and the authentic matrix; verify three distinct appearances and exact resets before carrying coverage forward.
 2. [x] In tools/asset-probe/render-smoke.cjs reuse the existing Skyborne weapon fixture to focus on a visible detail of the equipped character at a frozen pose. Verify close orbit/pan, selected detail remaining visible, same-body frame continuity on an available appearance change and full-body reset. Use independent projected landmarks or a verified reference frame for the actual model. Run the gated editor job and record build, body, item and tested controls.
@@ -373,6 +379,8 @@ The [combined implementation matrix 48349498073](https://github.com/danskrthewhi
 
 ## Astra QA Verdict
 
-PASS for the three camera/photo tasks on 6c61ffa at the tested synthetic scope. The 3× preview resolved 639 stripe transitions versus 319 at 1×. Mouse/touch detail framing survived same-body swaps and reset. Appearance job 148155526633 decoded both 7680×4320 and 4320×7680 PNGs offline. Packaged Windows and Android emulator jobs 148155526471 and 148155526883 verified both 1080p orientations. The smaller-size fallback preserved framing in the simulated failure. ASTRA reviewed the render paths and assertions and reran all 49 tests, production build and smoke syntax checks.
+PASS on dded43e, handoff 1cdbbf1. Forever 1.60.1.71346 revalidated High Order Skyborne Type 1 (95/218), option 9022 and all three choices 60817–60819 with distinct frames and exact reset. The build guard remains active. Job 148465775827 verified the Retail sword 190093 through a frozen Walk close-up, same-body framing continuity and exact full-body reset. After character-provider shutdown both decoded 7680×4320 and 4320×7680 PNGs retained the sword framing with zero offline provider/GLB requests.
 
-Authentic matrix 48261277823 remains red. Human and Skyborne weapon jobs passed. Hairstyle job 148155526100 stopped before rendering because the provider reported Forever 1.60.1.71346 and the declaration expected 1.60.1.71309. Preserve that check. The five successful jobs in handoff run 48311010815 do not establish hairstyle compatibility with the new build. Authentic equipped 8K and physical-device results remain open. Reuse the existing weapon fixture and offline harness for the next sprint.
+ASTRA reviewed the source checks, geometry landmark, shown/hidden masks, restart harness and build declaration. All three matrix jobs in 48349498073 and all five handoff jobs in 48354342630 passed. ASTRA reran 49 Node tests, eight Python probe tests, smoke syntax and production build. Authentic 8K evidence is hosted desktop Chromium.
+
+Next coverage gap: the authentic fixture supplies the equipment manifest locally and equips the sword online before restart. A saved hosted equipment URL currently refreshes at startup; the installed body snapshot covers character appearances. Prove a complete saved look with both providers unavailable. Reuse the existing cache, catalog parsers and smoke harness.
