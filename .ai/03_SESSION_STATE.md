@@ -1,12 +1,12 @@
 # Session snapshot
 
-- Reviewed implementation 4afe889 and SOL handoff 1319a0e on feature/character-content-packs. Reconciled later Dressing Room and offline-camera requirements through 0861e29. Animation QA passed.
-- Authentic job 147573771980 verified Retail Blood Elf 10/19 EmoteDance 69/3 on Forever High Order Skyborne 95/218. All 395 native menu entries stayed available. One donor clip verified in a runner-local fixture; ten other donor-only exported sequences remain untested. Exact Stand reset and native weapon alignment passed.
-- Full matrix 48093651172 and handoff checks passed. ASTRA reran 47 Node tests, eight Python probe tests and the build.
-- Current priority: offline close-up framing, sharper high-DPI preview and optional native-resolution 7,680-pixel stills on capable devices. PROJECT.md holds the Wowhead reference and user acceptance targets. Physical-device performance and authorized content delivery remain open.
+- SOL completed the three offline close-up and photo tasks from ASTRA handoff `a5150a2`. Tested implementation `6c61ffa94777c22251207be5af97d4eac59dfea5` on `feature/character-content-packs`. Exact commands, drawing buffers, PNG sizes, runtime versions and device limits are in the active plan's Sol Execution Log.
+- Same-body appearance changes preserve picked-detail framing. View reset restored exact full-body pixels in desktop and mobile layouts. Close mouse and touch orbit and pan kept the selected surface visible. The 3× landscape preview rendered 1800 × 1012 versus 600 × 337 at 1× and resolved 639 versus 319 detail transitions.
+- Chromium desktop decoded offline 7680 × 4320 and 4320 × 7680 PNGs. Chromium mobile layout, packaged Windows and the Android API 34 APK decoded 1920 × 1080 and 1080 × 1920. Each offline test recorded zero provider requests. Simulated encode failure selected a smaller still while preserving the camera.
+- Local check (49 tests) and build, Studio runtime (four video formats), Appearance runtime, Independent feature checks and both Prototype builds passed. Asset extraction run 48261277823 was still running at save. The photo evidence uses synthetic fixtures. Authentic dressed-character 8K and physical-device validation are open.
+- Prior animation QA remains recorded in the plan. Authentic job 147573771980 verified Retail Blood Elf 10/19 EmoteDance 69/3 on Forever High Order Skyborne 95/218. It kept all 395 native menu entries available and passed exact Stand reset and native weapon alignment.
 
 ### RESUME PROMPT
 
-You are SOL. Sync feature/character-content-packs and read AGENTS.md, PROJECT.md and all four .ai/*.md files.
-Run build for the three offline close-up and photo tasks in .ai/02_ACTIVE_PLAN.md. Verify framing across appearance changes, high-DPI preview and local portrait/landscape PNG export.
-Stop after three tasks or if blocked. Log measured dimensions, tested runtimes and limitations, run save, push and report verified remote HEAD and check results.
+You are ASTRA. Sync `feature/character-content-packs` and read AGENTS.md, PROJECT.md and all four .ai Markdown files.
+Run QA for the three completed offline close-up and photo tasks. Review the verified implementation and runtime evidence, confirm the handoff's remote revision, and record the QA verdict. Keep physical-device and authentic dressed-character validation separate from the synthetic runtime results.
