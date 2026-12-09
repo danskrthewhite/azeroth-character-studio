@@ -66,7 +66,7 @@ async function verifySkyborneAnimation(page, evidence, race, body, seek) {
     await openAppearance(probe);
     assert.deepEqual(await names(),[...evidence.nativeClips,evidence.clip]);
   } else {
-    assert.equal(body.appearances.length,1,'Native-only comparison must carry no donor');
+    assert.ok(!body.appearances.some(appearance=>appearance.id==='donor-probe'),'Native-only comparison must carry no donor');
   }
   await select(evidence.clip);
   const matrices = () => page.evaluate(indices => {
@@ -94,6 +94,146 @@ async function verifySkyborneAnimation(page, evidence, race, body, seek) {
   assert.ok(original.equals(await canvas.screenshot()),'Original native pose pixels must restore exactly');
   return {mode:evidence.mode,sequence:evidence.sequence,clip:evidence.clip,
     samples:[0.2,0.7],movingJoints,exactNativeReset:true,donorAdded:evidence.mode==='donor'};
+}
+
+async function equippedSurface(page,canvas,capture) {
+  const hide = page.locator('.gear-eye[data-slot="mainHand"]');
+  const visible = await capture();
+  await hide.evaluate(button=>button.click());
+  const hidden = await capture();
+  await hide.evaluate(button=>button.click());
+  assert.ok(visible.equals(await capture()),'Showing the sword again changed the frozen frame');
+  const rect = await canvas.boundingBox();
+  return page.evaluate(async ({shown,hidden,rect}) => {
+    const {view,equipment,Raycaster,Vector2} = window.readWeaponProbe();
+    const sword = equipment.active.get('mainHand').object;
+    const pixels = async data => {
+      const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,'+data)).blob());
+      const {width,height} = bitmap;
+      const ctx = new OffscreenCanvas(width,height).getContext('2d',{willReadFrequently:true});
+      ctx.drawImage(bitmap,0,0);
+      bitmap.close();
+      return ctx.getImageData(0,0,width,height);
+    };
+    const [a,b] = await Promise.all([pixels(shown),pixels(hidden)]);
+    const ray = new Raycaster();
+    sword.updateWorldMatrix(true,true);
+    const candidates = [];
+    for (let y=4;y<a.height-4;y++) for (let x=4;x<a.width-4;x++) {
+      const i=(y*a.width+x)*4;
+      const strength = Math.max(...[0,1,2].map(channel=>Math.abs(a.data[i+channel]-b.data[i+channel])));
+      if (strength>24) candidates.push({x,y,strength});
+    }
+    const cx=candidates.reduce((sum,p)=>sum+p.x,0)/candidates.length;
+    const cy=candidates.reduce((sum,p)=>sum+p.y,0)/candidates.length;
+    candidates.sort((a,b)=>Math.hypot(a.x-cx,a.y-cy)-Math.hypot(b.x-cx,b.y-cy));
+    for (const {x,y} of candidates.slice(0,300)) {
+      const nx=(x+.5)/a.width, ny=(y+.5)/a.height;
+      ray.setFromCamera(new Vector2(2*nx-1,1-2*ny),view.camera);
+      const hit = ray.intersectObject(sword,true)[0];
+      if (hit && nx>.06 && nx<.90 && ny>.06 && ny<.90) {
+        return {click:[rect.x+nx*rect.width,rect.y+ny*rect.height],world:hit.point.toArray(),
+          local:sword.worldToLocal(hit.point.clone()).toArray(),weaponPixels:candidates.length};
+      }
+    }
+    throw new Error('No visible interior sword landmark matched the weapon geometry');
+  },{shown:visible.toString('base64'),hidden:hidden.toString('base64'),rect});
+}
+
+async function verifyEquippedCloseup(page,evidence,seek,settle) {
+  const canvas = page.locator('#stage canvas');
+  const appearance = page.locator('#appearance');
+  const ready = () => page.waitForFunction(() => {
+    const item = window.readWeaponProbe().equipment.active.get('mainHand');
+    return item?.pose==='drawn' && item.object?.visible;
+  },null,{timeout:120000});
+  const select = async id => {
+    await appearance.evaluate((select,id) => {
+      select.value = id;
+      select.dispatchEvent(new Event('change',{bubbles:true}));
+    },id);
+    await page.waitForFunction(id => {
+      const {player} = window.readWeaponProbe();
+      return document.querySelector('#appearance').value===id &&
+        document.querySelector('#status').textContent.includes(id==='default'?' · Default · ':' · Swept · ') && player?.action;
+    },id,{timeout:180000});
+    await page.locator('#clip').selectOption({label:walk});
+    await seek(.2);
+    await ready();
+  };
+  const button = id => page.locator('#'+id).evaluate(element=>element.click());
+  const capture = async () => {await settle();return canvas.screenshot();};
+  const measure = local => page.evaluate(local => {
+    const {view,equipment,player} = window.readWeaponProbe();
+    const {camera,controls} = view;
+    const sword = equipment.active.get('mainHand').object;
+    const point = sword.localToWorld(sword.position.clone().fromArray(local));
+    const depth = -point.clone().applyMatrix4(camera.matrixWorldInverse).z;
+    return {camera:camera.position.toArray(),target:controls.target.toArray(),position:point.toArray(),
+      projected:point.project(camera).toArray(),depth,near:camera.near,time:player.time,playing:player.playing};
+  },local);
+  const closeEnough = (a,b,tolerance=1e-5) => a.every((value,i)=>Math.abs(value-b[i])<tolerance);
+  const checkVisible = sample => {
+    assert.ok(Math.abs(sample.projected[0])<.9 && Math.abs(sample.projected[1])<.9 && sample.depth>sample.near);
+    assert.equal(sample.playing,false);
+  };
+  await page.locator('select[data-weapon-slot="mainHand"]').selectOption('drawn');
+  await ready();
+  const walk = await page.locator('#clip option').evaluateAll(options=>options.find(option=>/^Walk(?: |$)/.test(option.textContent)).textContent);
+  await page.locator('#clip').selectOption({label:walk});
+  await seek(.2);
+  const overlay = await page.addStyleTag({content:'#gear-left,#gear-right,#gear-weapons{visibility:hidden!important}'});
+  try {
+    await button('view-reset');
+    const full = await capture();
+    const landmark = await equippedSurface(page,canvas,capture);
+    const fullState=await measure(landmark.local);
+    await button('focus-detail');
+    await page.mouse.click(...landmark.click);
+    await page.waitForFunction(() => document.querySelector('#focus-detail').getAttribute('aria-pressed')==='false');
+    const focused = await measure(landmark.local);
+    assert.ok(closeEnough(focused.target,landmark.world,0.008),'Camera pivot did not match the visible sword hit');
+    for(let i=0;i<5;i++) await button('zoom-in');
+    await settle();
+    const zoomed=await measure(landmark.local);
+    checkVisible(zoomed);
+    assert.ok(zoomed.depth < focused.depth*.4,'Expected a close weapon detail');
+    const bounds=await canvas.boundingBox();
+    const x=bounds.x+bounds.width/2,y=bounds.y+bounds.height/2;
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    await page.mouse.move(x+12,y+4);
+    await page.mouse.up();
+    // Pan buttons settle orbit inertia before moving the pivot.
+    await button('move-right');
+    await settle();
+    const close = await measure(landmark.local);
+    checkVisible(close);
+    assert.ok(!closeEnough(close.camera,zoomed.camera) && !closeEnough(close.target,zoomed.target));
+    const framed = await capture();
+    assert.ok(!full.equals(framed),'Close camera must change the rendered framing');
+    const eye = page.locator('.gear-eye[data-slot="mainHand"]');
+    await eye.evaluate(button=>button.click());
+    const weaponHidden = await capture();
+    await eye.evaluate(button=>button.click());
+    assert.ok(!framed.equals(weaponHidden) && framed.equals(await capture()),'Weapon detail must visibly render at the close orbit');
+    await select('swept');
+    const swept = await measure(landmark.local);
+    checkVisible(swept);
+    assert.ok(closeEnough(close.camera,swept.camera) && closeEnough(close.target,swept.target),
+      'Same-body appearance switch changed the camera');
+    assert.ok(closeEnough(close.position,swept.position),'Frozen sword landmark moved on hairstyle selection');
+    await select('default');
+    assert.ok(framed.equals(await capture()),'Original hairstyle must restore the exact close-up');
+    await button('view-reset');
+    assert.ok(closeEnough(fullState.camera,(await measure(landmark.local)).camera));
+    assert.ok(full.equals(await capture()),'View reset must restore exact full-body pixels');
+    return {clip:walk,poseFraction:.2,controls:['focus','zoom','mouse orbit','horizontal pan','reset'],
+      item:evidence.item,appearanceChange:evidence.appearanceChange,weaponPixels:landmark.weaponPixels,
+      full:fullState,focused,zoomed,close,swept,exactCloseReset:true,exactFullReset:true};
+  } finally {
+    await overlay.evaluate(element=>element.remove());
+  }
 }
 
 async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
@@ -306,6 +446,7 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
           }
           if (weaponEvidence && race.id === weaponEvidence.race) {
             item.weapon = await verifySkyborneWeapon(page,weaponEvidence,clips,seek,settle);
+            item.equippedCloseup = await verifyEquippedCloseup(page,weaponEvidence,seek,settle);
           }
           const assertLoadedIdentity = async appearanceId => {
             const actual = await page.evaluate(() => {

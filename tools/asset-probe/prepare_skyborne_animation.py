@@ -130,7 +130,7 @@ def prepare(sky_dir,elf_dir,assets):
     manifest_path = assets/'manifest.json'
     manifest = json.loads(manifest_path.read_text())
     body = manifest['races'][0]['bodies'][0]
-    base, = body['appearances']
+    base, = [appearance for appearance in body['appearances'] if appearance['id']=='default']
     if base['sha256']!=sky['sha256'] or manifest['races'][0]['id']!='forever:skyborne':
         raise ValueError('Unexpected packaged Skyborne recipient')
     result={'baseline':stand,'nativeClips':base_clips,'baselineDigest':base['sha256']}

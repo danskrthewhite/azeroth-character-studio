@@ -69,16 +69,30 @@ def main():
                 'retailBuild':selection['build'],'item':ref,'poses':pose_report,
                 'nativeAttachments':{'frame':'M2/SKEL model bind space, X-right Y-forward Z-up',
                                      'points':native_points}}
+    base = copy_model(character_file, assets, 'native-character.glb')
+    alternate, = [e for e in character['exports'] if e['id'] == 'variant-1']
+    target, = character['targets']
+    if (target['optionID'], target['original'], target['alternate']) != (9022, 60817, 60818):
+        raise ValueError('Expected the verified Flipped to Swept hairstyle change')
+    expected = {choice['optionID']: choice['choiceID'] for choice in model['choices']}
+    expected[9022] = 60818
+    if {choice['optionID']: choice['choiceID'] for choice in alternate['choices']} != expected:
+        raise ValueError('Unexpected native selection on the equipped alternate')
+    alternate_asset = copy_model(character_dir / alternate['file'], assets, 'native-character-swept.glb')
+    if base['sha256'] == alternate_asset['sha256']:
+        raise ValueError('Expected distinct Skyborne hairstyle exports')
+    appearances = [{'id':'default','name':'Default',**base}, {'id':'swept','name':'Swept',**alternate_asset}]
+    evidence['appearanceChange'] = {'optionId':9022,'from':60817,'to':60818,
+                                    'default':base['sha256'],'swept':alternate_asset['sha256']}
     Path('skyborne-weapon-mapping.json').write_text(json.dumps(evidence, indent=2))
     print('Skyborne weapon mapping:', json.dumps(evidence))
-    base = copy_model(character_file, assets, 'native-character.glb')
     weapon = copy_model(weapon_file, assets, 'native-retail-sword.glb')
     variant = {key:ref[key] for key in ['appearanceId','displayId','modifierId']}
     item = {'id':ref['itemId'],'name':selection['name'],'slots':['mainHand'],'appearances':[variant]}
     manifests = {
         'manifest.json':{'version':1,'races':[{
             'id':race,'name':'High Order Skyborne','source':'forever','bodies':[{
-                'id':body,'name':'Male','appearances':[{'id':'default','name':'Default',**base}]
+                'id':body,'name':'Male','appearances':appearances
             }]
         }]},
         'item-sources.json':{'version':1,'sources':[{'source':'retail','url':'native-retail-items.json'}]},
