@@ -1,21 +1,25 @@
 // Injected into the pinned wowexport-batch runner, sharing its existing helpers.
 // Only runs inside the isolated developer-side exporter.
 function selectRequestedPlayableChoices(native, request) {
-  const {build, optionId, primary, additional} = request;
+  const {build, optionId, defaultChoice, primary, additional, labels} = request;
   if (!build || native.sourceBuild !== build) {
     throw new Error('Requested native choice build '+build+' differs from active build '+native.sourceBuild);
   }
   const option = native.options.find(option => option.id === optionId);
   const original = native.defaults.find(choice => choice.optionID === optionId)?.choiceID;
   if (!option || original === undefined) throw new Error('Unknown or inactive native option '+optionId);
+  if (original !== defaultChoice) throw new Error('Native default changed for option '+optionId+': '+original);
   if (!Array.isArray(additional)) throw new Error('Additional native choices must be an array');
   const ids = [primary,...additional];
   if (new Set(ids).size !== ids.length) throw new Error('Duplicate requested native choice for option '+optionId);
-  return ids.map(id => {
-    if (id === original) throw new Error('Requested choice '+id+' is the native default for option '+optionId);
+  for (const id of [original,...ids]) {
     const choice = option.choices.find(choice => choice.id === id);
     if (!choice) throw new Error('Unknown native choice '+id+' for option '+optionId);
-    return {label:option.label, optionID:optionId, original, alternate:id, choiceName:choice.label};
+    if (choice.label !== labels?.[id]) throw new Error('Native label changed for choice '+id+': '+choice.label);
+  }
+  return ids.map(id => {
+    if (id === original) throw new Error('Requested choice '+id+' is the native default for option '+optionId);
+    return {label:option.label, optionID:optionId, original, alternate:id, choiceName:labels[id]};
   });
 }
 
@@ -149,6 +153,12 @@ const export_playable = async (job, result) => {
       customization.animationSources = inventoryNativeAnimations(state.chrModelViewerContext.getActiveRenderer());
     }
     const configured = pack?.nativeChoices;
+    if (configured) {
+      const option = customization.options.find(option => option.id === configured.optionId);
+      log('Requested native option evidence:', JSON.stringify({
+        sourceBuild:customization.sourceBuild, race:race.id, body:body.id, option, defaults:customization.defaults
+      }));
+    }
     const declared = configured && selectRequestedPlayableChoices(customization, configured);
     if (declared && (requested.length !== 1 || requested[0] !== declared[0].label)) {
       throw new Error('Exact choice requests require the matching single native option');
