@@ -9,6 +9,8 @@
 
 - Product direction: use the user’s Wowhead Dressing Room look as the benchmark. PROJECT.md records the reference and the end-to-end acceptance flow.
 
+- Next product priority after animation QA: extend the existing camera and capture tools for offline close-ups on desktop and Android. See PROJECT.md for measurable targets.
+
 ### RESUME PROMPT
 
 You are ASTRA. Sync feature/character-content-packs and read AGENTS.md and all four .ai/*.md files.

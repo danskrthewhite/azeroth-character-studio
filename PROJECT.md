@@ -10,6 +10,14 @@ Use the linked Wowhead look as a comparison case. Verify its actual choices and 
 
 Judge improvements by what the user can do: open installed content offline, switch looks responsively on desktop and Android, dress supported Retail and Forever characters, and control the camera, background and animation frame for capture. Record first-display and switching times on representative dressed models. Add later races, gear and native choices through cumulative content packs wherever the catalog supports them.
 
+### Offline close-up and capture targets
+
+With the character pack installed and the content host unreachable, the desktop and Android apps must support dressing, framing and local image export. Compare the same dressed pose before and after the camera changes.
+
+- Improve live close-up sharpness on high-density displays. Preserve the detail in the installed textures and geometry. Record the viewport and actual rendering dimensions separately from the exported image dimensions.
+- Extend the existing zoom, orbit and pan. From a full-body view, let the user fill the frame with a face, an eye or a weapon detail, then orbit around that detail and make small horizontal and vertical adjustments with mouse or touch. Check for near-plane clipping, jumping pivots and framing lost when switching an appearance on the same body. Reset must recover the full character.
+- Target an optional 7,680-pixel long edge for still PNGs on capable devices, rendered directly at the selected dimensions. Verify the saved file dimensions, framing and detail with a dressed portrait and a landscape wallpaper. On constrained devices, offer supported sizes and keep the current framing.
+
 ## Requirements
 
 - Automatically load authentic models and textures, without user-side manual imports.

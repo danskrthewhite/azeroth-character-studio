@@ -2,6 +2,8 @@
 
 Product acceptance follows the dressing-room flow in PROJECT.md, from live customization and gear changes through saved looks and image export.
 
+Next product priority after animation QA: sharper offline preview, detail-centered zoom and pan, and higher-resolution still export. Acceptance examples are in PROJECT.md.
+
 ## Completed features on the audited PR branch
 
 - [x] Playable race catalog, live switches between exported appearances, data-driven native choices and explicit unavailable combinations.
