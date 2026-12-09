@@ -2,7 +2,7 @@
 
 Product acceptance follows the dressing-room flow in PROJECT.md, from live customization and gear changes through saved looks and image export.
 
-Next product priority after animation QA: sharper offline preview, detail-centered zoom and pan, and higher-resolution still export. Acceptance examples are in PROJECT.md.
+Current product priority: sharper offline preview, detail-centered zoom and pan, and higher-resolution still export. Acceptance examples are in PROJECT.md.
 
 ## Completed features on the audited PR branch
 
@@ -13,7 +13,13 @@ Next product priority after animation QA: sharper offline preview, detail-center
 - [x] Local character preset validation and storage helpers. NPC Studio browsing, animation and PNG capture are present on PR #10.
 - [x] Automated component and browser checks. Project records prior Android and Windows prototype builds.
 
-## Active Sprint — verify Blood Elf animation reuse on Skyborne
+## Active Sprint — offline close-ups and higher-resolution photos
+
+1. [ ] Extend the existing orbit/pan/zoom in src/scene.js and its bindings in src/main.js. Focus on a picked visible detail, zoom close enough to fill the frame with an eye or weapon detail, and allow fine mouse/touch pan around that pivot. Preserve framing across same-body appearance loads; reset must recover the full body. In tools/studio-smoke.cjs and the existing appearance smoke verify close orbit, no near-plane cut through the selected surface, same-body frame continuity and reset on desktop/mobile layouts. Run studio and appearance runtime CI.
+2. [ ] Improve preview sharpness on high-density screens in src/scene.js. Size the actual drawing buffer to the visible viewport and supported device resolution with a bounded fallback for constrained GPUs. Preserve composition on resize/orientation change. In tools/studio-smoke.cjs record CSS and buffer dimensions at 1x and high DPR; use a detailed fixture to verify added visible detail at matching framing. Run `npm run check && npm run build` and studio runtime CI.
+3. [ ] Add an optional 7,680-pixel long-edge photo setting in index.html, src/capture-config.js, src/export.js and src/main.js. Check supported dimensions and export directly from the scene; keep the existing video presets. Preserve framing on success or GPU-limit failure and offer a supported still size. Extend test/capture-config.test.js and the offline smoke to decode portrait and landscape PNGs, check dimensions and framing, and verify capture after provider shutdown. Run `node --test test/capture-config.test.js`, `npm run check && npm run build` and applicable browser/packaged checks. Record actual tested sizes and device/runtime limits.
+
+## Previous sprint — verify Blood Elf animation reuse on Skyborne
 
 1. [x] In tools/asset-probe/playable-runner.js and .github/workflows/asset-probe.yml inventory native animation ID/variation, aliases or inherited sequences, available tracks and exported clips on High Order Skyborne Type 1 and the corresponding Retail Blood Elf body. Record exact products, builds and body IDs. Separate native absence from an export omission. Run the gated inventory and list a specific donor-only clip, or record that none is evidenced.
 2. [x] In tools/asset-probe/ inspect verified skeleton keys, parentage, rest transforms and animated channel targets for that single clip. If a genuine missing sequence has an unambiguous mapping, prepare a runner-local test appearance using the Skyborne model and its own skeleton, retaining native clips. If there is no gap, verify native resolution for a shared sequence. If mapping is ambiguous, record the affected tracks and stop before applying it. Verify with a gated pack inspection and digest/identity checks.
@@ -324,8 +330,6 @@ All three [authentic asset jobs](https://github.com/danskrthewhite/azeroth-chara
 
 ## Astra QA Verdict
 
-PASS on cd229fc, handoff e5c0cb2. Android job 147293842856 checked the installed APK hash, force-stop, new process, restored metadata and first offline Blue selection. Native compositor captures showed red/blue/red and the restored WebGL frame matched the baseline digest. The provider TCP counter detected its positive control before relaunch and recorded zero subsequent attempts. WebView also recorded zero model requests.
+PASS on implementation 4afe889, handoff 1319a0e. Reconciled later product-direction commits through 0861e29. Reviewed native and exported inventories, full-ancestry/rest-pose mapping, runner-local clip assembly, editor samples and exact reset. The report distinguishes absent native sequences from export omissions. Authentic job 147573771980 recorded donor mode for Retail EmoteDance 69/3 on High Order Skyborne Type 1: 254 tracks on 163 mapped joints, 395 native menu entries retained, visible motion, exact return to Stand 0/0 and passing weapon regression. Coverage is one of 11 donor-only exported sequences. For future builds read the reported mode: the smoke can record a blocked mapping without exercising a donor.
 
-The 2,172-byte synthetic pack measured 7,461 ms relaunch and 956 ms switch on Android 14 API 34 x86_64 / WebView 113 with harness overhead. Physical-device speed and authentic-model Android performance remain open. The shared smoke keeps Android-specific capture and process control in the adapter. No blocking finding for the tested scope.
-
-ASTRA reran 47 tests, production build and syntax checks for all three changed smoke scripts. Implementation runs 48012579849, 48012579847, 48012579936 and 48012579925 passed. The two documentation-only pushes ran only independent checks 48013454982 and 48015378432. Next scope follows the requested Blood Elf reference policy, using native Skyborne clips first.
+Verified all three authentic jobs in run 48093651172, independent and prototype implementation checks, and handoff checks 48095144834 and 48240243061. ASTRA reran 47 Node tests, eight Python probe tests, JS probe syntax and production build. Game assets were exercised in CI. Next sprint implements the offline close-up and photo targets in PROJECT.md.
