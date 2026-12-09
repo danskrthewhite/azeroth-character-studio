@@ -1,5 +1,7 @@
 # Character Studio tracker
 
+Product acceptance follows the dressing-room flow in PROJECT.md, from live customization and gear changes through saved looks and image export.
+
 ## Completed features on the audited PR branch
 
 - [x] Playable race catalog, live switches between exported appearances, data-driven native choices and explicit unavailable combinations.

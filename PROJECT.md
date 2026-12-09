@@ -2,6 +2,14 @@
 
 Private personal-use visual character studio for Android and desktop. No gameplay simulation, class selection, faction or level restrictions. Characters start in their default underwear; gear is optional.
 
+## Dressing Room benchmark
+
+Open in Character Studio. Pick a race and body, change a native feature, try an item in its slot and see each change on the character without a separate Load action. Pose the dressed character, save the look, reopen it with the same appearance and gear, and export a clean portrait or wallpaper.
+
+Use the linked Wowhead look as a comparison case. Verify its actual choices and gear in the interactive viewer before using it as a visual baseline. [User’s Dressing Room reference](https://www.wowhead.com/dressing-room#fo80z0zJ89c8ox8hx8za8hz8zd8hF8zr8h48qv8Mbz8qe8MqJ8zf8uV8qR8Msp8qy8Mqs8qu8MaG8qA8MaD8qf8MaR8dW8MDj8dS8MDL8zYT8dLM8Mto808qp8MaH8qt8Mqh877GUZO87i)
+
+Judge improvements by what the user can do: open installed content offline, switch looks responsively on desktop and Android, dress supported Retail and Forever characters, and control the camera, background and animation frame for capture. Record first-display and switching times on representative dressed models. Add later races, gear and native choices through cumulative content packs wherever the catalog supports them.
+
 ## Requirements
 
 - Automatically load authentic models and textures, without user-side manual imports.

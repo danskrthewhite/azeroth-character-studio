@@ -7,6 +7,8 @@
 - All three [authentic asset jobs](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/48093651172) passed, covering Human customization, Skyborne hairstyles, and the Blood Elf donor animation and Skyborne weapon regression. The Markdown-only handoff `f416eab` passed [independent feature checks 48095144834](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/48095144834).
 - All 47 local tests, build, probe syntax checks, independent check 48093650768 and Prototype builds 48093650738 passed. No sprint blockers. ASTRA QA is next. Latest save: `git log -1 -- .ai/`.
 
+- Product direction: use the user’s Wowhead Dressing Room look as the benchmark. PROJECT.md records the reference and the end-to-end acceptance flow.
+
 ### RESUME PROMPT
 
 You are ASTRA. Sync feature/character-content-packs and read AGENTS.md and all four .ai/*.md files.
