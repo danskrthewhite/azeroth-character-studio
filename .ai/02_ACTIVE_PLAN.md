@@ -369,7 +369,7 @@ ASTRA baseline `75b26b1`. Build-declaration revision `3ba0d787a866928b1464aee168
 
 Local `node --test test/playable-probe.test.js`, `npm run check` (49 tests), `npm run build`, smoke JS syntax, Python fixture syntax and the synthetic appearance and equipped offline smokes passed. The [appearance runtime](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/48349498037) and [independent feature checks](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/48349498074) passed. [Prototype builds](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/48349498295) passed Windows and Android after retrying the Android job, whose initial Gradle dependency resolution received Maven HTTP 429. Authentic equipped 8K coverage is from the hosted desktop browser. Physical-device validation and authorized content delivery remain open.
 
-The [combined implementation matrix 48349498073](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/48349498073) also passed the Human regression and the equipped Skyborne editor job. Its repeat hairstyle job was running when the handoff was recorded. All in-scope criteria have recorded passing evidence.
+The [combined implementation matrix 48349498073](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/48349498073) passed all three jobs on `dded43e`: Human regression 148465774935, Skyborne hairstyle repeat 148465775715, and equipped Skyborne editor and offline PNG 148465775827. The [initial handoff checks](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/48352063300) also passed.
 
 ## Astra QA Verdict
 

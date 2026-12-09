@@ -4,6 +4,7 @@
 - Forever `1.60.1.71346` on High Order Skyborne Type 1, race/body 95/218, verified Hair Style option 9022 choices Flipped 60817, Swept 60818 and Falcon 60819. All three produced distinct pixels and reset exactly. The prior build mismatch is resolved for this observed build.
 - The authentic equipped browser verified focus, zoom, mouse orbit and horizontal pan during frozen Walk 4/0 using Retail sword 190093. Same-body appearance changes preserved framing and full-body reset was exact.
 - With its content provider stopped, hosted Chromium decoded equipped landscape 7680 × 4320 and portrait 4320 × 7680 PNGs with zero provider or GLB requests. The browser reported an 8192 × 8192 viewport limit and 8192 px renderbuffer limit.
+- All three combined implementation jobs passed in asset matrix 48349498073, including the repeat hairstyle check. The initial handoff checks passed in 48352063300.
 - Local tests (49) and production build, appearance runtime, independent checks, and Windows and Android package checks passed. Hosted desktop browser coverage is verified. Physical-device authentic performance and authorized content delivery remain open.
 
 ### RESUME PROMPT
