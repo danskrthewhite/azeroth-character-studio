@@ -112,6 +112,45 @@ test('offline install deduplicates, survives interrupted and quota-limited revis
  assert.equal(await installedBody(),'next');
  assert.deepEqual(downloads,[a.url,b.url,c.url,c.url]);
  assert.deepEqual(await fetchModel(c.url,{...options,sha256:c.sha256,storedOnly:true}),c.bytes);
+ const {emptyOutfit}=await import('../src/equipment.js');
+ const {parseEquipmentAssets,resolveEquipmentAsset}=await import('../src/equipment-assets.js');
+ const item={source:'retail',itemId:10,appearanceId:20,displayId:30,modifierId:0};
+ const other={...item,source:'forever'};
+ const itemAsset={body:'test:donor',compatibleBodies:['test:race:next'],slot:'mainHand',item,
+   url:a.url,sha256:a.sha256,poses:{drawn:{node:'palm'},sheathed:{node:'back'}}};
+ const equipmentIndex=parseEquipmentAssets({version:1,entries:[itemAsset,
+   {...itemAsset,slot:'offHand'}]},base);
+ const outfit=emptyOutfit();
+ outfit.items={...outfit.items,mainHand:item,offHand:item,head:123,ranged:other};
+ outfit.hiddenSlots=['offHand'];
+ outfit.weaponPositions={mainHand:'drawn',offHand:'waist',ranged:'drawn'};
+ const look={id:'look',name:'Dressed',source:'test',raceId:race.id,bodyId:next.id,
+   appearanceId:b.id,customization:[],outfit,pose:{clip:'Walk',time:.25,effectTime:.5}};
+ const installed=await installOfflineCharacter(race,next,{...options,look,equipmentIndex});
+ assert.equal(installed.modelBytes,72,'Both slots and a prior body share the verified digest');
+ let savedLook=(await readOfflineCharacter(options)).look;
+ assert.deepEqual(savedLook.preset,look);
+ assert.deepEqual(savedLook.slots.map(({slot,status,visible})=>[slot,status,visible]),[
+   ['head','manual',true],['mainHand','stored',true],['offHand','unsupported pose',false],['ranged','unavailable',true],
+ ]);
+ assert.equal(resolveEquipmentAsset(savedLook.index,'test:race:next','mainHand',item).poses.sheathed.node,'back');
+ assert.equal(resolveEquipmentAsset(savedLook.index,'test:race:next','mainHand',other),null);
+ assert.deepEqual(downloads,[a.url,b.url,c.url,c.url]);
+ const edited={...look,name:'Edited',pose:{...look.pose,time:.75}};
+ failPut=key=>key.endsWith('/offline-character');
+ await assert.rejects(installOfflineCharacter(race,next,{...options,look:edited,equipmentIndex}),{name:'QuotaExceededError'});
+ assert.equal((await readOfflineCharacter(options)).look.preset.name,'Dressed');
+ failPut=()=>false;
+ const interrupted=new AbortController();
+ await assert.rejects(installOfflineCharacter(race,next,{...options,look:edited,equipmentIndex,signal:interrupted.signal,
+   onProgress:({completed})=>{if(completed===2) interrupted.abort()},
+ }),/abort/i);
+ assert.equal((await readOfflineCharacter(options)).look.preset.name,'Dressed');
+ await installOfflineCharacter(race,next,{...options,look:edited,equipmentIndex});
+ assert.equal((await readOfflineCharacter(options)).look.preset.pose.time,.75);
+ assert.equal(downloads.length,4,'Metadata-only revision reuses character and equipment bytes');
+ await (await cacheStorage.open('acs-models-v2')).delete(assetCacheKey(a.url,a.sha256));
+ assert.equal(await readOfflineCharacter(options),null,'Missing equipment prevents marking a look complete');
  await (await cacheStorage.open('acs-models-v2')).delete(assetCacheKey(c.url,c.sha256));
  assert.equal(await installedBody(),undefined);
  await assert.rejects(fetchModel(c.url,{...options,sha256:c.sha256,storedOnly:true}),/Reinstall/);

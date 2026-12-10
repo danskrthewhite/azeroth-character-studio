@@ -19,6 +19,12 @@ function identity(preset) {
   }
   return result;
 }
+function validatePose(pose) {
+  if (!pose || (pose.clip !== null && (typeof pose.clip !== 'string' || pose.clip.length > 200)) ||
+      !Number.isFinite(pose.time) || pose.time < 0 ||
+      !Number.isFinite(pose.effectTime) || pose.effectTime < 0) throw new Error('Invalid saved pose');
+  return {clip:pose.clip,time:pose.time,effectTime:pose.effectTime};
+}
 export function validatePreset(preset) {
   if (!preset || !Array.isArray(preset.customization)) throw new Error('Invalid character preset');
   const seen = new Set();
@@ -30,6 +36,7 @@ export function validatePreset(preset) {
   }).sort((a,b)=>a.optionID-b.optionID);
   return {id:text(preset.id,'preset ID'),name:text(preset.name,'name'),source:text(preset.source,'source'),
     ...identity(preset),customization,
+    ...(preset.pose === undefined ? {} : {pose:validatePose(preset.pose)}),
     outfit:validateOutfit(preset.outfit)};
 }
 export function readPresets(storage=localStorage) {

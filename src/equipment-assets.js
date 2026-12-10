@@ -1,4 +1,4 @@
-import {EQUIPMENT_SLOTS,WEAPON_POSITIONS,validateItemReference} from './equipment.js';
+import {EQUIPMENT_SLOTS,WEAPON_SLOTS,WEAPON_POSITIONS,validateItemReference} from './equipment.js';
 export function equipmentKey(ref){const r=validateItemReference(ref);return JSON.stringify([r.source,r.itemId,r.appearanceId,r.displayId??null,r.modifierId??null]);}
 function vector(value,n,defaults){if(value==null)return defaults;if(!Array.isArray(value)||value.length!==n||!value.every(Number.isFinite))throw Error('Invalid attachment transform');return [...value];}
 export function parseEquipmentAssets(data,base){
@@ -42,3 +42,22 @@ export function parseEquipmentAssets(data,base){
  return index;
 }
 export function resolveEquipmentAsset(index,body,slot,ref){return index.get(JSON.stringify([body,slot,equipmentKey(ref)]))??null;}
+
+
+// Flatten inherited mappings to the exact body and reference used by the look.
+export function snapshotEquipment(index, body, outfit) {
+ const entries = [];
+ const slots = [];
+ for (const [slot,item] of Object.entries(outfit.items)) {
+  if (item === null) continue;
+  const pose = WEAPON_SLOTS.includes(slot) ? outfit.weaponPositions[slot] : 'default';
+  const visible = pose !== 'hidden' && !outfit.hiddenSlots.includes(slot);
+  const asset = typeof item === 'object' ? resolveEquipmentAsset(index,body,slot,item) : null;
+  const verified = !!asset?.sha256;
+  if (verified) entries.push({body,slot,item,...asset});
+  const status = typeof item !== 'object' ? 'manual' : !verified ? 'unavailable'
+   : pose !== 'hidden' && !asset.poses[pose] ? 'unsupported pose' : 'stored';
+  slots.push({slot,pose,visible,status});
+ }
+ return {entries,slots};
+}

@@ -1,8 +1,10 @@
 import { isNpcEntry } from './catalog.js';
-import { parseCustomization, serializeCustomization } from './customization.js';
+import { parseCustomization, restoreCustomization, serializeCustomization } from './customization.js';
 import { indexAppearances } from './appearance-resolution.js';
 import { verifyGlb, assetCacheKey } from './asset-integrity.js';
 import { parseMaterialEffects } from './material-effects.js';
+import { parseEquipmentAssets, snapshotEquipment } from './equipment-assets.js';
+import { validatePreset } from './character-presets.js';
 // A provider publishes a versioned manifest of permitted, self-contained GLBs.
 // No third-party endpoint or proprietary file ID is guessed by this client.
 const CACHE = 'acs-models-v2';
@@ -220,15 +222,44 @@ export function matchesOfflineCharacter(pack, race, body) {
     pack.snapshot === JSON.stringify(offlineManifest(race, body)));
 }
 
+function savedLook(preset, equipmentIndex, race) {
+  preset = validatePreset(preset);
+  const body = race.bodies[0];
+  const schema = body.customization;
+  if (preset.source !== race.source || (preset.raceId
+    ? preset.raceId !== race.id || preset.bodyId !== body.id
+    : !schema || preset.race !== schema.race || preset.body !== schema.body)) {
+    throw new Error('Saved look does not match the installed body.');
+  }
+  const exactChoices = JSON.stringify(schema && !preset.raceId
+    ? serializeCustomization(restoreCustomization(schema,preset.customization)) : preset.customization);
+  const matches = body.appearances.filter(appearance => (!preset.appearanceId || appearance.id === preset.appearanceId) &&
+    JSON.stringify(schema ? serializeCustomization(restoreCustomization(schema,appearance.customization)) : []) === exactChoices);
+  if (matches.length !== 1) throw new Error('Saved look does not match an installed appearance.');
+  const {entries,slots} = snapshotEquipment(equipmentIndex,race.id+':'+body.id,preset.outfit);
+  return {preset,entries,slots};
+}
+
 async function decodeOfflinePack(response, base) {
   const metadata = await readBounded(response, MAX_MANIFEST_BYTES);
-  const { manifest, catalogUrl, modelBytes } = JSON.parse(new TextDecoder().decode(metadata));
+  const { manifest, catalogUrl, modelBytes, look } = JSON.parse(new TextDecoder().decode(metadata));
   const [race] = parseManifest(manifest, base);
   if (!race || manifest.races.length !== 1 || !Number.isSafeInteger(modelBytes) || modelBytes <= 0) {
     throw new Error('Invalid offline character pack.');
   }
-  return { race, catalogUrl, models: packModels(race), modelBytes, metadataBytes: metadata.byteLength,
-    snapshot: JSON.stringify(offlineManifest(race, race.bodies[0])) };
+  const models = packModels(race);
+  let equipped;
+  if (look !== undefined) {
+    const index = parseEquipmentAssets(look.attachments,base);
+    const {preset,entries,slots} = savedLook(look.preset,index,race);
+    for (const asset of entries) {
+      const key = assetCacheKey(asset.url,asset.sha256);
+      if (!models.has(key)) models.set(key,asset);
+    }
+    equipped = {preset,slots,index:parseEquipmentAssets({version:1,entries},base)};
+  }
+  return { race, catalogUrl, models, modelBytes, metadataBytes: metadata.byteLength,
+    snapshot: JSON.stringify(offlineManifest(race, race.bodies[0])), ...(equipped ? {look:equipped} : {}) };
 }
 
 export async function readOfflineCharacter({cacheStorage = globalThis.caches, base = globalThis.location?.href} = {}) {
@@ -250,12 +281,22 @@ export async function readOfflineCharacter({cacheStorage = globalThis.caches, ba
 }
 
 export async function installOfflineCharacter(race, body, {
-  catalogUrl = '', signal, onProgress = () => {}, fetcher = fetch,
+  catalogUrl = '', look, equipmentIndex = new Map(), signal, onProgress = () => {}, fetcher = fetch,
   cacheStorage = globalThis.caches, base = globalThis.location?.href,
 } = {}) {
   if (!race?.bodies.includes(body)) throw new Error('Select a playable body to install.');
   const manifest = offlineManifest(race, body);
-  const models = packModels(parseManifest(manifest, base)[0]);
+  const [parsedRace] = parseManifest(manifest,base);
+  const models = packModels(parsedRace);
+  let metadataLook;
+  if (look !== undefined) {
+    const {preset,entries} = savedLook(look,equipmentIndex,parsedRace);
+    for (const asset of entries) {
+      const key = assetCacheKey(asset.url,asset.sha256);
+      if (!models.has(key)) models.set(key,asset);
+    }
+    metadataLook = {preset,attachments:{version:1,entries}};
+  }
   const cache = await cacheStorage?.open(OFFLINE_CACHE);
   if (!cache) throw new Error('Offline character storage is unavailable.');
   let modelBytes = 0;
@@ -269,7 +310,7 @@ export async function installOfflineCharacter(race, body, {
     modelBytes += bytes.byteLength;
     onProgress({ completed: ++completed, total: models.size, modelBytes });
   }
-  const metadata = new Response(JSON.stringify({manifest, catalogUrl, modelBytes}));
+  const metadata = new Response(JSON.stringify({manifest, catalogUrl, modelBytes, look:metadataLook}));
   const pack = await decodeOfflinePack(metadata.clone(), base);
   signal?.throwIfAborted();
   // CacheStorage replaces this single entry atomically, after all model reads succeed.
