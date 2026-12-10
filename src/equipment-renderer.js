@@ -70,6 +70,9 @@ export class EquipmentRenderer{
   const requested=EQUIPMENT_SLOTS.filter(s=>typeof this.outfit?.items?.[s]==='object'&&this.outfit.items[s]!==null).length;
   const ready=[...this.active.values()].filter(r=>r.object&&!r.error).length;
   const errors=[...this.active.values()].filter(r=>r.error).length;
-  this.onStatus({requested,ready,errors,available:this.active.size});
+  const visible = EQUIPMENT_SLOTS.filter(slot=>!this.suppressed && this.outfit?.items[slot] != null &&
+    !this.outfit.hiddenSlots?.includes(slot) && this.outfit.weaponPositions?.[slot] !== 'hidden').length;
+  const visibleReady = [...this.active.values()].filter(r=>r.object?.visible&&!r.error).length;
+  this.onStatus({requested,ready,errors,available:this.active.size,visible,visibleReady});
  }
 }

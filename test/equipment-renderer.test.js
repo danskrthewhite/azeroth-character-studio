@@ -77,7 +77,7 @@ test('declared Skyborne body inherits a weapon and rigid armor with exact item i
   await Promise.resolve();
   assert.equal(back.children[0].name,new URL('shared.glb',base).href);
   assert.equal(head.children[0].name,new URL('helmet.glb',base).href);
-  assert.deepEqual(status,{requested:2,ready:2,errors:0,available:2});
+  assert.deepEqual(status,{requested:2,ready:2,errors:0,available:2,visible:2,visibleReady:2});
   renderer.setOutfit(setIndividualWeaponPosition(outfit,'mainHand','drawn'));
   assert.equal(hand.children[0].visible,true);
   renderer.setOutfit(outfit);
@@ -85,16 +85,16 @@ test('declared Skyborne body inherits a weapon and rigid armor with exact item i
  const recipient = model();
  renderer.setCharacter(recipient.root,skyborne);
  await Promise.resolve();
- assert.deepEqual(status,{requested:2,ready:1,errors:1,available:2});
+ assert.deepEqual(status,{requested:2,ready:1,errors:1,available:2,visible:2,visibleReady:1});
  renderer.setOutfit({...outfit,items:{mainHand:{...ref,source:'forever'},head:{...armor,modifierId:2}}});
  assert.equal(recipient.back.children.length,0);
- assert.deepEqual(status,{requested:2,ready:0,errors:0,available:0});
+ assert.deepEqual(status,{requested:2,ready:0,errors:0,available:0,visible:2,visibleReady:0});
  renderer.setOutfit(outfit);
  const unrelated = model();
  renderer.setCharacter(unrelated.root,'retail:human:male');
  await Promise.resolve();
  assert.equal(unrelated.back.children.length,0);
- assert.deepEqual(status,{requested:2,ready:0,errors:0,available:0});
+ assert.deepEqual(status,{requested:2,ready:0,errors:0,available:0,visible:2,visibleReady:0});
 });
 
 test('hosted equipment catalog validates both indexes and resolves compatible bodies',async()=>{

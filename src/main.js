@@ -71,10 +71,13 @@ let catalog = mergeCatalog([]);
 let pendingDownload = null;
 const bundledEquipment = parseEquipmentAssets(equipmentManifest,new URL('./assets/equipment-assets.json',location.href).href);
 let hostedEquipment = false;
+let onlineEquipmentIndex = bundledEquipment;
+let offlineEquipmentBody = null;
+const savedLookStatus = $('saved-look-status');
 const equipment = new EquipmentRenderer({
  index:bundledEquipment,
  load:async(asset,signal)=>{
-  const options = {signal,sha256:asset.sha256};
+  const options = {signal,sha256:asset.sha256,storedOnly:Boolean(offlineEquipmentBody)};
   if (hostedEquipment && !asset.sha256) {
    options.cacheStorage = null;
    options.fetcher = (url, init) => fetch(url,{...init,cache:'no-cache'});
@@ -82,7 +85,12 @@ const equipment = new EquipmentRenderer({
   return (await loader.parseAsync(await fetchModel(asset.url,options),'')).scene;
  },
  dispose:disposeModel,
- onStatus:({requested,ready,errors,available})=>{$('equipment-render-status').textContent=requested?ready+' / '+requested+' equipment assets ready'+(errors?' · '+errors+' attachment errors':'')+(available<requested?' · some provider assets unavailable':''):'No equipment selected';}
+ onStatus:({requested,ready,errors,available,visible,visibleReady})=>{
+  const summary = requested ? ready+' / '+requested+' equipment assets ready'+(errors?' · '+errors+' attachment errors':'')+
+    (available<requested?' · some provider assets unavailable':'') : 'No equipment selected';
+  $('equipment-render-status').textContent = summary+
+    (offlineEquipmentBody ? ' · '+visibleReady+' / '+visible+' visible gear ready offline' : '');
+ }
 });
 
 function syncAnimation() {
@@ -237,7 +245,6 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = n
     if (activeWorkspace !== 'npc') {
       current = index;
       $('variants').value = String(index);
-      equipment.setCharacter(model, bodyKey);
     }
     $('clip').replaceChildren(...clips.map(
       (clip, i) => new Option(clip.name || (__ACS_ASSET_PROBE__ && deferClips ? 'animation_' + i : 'Animation ' + (i + 1)), i)
@@ -249,6 +256,7 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = n
     if (!preserveFraming) view.frame(model);
     status(name + ' · ' + clips.length + ' animations');
     onReady?.();
+    if (activeWorkspace !== 'npc') equipment.setCharacter(model, bodyKey);
     reportLoad?.({startedAt, bytesAt, parsedAt, readyAt:performance.now(), deferredAnimations:deferClips});
     return true;
   } catch (error) {
@@ -587,8 +595,9 @@ function loadPlayable(race, body, appearance, onReady, request) {
     }, -1, race.id+':'+body.id, appearance.effects, () => {
       displayedPlayable = {source:race.source, raceId:race.id, bodyId:body.id,
         appearanceId:appearance.id, customization:nativeChoices(body, appearance)};
+      if (offlineEquipmentBody && framedBody !== offlineEquipmentBody) useLookEquipment(null);
       onReady?.();
-    }, request, __ACS_ASSET_PROBE__ && storedOnly && globalThis.deferOfflineAnimations === true);
+    }, request, request === undefined && __ACS_ASSET_PROBE__ && storedOnly && globalThis.deferOfflineAnimations === true);
 }
 
 $('race').onchange = () => selectRace();
@@ -612,6 +621,7 @@ function syncOfflineCharacter() {
   const supported = Boolean(globalThis.caches && body?.appearances.every(item => item.sha256));
   const ready = matchesOfflineCharacter(installedCharacter, race, body);
   offlineInstall.disabled = installingCharacter || ready || !supported;
+  syncSavedLook();
   if (installingCharacter) return;
   offlineStatus.textContent = ready
     ? 'Ready offline · ' + (installedCharacter.modelBytes + installedCharacter.metadataBytes).toLocaleString() + ' bytes stored'
@@ -633,20 +643,20 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) void recheckOfflineCharacter();
 });
 
-offlineInstall.onclick = async () => {
+async function installCharacter(race,body,look) {
   if (installingCharacter) return;
-  const race = selectedRace();
-  const body = race?.bodies.find(item => item.id === $('body').value);
+  const progress = look ? savedLookStatus : offlineStatus;
   const provider = catalogProvider;
   installingCharacter = true;
   offlineInstall.disabled = true;
-  offlineStatus.textContent = 'Preparing offline installation…';
+  syncSavedLook();
+  progress.textContent = 'Preparing offline installation…';
   let failure;
   try {
     installedCharacter = await installOfflineCharacter(race, body, {
-      catalogUrl: provider,
+      catalogUrl: provider, look, equipmentIndex:new Map([...(installedCharacter?.look?.index ?? []),...onlineEquipmentIndex]),
       onProgress: ({completed, total}) => {
-        offlineStatus.textContent = `Installing ${race.name} · ${body.name} (${completed}/${total} model files)…`;
+        progress.textContent = `Installing ${race.name} · ${body.name} (${completed}/${total} model files)…`;
       },
     });
   } catch (error) {
@@ -654,8 +664,13 @@ offlineInstall.onclick = async () => {
   } finally {
     installingCharacter = false;
     syncOfflineCharacter();
-    if (failure) offlineStatus.textContent = 'Could not install this pack: ' + failure.message;
+    if (failure) progress.textContent = 'Could not install: ' + failure.message +
+      (look && installedCharacter?.look ? ' Previous installed look is still available.' : '');
   }
+}
+offlineInstall.onclick = () => {
+  const race = selectedRace();
+  return installCharacter(race,race?.bodies.find(item=>item.id===$('body').value));
 };
 
 const catalogUrlKey = 'acs-character-catalog-url-v1';
@@ -727,7 +742,7 @@ async function restoreCharacterCatalog() {
   populateRaces(race.id, race.bodies[0].id);
   catalogStatus.textContent = 'Using the installed character pack. Load a catalog to refresh from its provider.';
 }
-void restoreCharacterCatalog();
+const characterCatalogRestored = restoreCharacterCatalog();
 
 const outfits = initOutfitLibrary($,outfit=>equipment.setOutfit(outfit));
 const savedCharacters = $('character-library');
@@ -738,8 +753,41 @@ function savedSelectionChanged() {
     pendingDownload?.abort();
   }
   $('character-load').disabled = !savedCharacters.value;
+  syncSavedLook();
   characterStatus('');
 }
+function selectedPreset() {
+  return readPresets().find(p=>p.id === savedCharacters.value);
+}
+function exactInstalledLook(entry) {
+  const look = installedCharacter?.look;
+  return look && JSON.stringify(look.preset) === JSON.stringify(entry) ? look : null;
+}
+function syncSavedLook() {
+  $('saved-look-restore').disabled = installingCharacter || !installedCharacter?.look;
+  let entry;
+  try { entry = selectedPreset(); } catch { /* The preset library reports validation errors separately. */ }
+  $('saved-look-install').disabled = installingCharacter || !globalThis.caches || !entry || !!exactInstalledLook(entry);
+  if (installingCharacter) return;
+  const look = installedCharacter?.look;
+  if (!look) {
+    savedLookStatus.textContent = entry ? 'Install this saved character with its gear and pose.' : '';
+    return;
+  }
+  const visible = look.slots.filter(slot=>slot.visible);
+  const ready = visible.filter(slot=>slot.status==='stored').length;
+  const missing = look.slots.filter(slot=>slot.status!=='stored').map(slot=>slot.slot+' ('+slot.status+')');
+  savedLookStatus.textContent = 'Installed: '+look.preset.name+' · '+ready+' / '+visible.length+' visible gear files stored' +
+    (missing.length ? ' · '+missing.join(', ') : '');
+}
+$('saved-look-install').onclick = () => {
+  try {
+    const entry = selectedPreset();
+    if (!entry || exactInstalledLook(entry)) return;
+    const {race,body} = resolvePlayable(entry);
+    return installCharacter(race,body,entry);
+  } catch (error) { savedLookStatus.textContent = error.message; }
+};
 function refreshCharacters(selected = '') {
   savedCharacters.replaceChildren(new Option('Choose a character', ''));
   for (const entry of readPresets()) savedCharacters.add(new Option(entry.name, entry.id));
@@ -756,14 +804,16 @@ $('character-save').onclick = () => {
     const existing = readPresets().find(p => p.name === name);
     if (existing && !confirm('Replace the saved character "'+name+'"?')) return;
     const id = existing?.id ?? crypto.randomUUID();
-    savePreset({...displayedPlayable, id, name, outfit:outfits.readDraft()});
+    savePreset({...displayedPlayable, id, name, outfit:outfits.readDraft(),
+      pose:{clip:player?.action ? $('clip').selectedOptions[0].textContent : null,
+        time:player?.time ?? 0,effectTime:effectClock.time}});
     refreshCharacters(id);
     characterStatus('Character saved locally.');
   } catch (error) { characterStatus(error.message); }
 };
-function resolvePlayable(entry) {
+function resolvePlayable(entry, entries = catalog) {
   const matches = [];
-  for (const race of catalog) {
+  for (const race of entries) {
     if (isNpcEntry(race) || race.source !== entry.source || (entry.raceId && race.id !== entry.raceId)) continue;
     for (const body of race.bodies) {
       if (entry.bodyId ? body.id !== entry.bodyId :
@@ -779,24 +829,46 @@ function resolvePlayable(entry) {
   if (matches.length !== 1) throw new Error('Saved appearance unavailable in the current catalog.');
   return matches[0];
 }
-$('character-load').onclick = async () => {
+function useLookEquipment(look) {
+  offlineEquipmentBody = look ? framedBody : null;
+  const index = look?.index ?? onlineEquipmentIndex;
+  if (equipment.index !== index) equipment.setIndex(index);
+}
+function applySavedPose(pose) {
+  if (!pose) return true;
+  const matches = [...$('clip').options].filter(option=>option.textContent===pose.clip);
+  const clip = matches.length === 1 ? matches[0] : null;
+  $('clip').value = clip?.value ?? '-1';
+  void selectClip();
+  if (clip) player.seek(pose.time);
+  effectClock.setPlaying(false);
+  materialEffects?.apply(effectClock.seek(pose.effectTime));
+  syncEffects();
+  syncAnimation();
+  return pose.clip === null || !!clip && player.time === pose.time;
+}
+async function restoreCharacter(entry, look) {
+  if (!entry) return;
   const request = ++requestId;
   restoreRequest = request;
   pendingDownload?.abort();
   try {
-    const entry = readPresets().find(p => p.id === savedCharacters.value);
-    if (!entry) return;
-    const {race,body,appearance} = resolvePlayable(entry);
-    await outfits.verifyItems(entry.outfit.items);
+    const {race,body,appearance} = resolvePlayable(entry,look ? [installedCharacter.race] : catalog);
+    if (!look) await outfits.verifyItems(entry.outfit.items);
     if (request !== requestId) return;
     const loaded = await loadPlayable(race, body, appearance, () => {
       $('race').value = race.id;
       populateBodies(race, body.id);
       populateAppearances(body, appearance.id);
       showNativeOptions(body, appearance);
+      useLookEquipment(look);
+      $('preview-hide-equipment').checked = false;
+      equipment.setSuppressed(false);
       outfits.showDraft(entry.outfit);
       $('name').value = entry.name;
-      characterStatus('Character restored.');
+      const poseReady = applySavedPose(entry.pose);
+      characterStatus(!poseReady ? 'Character restored. Saved animation pose unavailable.'
+        : look ? 'Installed look restored offline.' : 'Character restored.');
     }, request);
     if (request === requestId && loaded === false) characterStatus('Saved model unavailable. '+$('status').textContent);
   } catch (error) {
@@ -804,6 +876,16 @@ $('character-load').onclick = async () => {
   } finally {
     if (restoreRequest === request) restoreRequest = null;
   }
+}
+$('character-load').onclick = () => {
+  try {
+    const entry = selectedPreset();
+    return restoreCharacter(entry,exactInstalledLook(entry));
+  } catch (error) { characterStatus(error.message); }
+};
+$('saved-look-restore').onclick = () => {
+  const look = installedCharacter?.look;
+  return restoreCharacter(look?.preset,look);
 };
 const equipmentCatalogKey = 'acs-equipment-catalog-url-v1';
 const equipmentCatalogInput = $('equipment-catalog-url');
@@ -812,8 +894,9 @@ let equipmentCatalogRequest;
 function applyEquipmentCatalog(sources, attachments, hosted) {
   if (restoreRequest === requestId) savedSelectionChanged();
   hostedEquipment = hosted;
+  onlineEquipmentIndex = attachments;
   outfits.setSources(sources);
-  equipment.setIndex(attachments);
+  useLookEquipment(null);
 }
 async function refreshEquipmentCatalog() {
   equipmentCatalogRequest?.abort();
@@ -843,7 +926,10 @@ $('equipment-catalog-reset').onclick = () => {
   try { localStorage.removeItem(equipmentCatalogKey); } catch { /* Optional preference. */ }
 };
 try { equipmentCatalogInput.value = localStorage.getItem(equipmentCatalogKey) ?? ''; } catch { /* Optional preference. */ }
-if (equipmentCatalogInput.value) refreshEquipmentCatalog();
+void characterCatalogRestored.then(()=>{
+  if (equipmentCatalogInput.value && !installedCharacter?.look) return refreshEquipmentCatalog();
+  if (equipmentCatalogInput.value) equipmentCatalogStatus.textContent = 'Load the equipment catalog to refresh from its provider.';
+});
 
 $('preview-hide-equipment').onchange=()=>equipment.setSuppressed($('preview-hide-equipment').checked);
 const aspectSelect=$('capture-aspect');
