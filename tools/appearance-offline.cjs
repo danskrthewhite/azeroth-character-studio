@@ -11,6 +11,11 @@ const { chromium } = require('playwright');
 const appUrl = process.env.ACS_PREVIEW_URL || 'http://127.0.0.1:4173/';
 const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
 
+async function captureFrame(session, canvas = session.page.locator('#stage canvas')) {
+  await session.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  return session.capture ? session.capture(canvas) : canvas.screenshot();
+}
+
 async function downloadStudioPng(page,button) {
   const [download] = await Promise.all([page.waitForEvent('download',{timeout:60000}),button.click()]);
   return fs.readFile(await download.path());
@@ -118,7 +123,7 @@ async function verifyOfflinePhotos(session,capture,canvas,largePhoto) {
 
 async function verifyOfflineAppearance(race, body, viewport, {
   verifyStorageLoss = false, verifyPhotos = false, profileLoads = false, deferAnimations = false,
-  launchApp, afterProviderStop, equippedPhoto, equipmentProvider, assetsDir = 'public/assets',
+  launchApp, afterProviderStop, equippedPhoto, equipmentProvider, equipmentCert, assetsDir = 'public/assets',
 } = {}) {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'acs-offline-'));
   let session;
@@ -170,7 +175,7 @@ async function verifyOfflineAppearance(race, body, viewport, {
     const hostUrl = 'https://127.0.0.1:' + host.address().port;
     const profile = path.join(temp,'profile');
     const launch = async phase => {
-      if (launchApp) return launchApp({profile,cert,args,phase,temp,hostUrl});
+      if (launchApp) return launchApp({profile,cert,args,phase,temp,hostUrl,equipmentProvider,equipmentCert});
       const context = await chromium.launchPersistentContext(profile, {
         viewport, hasTouch:viewport.width < 700, ignoreHTTPSErrors:true, downloadsPath:temp, args,
         executablePath:process.env.ACS_CHROMIUM || undefined,
@@ -240,11 +245,15 @@ async function verifyOfflineAppearance(race, body, viewport, {
       await page.waitForFunction(() => document.querySelector('#offline-character-status').textContent.startsWith('Ready offline'), null, {timeout:180000});
       assert.equal(requests.filter(url => files.has(url)).length,modelRequests,'Metadata update redownloaded a model');
     }
-    modelBytes += (await equippedPhoto?.install(page)) ?? 0;
+    modelBytes += (await equippedPhoto?.install(page,()=>captureFrame(session))) ?? 0;
     await session.close();
     session = null;
-    if (onlineSession.providerRequests) assert.ok((await onlineSession.providerRequests(hostUrl)).includes(hostUrl + '/model-1.glb'),
-      'The first process network log must include the installed alternate');
+    if (onlineSession.providerRequests) {
+      assert.ok((await onlineSession.providerRequests(hostUrl)).includes(hostUrl + '/model-1.glb'),
+        'The first process network log must include the installed alternate');
+      if (equipmentProvider) assert.ok((await onlineSession.providerRequests(equipmentProvider)).includes(equipmentProvider+'/weapon.glb'),
+        'The first process network log must include the hosted sword');
+    }
     host.closeAllConnections();
     await new Promise(resolve => host.close(resolve));
     await afterProviderStop?.(hostUrl);
@@ -298,10 +307,7 @@ async function verifyOfflineAppearance(race, body, viewport, {
     assert.ok(await page.locator('#offline-character-install').isDisabled());
     await page.addStyleTag({content:'#status, #stage .view-tools { visibility:hidden !important; }'});
     const canvas = page.locator('#stage canvas');
-    const capture = async () => {
-      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      return session.capture ? session.capture(canvas) : canvas.screenshot();
-    };
+    const capture = () => captureFrame(session,canvas);
     const timings = [];
     const measure = async (appearance, run) => {
       if (!profileLoads) {
@@ -385,7 +391,7 @@ async function verifyOfflineAppearance(race, body, viewport, {
         assert.ok(original.equals(restored), 'Offline reset must restore exact baseline pixels');
       }
     }
-    const photos = equippedPhoto ? await equippedPhoto.capture(page,canvas,capture) : verifyPhotos
+    const photos = equippedPhoto ? await equippedPhoto.capture(page,capture,session.capturePhoto) : verifyPhotos
       ? await verifyOfflinePhotos(session,capture,canvas,!launchApp && viewport.width>=700) : undefined;
     let fidelity;
     let retained;
@@ -440,21 +446,33 @@ async function verifyOfflineAppearance(race, body, viewport, {
     const measuredViewport = android
       ? await page.evaluate(() => ({width:innerWidth,height:innerHeight,dpr:devicePixelRatio}))
       : viewport;
-    let providerAttempts;
-    if (session.providerRequests) {
+    let providerAttempts, equipmentProviderAttempts, startupGlbAttempts;
+    if (session.providerRequests || session.glbRequests) {
       const completedSession = session;
       await session.close();
       session = null;
-      const attempts = await completedSession.providerRequests(hostUrl);
-      providerAttempts = attempts.length;
-      assert.deepEqual(attempts,[],'Provider traffic observed after the restart');
+      if (completedSession.providerRequests) {
+        const attempts = await completedSession.providerRequests(hostUrl);
+        providerAttempts = attempts.length;
+        assert.deepEqual(attempts,[],'Character provider traffic observed after the restart');
+        if (equipmentProvider) {
+          const equipmentAttempts = await completedSession.providerRequests(equipmentProvider);
+          equipmentProviderAttempts = equipmentAttempts.length;
+          assert.deepEqual(equipmentAttempts,[],'Equipment provider traffic observed after the restart');
+        }
+      }
+      if (completedSession.glbRequests) {
+        const requests = await completedSession.glbRequests();
+        startupGlbAttempts = requests.length;
+        assert.deepEqual(requests,[],'Native network log recorded a GLB request after restart');
+      }
     }
     return {viewport:measuredViewport,platform:os.platform()+' '+os.release()+' '+os.arch(),browser:localBrowser,
       storage, ...(launchApp ? {desktop,android,fullRestart:true,providerAttempts} : {}),
       modelBytes,metadataBytes,storedBytes:modelBytes + metadataBytes,firstFrameMs:timings[0].inputToFrameMs,
       alternateFrameMs:Object.fromEntries(timings.filter(timing=>timing.run==='first').map(timing=>[timing.name,timing.inputToFrameMs])),
       ...(profileLoads ? {timings,retained,fidelity,firstWalkMs} : {}),
-      photos,...(equipmentProvider ? {characterProviderRequests:characterProviderRequests.length,
+      equipmentProviderAttempts,startupGlbAttempts,photos,...(equipmentProvider ? {characterProviderRequests:characterProviderRequests.length,
         equipmentProviderRequests:equipmentProviderRequests.length} : {}),exactReset:true,offlineModelRequests:offlineRequests.length,metadataUpdateVerified:verifyStorageLoss,storageLossDetected:verifyStorageLoss};
   } finally {
     await session?.close();
@@ -466,7 +484,7 @@ async function verifyOfflineAppearance(race, body, viewport, {
   }
 }
 
-async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/assets',exerciseRepair=false}) {
+async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/assets',exerciseRepair=false,launchApp,afterProviderStop,viewport={width:1200,height:800}}) {
   const temp=await fs.mkdtemp(path.join(os.tmpdir(),'acs-gear-'));
   let provider;
   const onlineRequests=[];
@@ -475,9 +493,7 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
     null,{timeout:120000});
   const visibility=page=>page.locator('.gear-eye[data-slot="mainHand"]');
   const toggle=page=>visibility(page).evaluate(button=>button.click());
-  const settle=page=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   const hideOverlays=page=>page.addStyleTag({content:'#status,#stage .view-tools{visibility:hidden!important}'});
-  const screenshot=async page=>{await settle(page);return page.locator('#stage canvas').screenshot();};
   const expectSaved=page=>page.waitForFunction(()=>document.querySelector('#saved-look-status').textContent.startsWith('Installed:'),
     null,{timeout:180000});
   const readPreset=(page,name)=>page.evaluate(name=>{
@@ -525,7 +541,8 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
       ['/items.json',JSON.stringify(source)],
       ...(!exerciseRepair ? [['/weapon.glb',bytes]] : []),
     ]);
-    provider=https.createServer({key:await fs.readFile(keyFile),cert:await fs.readFile(certFile)},(req,res)=>{
+    const cert=await fs.readFile(certFile);
+    provider=https.createServer({key:await fs.readFile(keyFile),cert},(req,res)=>{
       onlineRequests.push(req.url);
       res.setHeader('Access-Control-Allow-Origin','*');
       res.setHeader('Cache-Control','no-store');
@@ -538,7 +555,7 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
     const host='https://127.0.0.1:'+provider.address().port;
     let expected, shown, hidden;
     const equippedPhoto={
-      async install(page) {
+      async install(page,capture) {
         assert.ok(await page.locator('#saved-look-restore').isDisabled(),'A body-only install has no saved look');
         const appearance=body.appearances[1];
         await page.locator('#appearance').selectOption(appearance.id);
@@ -616,14 +633,14 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         assert.ok(expected.pose.time>0);
         await hideOverlays(page);
         await prepareStudio(page);
-        hidden=await screenshot(page);
+        hidden=await capture();
         await toggle(page);
-        shown=await screenshot(page);
+        shown=await capture();
         assert.ok(!shown.equals(hidden),'Expected visible sword pixels before restart');
         // The installed look remains hidden while this live draft is visible.
         return bytes.byteLength;
       },
-      async capture(page,canvas,capture) {
+      async capture(page,capture,capturePhoto=button=>downloadStudioPng(page,button)) {
         const saved=page.locator('#character-library');
         await saved.selectOption({label});
         await page.locator('#character-load').click();
@@ -638,12 +655,12 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         const before=await capture();
         assert.ok(hidden.equals(before),'Restored hidden-sword frame must match online pixels exactly');
         const button=page.locator('#studio-shot');
-        const hiddenPng=await downloadStudioPng(page,button);
+        const hiddenPng=await capturePhoto(button,[1920,1080]);
         assert.ok(before.equals(await capture()),'Saving PNG changed the restored look');
         await toggle(page);
         const visible=await capture();
         assert.ok(shown.equals(visible),'The cached hosted sword must restore its exact shown pixels');
-        const shownPng=await downloadStudioPng(page,button);
+        const shownPng=await capturePhoto(button,[1920,1080]);
         const [a,b]=await Promise.all([decodePhotoPixels(page,hiddenPng,128),decodePhotoPixels(page,shownPng,128)]);
         assert.deepEqual(a.size,[1920,1080]);
         assert.deepEqual(b.size,a.size);
@@ -657,8 +674,13 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
           onlineEquipmentRequests:onlineRequests.length,...(exerciseRepair ? {unchangedLookRepaired:true,failedReinstallPreserved:true} : {})};
       }
     };
-    return await verifyOfflineAppearance(race,body,{width:1200,height:800},
-      {equippedPhoto,afterProviderStop:stop,equipmentProvider:host,assetsDir});
+    return await verifyOfflineAppearance(race,body,viewport,{
+      equippedPhoto, equipmentProvider:host, equipmentCert:cert, assetsDir, launchApp,
+      afterProviderStop: async characterHost=>{
+        await stop();
+        await afterProviderStop?.(characterHost,host);
+      },
+    });
   } finally {
     await stop();
     await fs.rm(temp,{recursive:true,force:true,maxRetries:5});

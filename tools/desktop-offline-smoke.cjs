@@ -5,7 +5,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { _electron } = require('playwright');
-const {verifyOfflineAppearance} = require('./appearance-offline.cjs');
+const {verifyOfflineAppearance,verifyHostedSavedLook} = require('./appearance-offline.cjs');
 
 async function run() {
   const [, , option, binary, ...extra] = process.argv;
@@ -15,16 +15,18 @@ async function run() {
   if (executablePath) await fs.access(executablePath);
   const localArgs = process.platform === 'linux' && !process.env.DISPLAY
     ? ['--headless','--ozone-platform=headless'] : [];
-  const launchApp = async ({profile, cert, args, phase, temp}) => {
+  const launchApp = async ({profile, cert, args, phase, temp, equipmentCert}) => {
     const netLog = path.join(temp,phase + '-netlog.json');
-    const key = new X509Certificate(cert).publicKey.export({type:'spki',format:'der'});
-    const pin = createHash('sha256').update(key).digest('base64');
+    const pins = [cert,equipmentCert].filter(Boolean).map(certificate=>{
+      const key = new X509Certificate(certificate).publicKey.export({type:'spki',format:'der'});
+      return createHash('sha256').update(key).digest('base64');
+    });
     const electron = await _electron.launch({
       executablePath,
       args:[...(executablePath ? [] : ['.']), ...args,...localArgs,
         '--user-data-dir=' + profile,
         '--log-net-log=' + netLog,
-        '--ignore-certificate-errors-spki-list=' + pin],
+        '--ignore-certificate-errors-spki-list=' + pins.join(',')],
       timeout:30000,
     });
     try {
@@ -65,13 +67,14 @@ async function run() {
         }
         throw new Error('Electron did not finish saving the PNG');
       };
+      let urls;
+      const readUrls = () => urls ??= fs.readFile(netLog,'utf8').then(json=>JSON.parse(json).events
+        .map(event=>event.params?.url).filter(value=>typeof value==='string'));
       return {
         page, desktop, capturePhoto, pid:electron.process().pid,
         close:()=>electron.close(),
-        providerRequests: async url => {
-          const log = JSON.parse(await fs.readFile(netLog,'utf8'));
-          return log.events.map(event => event.params?.url).filter(value => typeof value === 'string' && value.startsWith(url+'/'));
-        },
+        providerRequests: async url => (await readUrls()).filter(value=>value.startsWith(url+'/')),
+        glbRequests: async () => (await readUrls()).filter(value=>/\.glb(?:$|\?)/.test(value)),
       };
     } catch (error) {
       await electron.close();
@@ -81,15 +84,24 @@ async function run() {
 
   const fixture = await fs.mkdtemp(path.join(os.tmpdir(),'acs-desktop-fixture-'));
   try {
-    execFileSync(process.execPath,[path.join(__dirname,'appearance-fixture.cjs')],{
-      cwd:fixture, env:{...process.env,ACS_ITEM_FIXTURE:'0',ACS_EFFECT_FIXTURE:'0'}, stdio:'inherit',
+    const generateFixture = look => execFileSync(process.execPath,[path.join(__dirname,'appearance-fixture.cjs')],{
+      cwd:fixture, env:{...process.env,ACS_ITEM_FIXTURE:'0',ACS_EFFECT_FIXTURE:'0',ACS_LOOK_FIXTURE:look?'1':'0'}, stdio:'inherit',
     });
+    generateFixture(false);
     const assetsDir = path.join(fixture,'public','assets');
     const {races:[race]} = JSON.parse(await fs.readFile(path.join(assetsDir,'manifest.json'),'utf8'));
     const result = await verifyOfflineAppearance(race,race.bodies[0],{width:1280,height:850},{
       launchApp,assetsDir,verifyStorageLoss:true,verifyPhotos:true,
     });
     console.log(JSON.stringify({fixture:'synthetic',...result}));
+    if (executablePath) {
+      generateFixture(true);
+      const {races:[dressedRace]}=JSON.parse(await fs.readFile(path.join(assetsDir,'manifest.json'),'utf8'));
+      const hosted=JSON.parse(await fs.readFile(path.join(assetsDir,'fixture-hosted-look.json'),'utf8'));
+      const savedLook=await verifyHostedSavedLook(dressedRace,dressedRace.bodies[0],{...hosted,assetsDir,launchApp,
+        viewport:{width:1280,height:850}});
+      console.log(JSON.stringify({fixture:'synthetic-hosted-saved-look',...savedLook}));
+    }
   } finally {
     await fs.rm(fixture,{recursive:true,force:true,maxRetries:5});
   }

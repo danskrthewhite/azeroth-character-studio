@@ -257,7 +257,8 @@ function equippedOfflinePhoto(evidence) {
       await page.locator('#outfit-name').fill('Offline Skyborne sword');
       await page.locator('#outfit-save').click();
     },
-    async capture(page,canvas,capture) {
+    async capture(page,capture) {
+      const canvas = page.locator('#stage canvas');
       await page.locator('#mode-editor').click();
       await page.locator('#outfit-library').selectOption('Offline Skyborne sword');
       await page.locator('#outfit-load').click();
