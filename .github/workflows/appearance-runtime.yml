@@ -57,13 +57,15 @@ jobs:
         env:
           ACS_LOOK_FIXTURE: '1'
         run: |
+          export ACS_PREVIEW_URL=http://127.0.0.1:4174/
           node tools/appearance-fixture.cjs
           npm run build
-          npx vite preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/hosted-look-vite.log 2>&1 &
+          ./node_modules/.bin/vite preview --host 127.0.0.1 --port 4174 --strictPort > /tmp/hosted-look-vite.log 2>&1 &
           preview_pid=$!
-          trap 'kill "$preview_pid"' EXIT
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:4173/ >/dev/null; then break; fi
+            if curl -fsS "$ACS_PREVIEW_URL" >/dev/null; then break; fi
             sleep 1
           done
+          curl -fsS "$ACS_PREVIEW_URL" > /dev/null
           node tools/appearance-smoke.cjs

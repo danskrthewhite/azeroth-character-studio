@@ -441,6 +441,7 @@ jobs:
         if: success() && matrix.weapon
         shell: bash
         run: |
+          export ACS_PREVIEW_URL=http://127.0.0.1:4174/
           set -euo pipefail
           export ACS_HOSTED_LOOK_FIXTURE="$RUNNER_TEMP/hosted-look-fixture.json"
           node --input-type=module <<'JS'
@@ -456,13 +457,14 @@ jobs:
           fs.writeFileSync(sources,JSON.stringify({version:1,sources:[]}));
           JS
           npm run build -- --mode asset-probe
-          npx vite preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/acs-hosted-look.log 2>&1 &
+          ./node_modules/.bin/vite preview --host 127.0.0.1 --port 4174 --strictPort > /tmp/acs-hosted-look.log 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:4173/ >/dev/null; then break; fi
+            if curl -fsS "$ACS_PREVIEW_URL" >/dev/null; then break; fi
             sleep 1
           done
+          curl -fsS "$ACS_PREVIEW_URL" > /dev/null
           node tools/asset-probe/render-smoke.cjs
       # Keep only diagnostic metadata; do not upload game models or textures.
       - uses: actions/upload-artifact@v4

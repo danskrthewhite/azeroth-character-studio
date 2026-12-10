@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
 
-const appUrl = 'http://127.0.0.1:4173/';
+const appUrl = process.env.ACS_PREVIEW_URL || 'http://127.0.0.1:4173/';
 const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
 
 async function downloadStudioPng(page,button) {
