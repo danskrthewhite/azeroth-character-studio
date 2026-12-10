@@ -16,7 +16,7 @@ import { characterCatalogUrl, fetchModel, installOfflineCharacter, loadCharacter
 import { BACKDROPS, makeBackdrop } from './studio-background.js';
 import {EquipmentRenderer} from './equipment-renderer.js';
 import {itemSources,loadEquipmentCatalog} from './item-provider.js';
-import {parseEquipmentAssets} from './equipment-assets.js';
+import {parseEquipmentAssets,snapshotEquipment} from './equipment-assets.js';
 import equipmentManifest from '../public/assets/equipment-assets.json';
 import initialManifest from '../public/assets/manifest.json';
 
@@ -654,7 +654,7 @@ async function installCharacter(race,body,look) {
   let failure;
   try {
     installedCharacter = await installOfflineCharacter(race, body, {
-      catalogUrl: provider, look, equipmentIndex:new Map([...(installedCharacter?.look?.index ?? []),...onlineEquipmentIndex]),
+      catalogUrl: provider, look, equipmentIndex:equipmentForInstall(),
       onProgress: ({completed, total}) => {
         progress.textContent = `Installing ${race.name} · ${body.name} (${completed}/${total} model files)…`;
       },
@@ -763,11 +763,24 @@ function exactInstalledLook(entry) {
   const look = installedCharacter?.look;
   return look && JSON.stringify(look.preset) === JSON.stringify(entry) ? look : null;
 }
+function equipmentForInstall() {
+  return new Map([...(installedCharacter?.look?.index ?? []),...onlineEquipmentIndex]);
+}
+function canInstallLook(entry) {
+  if (!entry || !globalThis.caches || installingCharacter) return false;
+  const installed = exactInstalledLook(entry);
+  if (!installed) return true;
+  const {race} = installedCharacter;
+  const bodyKey = race.id+':'+race.bodies[0].id;
+  const {slots} = snapshotEquipment(equipmentForInstall(),bodyKey,entry.outfit);
+  return installed.slots.some(saved=>saved.status !== 'stored' &&
+    slots.some(slot=>slot.slot===saved.slot && slot.status === 'stored'));
+}
 function syncSavedLook() {
   $('saved-look-restore').disabled = installingCharacter || !installedCharacter?.look;
   let entry;
   try { entry = selectedPreset(); } catch { /* The preset library reports validation errors separately. */ }
-  $('saved-look-install').disabled = installingCharacter || !globalThis.caches || !entry || !!exactInstalledLook(entry);
+  $('saved-look-install').disabled = !canInstallLook(entry);
   if (installingCharacter) return;
   const look = installedCharacter?.look;
   if (!look) {
@@ -783,7 +796,7 @@ function syncSavedLook() {
 $('saved-look-install').onclick = () => {
   try {
     const entry = selectedPreset();
-    if (!entry || exactInstalledLook(entry)) return;
+    if (!canInstallLook(entry)) return;
     const {race,body} = resolvePlayable(entry);
     return installCharacter(race,body,entry);
   } catch (error) { savedLookStatus.textContent = error.message; }
@@ -897,6 +910,7 @@ function applyEquipmentCatalog(sources, attachments, hosted) {
   onlineEquipmentIndex = attachments;
   outfits.setSources(sources);
   useLookEquipment(null);
+  syncSavedLook();
 }
 async function refreshEquipmentCatalog() {
   equipmentCatalogRequest?.abort();

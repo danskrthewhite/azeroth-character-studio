@@ -466,7 +466,7 @@ async function verifyOfflineAppearance(race, body, viewport, {
   }
 }
 
-async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/assets'}) {
+async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/assets',exerciseRepair=false}) {
   const temp=await fs.mkdtemp(path.join(os.tmpdir(),'acs-gear-'));
   let provider;
   const onlineRequests=[];
@@ -517,12 +517,13 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
     const keyFile=path.join(temp,'key.pem'), certFile=path.join(temp,'cert.pem');
     execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1',
       '-subj','/CN=localhost','-keyout',keyFile,'-out',certFile],{stdio:'ignore'});
+    const catalog=(revision,entries)=>JSON.stringify({version:1,revision,
+      items:{version:1,sources:[{source:source.source,url:'/items.json'}]},equipment:{version:1,entries}});
+    const attachment={...asset,url:'/weapon.glb',sha256};
     const resources=new Map([
-      ['/catalog.json',JSON.stringify({version:1,revision:'saved-look-test',
-        items:{version:1,sources:[{source:source.source,url:'/items.json'}]},
-        equipment:{version:1,entries:[{...asset,url:'/weapon.glb',sha256}]}})],
+      ['/catalog.json',catalog('saved-look-test',exerciseRepair?[]:[attachment])],
       ['/items.json',JSON.stringify(source)],
-      ['/weapon.glb',bytes],
+      ...(!exerciseRepair ? [['/weapon.glb',bytes]] : []),
     ]);
     provider=https.createServer({key:await fs.readFile(keyFile),cert:await fs.readFile(certFile)},(req,res)=>{
       onlineRequests.push(req.url);
@@ -552,9 +553,7 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         await page.locator('select[data-weapon-slot="mainHand"]').selectOption('drawn');
         await page.locator('#gear-weapons .gear-slot').filter({hasText:/Main.hand/i}).click();
         await page.locator('.item-result button').click();
-        await equipped(page);
-        const initialGearRequests=onlineRequests.filter(url=>url==='/weapon.glb').length;
-        assert.ok(initialGearRequests>0 && onlineRequests.includes('/catalog.json') && onlineRequests.includes('/items.json'));
+        if (!exerciseRepair) await equipped(page);
         const clip=page.locator('#clip');
         const walk=await clip.locator('option').evaluateAll(options=>options.find(option=>/^Walk\b/.test(option.textContent))?.textContent);
         assert.ok(walk,'Expected a native or fixture Walk clip');
@@ -567,7 +566,39 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         await saveCharacter(page,label);
         await page.locator('#saved-look-install').click();
         await expectSaved(page);
+        if (exerciseRepair) {
+          const preset=await readPreset(page,label);
+          const install=page.locator('#saved-look-install');
+          const reopen=page.locator('#saved-look-restore');
+          const reopenIncomplete=async()=>{
+            await reopen.click();
+            await page.waitForFunction(()=>document.querySelector('#character-status').textContent==='Installed look restored offline.' &&
+              document.querySelector('#equipment-render-status').textContent.includes('0 / 1 visible gear ready offline'));
+          };
+          assert.match(await page.locator('#saved-look-status').textContent(),/mainHand \(unavailable\)/);
+          assert.ok(await install.isDisabled(),'An unchanged look has nothing new to install before refresh');
+          await reopenIncomplete();
+          resources.set('/catalog.json',catalog('saved-look-repair',[attachment]));
+          await page.locator('#mode-editor').click();
+          await page.locator('#equipment-catalog-load').click();
+          await page.waitForFunction(()=>document.querySelector('#equipment-catalog-status').textContent.includes('saved-look-repair'));
+          await page.locator('#mode-appearance').click();
+          assert.ok(await install.isEnabled(),'An unchanged preset can now gain the verified attachment');
+          await install.click();
+          await page.waitForFunction(()=>document.querySelector('#saved-look-status').textContent.startsWith('Could not install:'));
+          await reopenIncomplete();
+          assert.ok(await install.isEnabled(),'Failed reinstall must leave the retry available');
+          resources.set('/weapon.glb',bytes);
+          await install.click();
+          await expectSaved(page);
+          assert.deepEqual(await readPreset(page,label),preset,'Gear repair must preserve the unchanged saved preset');
+          await reopen.click();
+          await equipped(page);
+          assert.ok(await install.isDisabled(),'The repaired look is fully stored');
+        }
         assert.match(await page.locator('#saved-look-status').textContent(),/1 \/ 1 visible/);
+        const initialGearRequests=onlineRequests.filter(url=>url==='/weapon.glb').length;
+        assert.ok(initialGearRequests>0 && onlineRequests.includes('/catalog.json') && onlineRequests.includes('/items.json'));
         await page.locator('#mode-editor').click();
         await toggle(page);
         page.once('dialog',dialog=>dialog.accept());
@@ -623,7 +654,7 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         return {size:a.size,item:expected.outfit.items.mainHand,appearance:expected.appearanceId,
           choices:expected.customization,weaponPose:expected.outfit.weaponPositions.mainHand,hiddenSlots:expected.outfit.hiddenSlots,
           pose:expected.pose,weaponChannelDifferences:weaponPixels,exactHidden:true,exactShown:true,
-          onlineEquipmentRequests:onlineRequests.length};
+          onlineEquipmentRequests:onlineRequests.length,...(exerciseRepair ? {unchangedLookRepaired:true,failedReinstallPreserved:true} : {})};
       }
     };
     return await verifyOfflineAppearance(race,body,{width:1200,height:800},

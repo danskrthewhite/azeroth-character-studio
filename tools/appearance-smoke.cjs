@@ -7,7 +7,7 @@ const { verifyOfflineAppearance, verifyHostedSavedLook } = require('./appearance
  if (process.env.ACS_LOOK_FIXTURE === '1') {
   const {races:[race]}=JSON.parse(await fs.readFile('public/assets/manifest.json','utf8'));
   const fixture=JSON.parse(await fs.readFile('public/assets/fixture-hosted-look.json','utf8'));
-  console.log(JSON.stringify({hostedSavedLook:await verifyHostedSavedLook(race,race.bodies[0],fixture)}));
+  console.log(JSON.stringify({hostedSavedLook:await verifyHostedSavedLook(race,race.bodies[0],{...fixture,exerciseRepair:true})}));
   return;
  }
  const browser=await chromium.launch({headless:true,downloadsPath:os.tmpdir(),executablePath:process.env.ACS_CHROMIUM || undefined,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
