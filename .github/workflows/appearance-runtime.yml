@@ -53,3 +53,17 @@ jobs:
           done
           node tools/item-browser-smoke.cjs
           node tools/material-effects-smoke.cjs
+      - name: Verify the saved look with both content providers stopped
+        env:
+          ACS_LOOK_FIXTURE: '1'
+        run: |
+          node tools/appearance-fixture.cjs
+          npm run build
+          npx vite preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/hosted-look-vite.log 2>&1 &
+          preview_pid=$!
+          trap 'kill "$preview_pid"' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4173/ >/dev/null; then break; fi
+            sleep 1
+          done
+          node tools/appearance-smoke.cjs

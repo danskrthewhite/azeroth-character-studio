@@ -1,4 +1,4 @@
-const { verifyOfflineAppearance, downloadStudioPng, decodePhotoPixels } = require('../appearance-offline.cjs');
+const { verifyOfflineAppearance, downloadStudioPng, decodePhotoPixels, verifyHostedSavedLook } = require('../appearance-offline.cjs');
 const { chromium } = require('playwright');
 const fs = require('node:fs/promises');
 const assert = require('node:assert/strict');
@@ -508,6 +508,16 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
   try {
     browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
     const manifest = JSON.parse(await fs.readFile('public/assets/manifest.json', 'utf8'));
+    if (process.env.ACS_HOSTED_LOOK_FIXTURE) {
+      await browser.close();
+      browser = null;
+      const fixture=JSON.parse(await fs.readFile(process.env.ACS_HOSTED_LOOK_FIXTURE,'utf8'));
+      const race=manifest.races.find(race=>race.id==='forever:skyborne');
+      const body=race.bodies.find(body=>body.id==='male');
+      const nativeBody={...body,appearances:body.appearances.filter(appearance=>appearance.id!=='donor-probe')};
+      report.hostedSavedLook=await verifyHostedSavedLook(race,nativeBody,fixture);
+      return;
+    }
     let weaponEvidence;
     let animationEvidence;
     try { weaponEvidence = JSON.parse(await fs.readFile('skyborne-weapon-mapping.json','utf8')); }
@@ -732,7 +742,7 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
     process.exitCode = 1;
   } finally {
     await browser?.close();
-    await fs.writeFile('render-report.json', JSON.stringify(report, null, 2));
+    await fs.writeFile(process.env.ACS_HOSTED_LOOK_FIXTURE ? 'hosted-look-report.json' : 'render-report.json', JSON.stringify(report, null, 2));
     console.log(JSON.stringify(report, null, 2));
   }
 })();

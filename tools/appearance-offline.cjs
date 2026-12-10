@@ -118,7 +118,7 @@ async function verifyOfflinePhotos(session,capture,canvas,largePhoto) {
 
 async function verifyOfflineAppearance(race, body, viewport, {
   verifyStorageLoss = false, verifyPhotos = false, profileLoads = false, deferAnimations = false,
-  launchApp, afterProviderStop, equippedPhoto, assetsDir = 'public/assets',
+  launchApp, afterProviderStop, equippedPhoto, equipmentProvider, assetsDir = 'public/assets',
 } = {}) {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'acs-offline-'));
   let session;
@@ -240,7 +240,7 @@ async function verifyOfflineAppearance(race, body, viewport, {
       await page.waitForFunction(() => document.querySelector('#offline-character-status').textContent.startsWith('Ready offline'), null, {timeout:180000});
       assert.equal(requests.filter(url => files.has(url)).length,modelRequests,'Metadata update redownloaded a model');
     }
-    await equippedPhoto?.install(page);
+    modelBytes += (await equippedPhoto?.install(page)) ?? 0;
     await session.close();
     session = null;
     if (onlineSession.providerRequests) assert.ok((await onlineSession.providerRequests(hostUrl)).includes(hostUrl + '/model-1.glb'),
@@ -255,8 +255,13 @@ async function verifyOfflineAppearance(race, body, viewport, {
     if (launchApp) assert.notEqual(session.pid,onlineSession.pid,'The restarted editor must be a new process');
     page.on('pageerror', error => errors.push(error.message));
     const offlineRequests = [];
-    page.on('request', request => {
-      if (request.url().startsWith(hostUrl + '/') || /\.glb(?:$|\?)/.test(request.url())) offlineRequests.push(request.url());
+    const characterProviderRequests = [];
+    const equipmentProviderRequests = [];
+    (session.context ?? page).on('request', request => {
+      const url = request.url();
+      if (url.startsWith(hostUrl+'/')) characterProviderRequests.push(url);
+      if (equipmentProvider && url.startsWith(equipmentProvider+'/')) equipmentProviderRequests.push(url);
+      if (url.startsWith(hostUrl+'/') || /\.glb(?:$|\?)/.test(url)) offlineRequests.push(url);
     });
     const cdp = profileLoads ? await session.context.newCDPSession(page) : null;
     // The app reports readiness; two animation frames later the renderer has presented it.
@@ -420,6 +425,7 @@ async function verifyOfflineAppearance(race, body, viewport, {
     const status = await page.locator('#offline-character-status').textContent();
     assert.equal(Number(status.match(/Ready offline · (.+) bytes stored/)[1].replace(/\D/g,'')),modelBytes + metadataBytes);
     assert.deepEqual(offlineRequests, []);
+    assert.deepEqual(equipmentProviderRequests, []);
     if (verifyStorageLoss) {
       await page.evaluate(async () => {
         await caches.delete('acs-models-v2');
@@ -448,7 +454,8 @@ async function verifyOfflineAppearance(race, body, viewport, {
       modelBytes,metadataBytes,storedBytes:modelBytes + metadataBytes,firstFrameMs:timings[0].inputToFrameMs,
       alternateFrameMs:Object.fromEntries(timings.filter(timing=>timing.run==='first').map(timing=>[timing.name,timing.inputToFrameMs])),
       ...(profileLoads ? {timings,retained,fidelity,firstWalkMs} : {}),
-      photos,exactReset:true,offlineModelRequests:offlineRequests.length,metadataUpdateVerified:verifyStorageLoss,storageLossDetected:verifyStorageLoss};
+      photos,...(equipmentProvider ? {characterProviderRequests:characterProviderRequests.length,
+        equipmentProviderRequests:equipmentProviderRequests.length} : {}),exactReset:true,offlineModelRequests:offlineRequests.length,metadataUpdateVerified:verifyStorageLoss,storageLossDetected:verifyStorageLoss};
   } finally {
     await session?.close();
     if (host?.listening) {
@@ -459,4 +466,172 @@ async function verifyOfflineAppearance(race, body, viewport, {
   }
 }
 
-module.exports = { verifyOfflineAppearance, downloadStudioPng, decodePhotoPixels };
+async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/assets'}) {
+  const temp=await fs.mkdtemp(path.join(os.tmpdir(),'acs-gear-'));
+  let provider;
+  const onlineRequests=[];
+  const label='Hosted offline look';
+  const equipped=page=>page.waitForFunction(()=>document.querySelector('#equipment-render-status').textContent.startsWith('1 / 1 equipment assets ready'),
+    null,{timeout:120000});
+  const visibility=page=>page.locator('.gear-eye[data-slot="mainHand"]');
+  const toggle=page=>visibility(page).evaluate(button=>button.click());
+  const settle=page=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  const hideOverlays=page=>page.addStyleTag({content:'#status,#stage .view-tools{visibility:hidden!important}'});
+  const screenshot=async page=>{await settle(page);return page.locator('#stage canvas').screenshot();};
+  const expectSaved=page=>page.waitForFunction(()=>document.querySelector('#saved-look-status').textContent.startsWith('Installed:'),
+    null,{timeout:180000});
+  const readPreset=(page,name)=>page.evaluate(name=>{
+    const {presets}=JSON.parse(localStorage.getItem('acs-character-presets-v1'));
+    const {id,name:label,...look}=presets.find(entry=>entry.name===name);
+    return look;
+  },name);
+  const saveCharacter=async (page,name)=>{
+    await page.locator('#mode-appearance').click();
+    await page.locator('#name').fill(name);
+    await page.locator('#character-save').click();
+    assert.equal(await page.locator('#character-status').textContent(),'Character saved locally.');
+  };
+  const prepareStudio=async page=>{
+    await page.locator('#mode-studio').click();
+    await page.locator('#studio-controls').click();
+    await page.locator('#backdrop').selectOption('black');
+    await page.locator('#capture-aspect').selectOption('16:9');
+    await page.locator('#res').selectOption('1920');
+    await page.locator('#studio-controls').click();
+    await page.locator('#view-reset').evaluate(button=>button.click());
+  };
+  const stop = async () => {
+    if (!provider?.listening) return;
+    provider.closeAllConnections();
+    await new Promise(resolve=>provider.close(resolve));
+  };
+  try {
+    const bundled=JSON.parse(await fs.readFile(path.join(assetsDir,'equipment-assets.json'),'utf8'));
+    assert.equal(bundled.entries.length,0,'The hosted-look app must have an empty bundled equipment index');
+    const itemSources=JSON.parse(await fs.readFile(path.join(assetsDir,'item-sources.json'),'utf8'));
+    assert.equal(itemSources.sources.length,0,'The hosted-look app must have an empty bundled item-source index');
+    const file=path.resolve(assetsDir,asset.url);
+    const bytes=await fs.readFile(file);
+    const sha256=createHash('sha256').update(bytes).digest('hex');
+    assert.equal(asset.sha256 ?? sha256,sha256);
+    const keyFile=path.join(temp,'key.pem'), certFile=path.join(temp,'cert.pem');
+    execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1',
+      '-subj','/CN=localhost','-keyout',keyFile,'-out',certFile],{stdio:'ignore'});
+    const resources=new Map([
+      ['/catalog.json',JSON.stringify({version:1,revision:'saved-look-test',
+        items:{version:1,sources:[{source:source.source,url:'/items.json'}]},
+        equipment:{version:1,entries:[{...asset,url:'/weapon.glb',sha256}]}})],
+      ['/items.json',JSON.stringify(source)],
+      ['/weapon.glb',bytes],
+    ]);
+    provider=https.createServer({key:await fs.readFile(keyFile),cert:await fs.readFile(certFile)},(req,res)=>{
+      onlineRequests.push(req.url);
+      res.setHeader('Access-Control-Allow-Origin','*');
+      res.setHeader('Cache-Control','no-store');
+      const resource=resources.get(req.url);
+      if (resource === undefined) {res.writeHead(404).end();return;}
+      res.setHeader('Content-Type',req.url.endsWith('.glb')?'model/gltf-binary':'application/json');
+      res.end(resource);
+    });
+    await new Promise((resolve,reject)=>provider.once('error',reject).listen(0,'127.0.0.1',resolve));
+    const host='https://127.0.0.1:'+provider.address().port;
+    let expected, shown, hidden;
+    const equippedPhoto={
+      async install(page) {
+        assert.ok(await page.locator('#saved-look-restore').isDisabled(),'A body-only install has no saved look');
+        const appearance=body.appearances[1];
+        await page.locator('#appearance').selectOption(appearance.id);
+        await page.waitForFunction(name=>document.querySelector('#status').textContent.includes(' · '+name+' · '),
+          appearance.name,{timeout:180000});
+        await page.locator('#mode-editor').click();
+        await page.getByText('Equipment catalog',{exact:true}).click();
+        await page.locator('#equipment-catalog-url').fill(host+'/catalog.json');
+        await page.locator('#equipment-catalog-load').click();
+        await page.waitForFunction(()=>document.querySelector('#equipment-catalog-status').textContent.includes('saved-look-test'));
+        await page.locator('#draw-all').evaluate(button=>{button.closest('details').open=true;});
+        await page.locator('select[data-weapon-slot="mainHand"]').selectOption('drawn');
+        await page.locator('#gear-weapons .gear-slot').filter({hasText:/Main.hand/i}).click();
+        await page.locator('.item-result button').click();
+        await equipped(page);
+        const initialGearRequests=onlineRequests.filter(url=>url==='/weapon.glb').length;
+        assert.ok(initialGearRequests>0 && onlineRequests.includes('/catalog.json') && onlineRequests.includes('/items.json'));
+        const clip=page.locator('#clip');
+        const walk=await clip.locator('option').evaluateAll(options=>options.find(option=>/^Walk\b/.test(option.textContent))?.textContent);
+        assert.ok(walk,'Expected a native or fixture Walk clip');
+        await clip.selectOption({label:walk});
+        await page.locator('#time').evaluate(input=>{
+          input.value=String(Number(input.max)*.4);
+          input.dispatchEvent(new Event('input',{bubbles:true}));
+        });
+        await page.locator('#freeze-motion').click();
+        await saveCharacter(page,label);
+        await page.locator('#saved-look-install').click();
+        await expectSaved(page);
+        assert.match(await page.locator('#saved-look-status').textContent(),/1 \/ 1 visible/);
+        await page.locator('#mode-editor').click();
+        await toggle(page);
+        page.once('dialog',dialog=>dialog.accept());
+        await saveCharacter(page,label);
+        assert.ok(await page.locator('#saved-look-install').isEnabled(),'Changed outfit must be installable');
+        await page.locator('#saved-look-install').click();
+        await expectSaved(page);
+        assert.match(await page.locator('#saved-look-status').textContent(),/0 \/ 0 visible/);
+        assert.equal(onlineRequests.filter(url=>url==='/weapon.glb').length,initialGearRequests,'Outfit metadata changes fetched verified bytes again');
+        expected=await readPreset(page,label);
+        assert.equal(expected.appearanceId,appearance.id);
+        assert.deepEqual(expected.outfit.items.mainHand,asset.item);
+        assert.equal(expected.outfit.weaponPositions.mainHand,'drawn');
+        assert.deepEqual(expected.outfit.hiddenSlots,['mainHand']);
+        assert.ok(expected.pose.time>0);
+        await hideOverlays(page);
+        await prepareStudio(page);
+        hidden=await screenshot(page);
+        await toggle(page);
+        shown=await screenshot(page);
+        assert.ok(!shown.equals(hidden),'Expected visible sword pixels before restart');
+        // The installed look remains hidden while this live draft is visible.
+        return bytes.byteLength;
+      },
+      async capture(page,canvas,capture) {
+        const saved=page.locator('#character-library');
+        await saved.selectOption({label});
+        await page.locator('#character-load').click();
+        await page.waitForFunction(()=>document.querySelector('#character-status').textContent==='Installed look restored offline.',
+          null,{timeout:180000});
+        await equipped(page);
+        assert.equal(await page.locator('#appearance').inputValue(),expected.appearanceId);
+        assert.equal(await visibility(page).getAttribute('aria-pressed'),'true');
+        await saveCharacter(page,'Restored look verification');
+        assert.deepEqual(await readPreset(page,'Restored look verification'),expected,'Appearance, exact equipment and frozen pose must survive restart');
+        await prepareStudio(page);
+        const before=await capture();
+        assert.ok(hidden.equals(before),'Restored hidden-sword frame must match online pixels exactly');
+        const button=page.locator('#studio-shot');
+        const hiddenPng=await downloadStudioPng(page,button);
+        assert.ok(before.equals(await capture()),'Saving PNG changed the restored look');
+        await toggle(page);
+        const visible=await capture();
+        assert.ok(shown.equals(visible),'The cached hosted sword must restore its exact shown pixels');
+        const shownPng=await downloadStudioPng(page,button);
+        const [a,b]=await Promise.all([decodePhotoPixels(page,hiddenPng,128),decodePhotoPixels(page,shownPng,128)]);
+        assert.deepEqual(a.size,[1920,1080]);
+        assert.deepEqual(b.size,a.size);
+        const weaponPixels=b.pixels.filter((value,index)=>index%4!==3 && Math.abs(value-a.pixels[index])>16).length;
+        assert.ok(weaponPixels>30,'Decoded shown/hidden PNGs must contain visibly different sword pixels');
+        await toggle(page);
+        assert.ok(before.equals(await capture()),'Shown/hidden export changed the saved pose or camera');
+        return {size:a.size,item:expected.outfit.items.mainHand,appearance:expected.appearanceId,
+          choices:expected.customization,weaponPose:expected.outfit.weaponPositions.mainHand,hiddenSlots:expected.outfit.hiddenSlots,
+          pose:expected.pose,weaponChannelDifferences:weaponPixels,exactHidden:true,exactShown:true,
+          onlineEquipmentRequests:onlineRequests.length};
+      }
+    };
+    return await verifyOfflineAppearance(race,body,{width:1200,height:800},
+      {equippedPhoto,afterProviderStop:stop,equipmentProvider:host,assetsDir});
+  } finally {
+    await stop();
+    await fs.rm(temp,{recursive:true,force:true,maxRetries:5});
+  }
+}
+
+module.exports = { verifyOfflineAppearance, downloadStudioPng, decodePhotoPixels, verifyHostedSavedLook };

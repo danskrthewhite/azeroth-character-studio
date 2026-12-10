@@ -2,8 +2,14 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const os=require('node:os');
-const { verifyOfflineAppearance } = require('./appearance-offline.cjs');
+const { verifyOfflineAppearance, verifyHostedSavedLook } = require('./appearance-offline.cjs');
 (async()=>{
+ if (process.env.ACS_LOOK_FIXTURE === '1') {
+  const {races:[race]}=JSON.parse(await fs.readFile('public/assets/manifest.json','utf8'));
+  const fixture=JSON.parse(await fs.readFile('public/assets/fixture-hosted-look.json','utf8'));
+  console.log(JSON.stringify({hostedSavedLook:await verifyHostedSavedLook(race,race.bodies[0],fixture)}));
+  return;
+ }
  const browser=await chromium.launch({headless:true,downloadsPath:os.tmpdir(),executablePath:process.env.ACS_CHROMIUM || undefined,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
  try{
   for (const viewport of [{width:1200,height:900},{width:390,height:844}]) {

@@ -1,6 +1,8 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const { execFileSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
+const lookFixture = process.env.ACS_LOOK_FIXTURE === '1';
 const dir=path.join(process.cwd(),'public/assets');
 fs.mkdirSync(dir,{recursive:true});
 function model(name,color,attachment=false,animated=false) {
@@ -18,15 +20,17 @@ function model(name,color,attachment=false,animated=false) {
   json.meshes[0].primitives[0].attributes.TEXCOORD_0 = accessor([.5,.5,.5,.5,.5,.5], 'VEC2', 3);
   const input = accessor([0,2], 'SCALAR', 2, {min:[0],max:[2]});
   const output = accessor([0,0,0,.4,0,0], 'VEC3', 2);
-  json.animations = [{name:'Slide',samplers:[{input,output}],channels:[{sampler:0,target:{node:0,path:'translation'}}]}];
+  json.animations = [{name:lookFixture?'Walk':'Slide',samplers:[{input,output}],channels:[{sampler:0,target:{node:0,path:'translation'}}]}];
   json.buffers[0].byteLength = binary.length;
   // Two pixels, red and green, emitted through a black base material.
   json.images = [{uri:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGP4z8DA8J8BAAf/Af8Bf4mnAAAAAElFTkSuQmCC'}];
   json.samplers = [{magFilter:9728,minFilter:9728,wrapS:33071,wrapT:33071}];
   json.textures = [{source:0,sampler:0}];
-  json.materials[0].pbrMetallicRoughness.baseColorFactor = [0,0,0,1];
-  json.materials[0].emissiveFactor = [1,1,1];
-  json.materials[0].emissiveTexture = {index:0};
+  if (!lookFixture) {
+   json.materials[0].pbrMetallicRoughness.baseColorFactor = [0,0,0,1];
+   json.materials[0].emissiveFactor = [1,1,1];
+   json.materials[0].emissiveTexture = {index:0};
+  }
  }
  const raw=Buffer.from(JSON.stringify(json));
  const padded=Buffer.concat([raw,Buffer.alloc((4-raw.length%4)%4,32)]);
@@ -34,14 +38,14 @@ function model(name,color,attachment=false,animated=false) {
  const binHeader=Buffer.alloc(8);binHeader.writeUInt32LE(binary.length,0);binHeader.writeUInt32LE(0x004e4942,4);
  fs.writeFileSync(path.join(dir,name),Buffer.concat([header,padded,binHeader,binary]));
 }
-model('fixture-red.glb',[1,0,0,1]);
+model('fixture-red.glb',[1,0,0,1],false,lookFixture);
 const alternate = {id:'blue',name:'Blue',url:'fixture-blue.glb',customization:[{optionID:10,choiceID:21}]};
 if (process.env.ACS_EFFECT_FIXTURE === '1') {
  model('fixture-effects.glb',[0,0,0,1],false,true);
  Object.assign(alternate, {name:'Animated',url:'fixture-effects.glb',effects:{duration:2,tracks:[{
   material:0,texture:'emissive',frames:[{time:0,offset:[0,0],scale:[.5,1]},{time:1,offset:[.5,0],scale:[.5,1]}],
  }]}});
-} else model('fixture-blue.glb',[0,0,1,1]);
+} else model('fixture-blue.glb',[0,0,1,1],false,lookFixture);
 const races = [{id:'retail:human',name:'Human',source:'fixture',bodies:[{id:'male',name:'Male',customization:{race:1,body:2,options:[{id:10,label:'Color',choices:[{id:20,label:'Red'},{id:21,label:alternate.name},{id:22,label:'Unavailable'}]}],defaults:[{optionID:10,choiceID:20}]},appearances:[{id:'default',name:'Red',url:'fixture-red.glb',customization:[]},alternate]}]}];
 if (process.env.ACS_ITEM_FIXTURE === '1') {
  for (const [id,name] of [['retail:blood-elf','Fixture Blood Elf'],['forever:skyborne','Fixture Skyborne']]) {
@@ -102,4 +106,18 @@ if(process.env.ACS_ITEM_FIXTURE==='1'){
   }));
  }
 
+}
+
+
+if (lookFixture) {
+ model('fixture-hosted-sword.glb',[0,1,0,1],true);
+ const item={source:'retail',itemId:99,appearanceId:700,displayId:800,modifierId:0};
+ const asset={body:'retail:human:male',slot:'mainHand',item,url:'fixture-hosted-sword.glb',
+  sha256:createHash('sha256').update(fs.readFileSync(path.join(dir,'fixture-hosted-sword.glb'))).digest('hex'),
+  poses:{drawn:{node:'fixture-hand',scale:[.25,.25,.25]},sheathed:{node:'fixture-back',scale:[.25,.25,.25]}}};
+ const source={version:1,source:'retail',items:[{id:item.itemId,name:'Hosted fixture sword',slots:['mainHand'],
+  appearances:[{appearanceId:item.appearanceId,displayId:item.displayId,modifierId:item.modifierId}]}]};
+ fs.writeFileSync(path.join(dir,'fixture-hosted-look.json'),JSON.stringify({asset,source}));
+ fs.writeFileSync(path.join(dir,'equipment-assets.json'),JSON.stringify({version:1,entries:[]}));
+ fs.writeFileSync(path.join(dir,'item-sources.json'),JSON.stringify({version:1,sources:[]}));
 }
