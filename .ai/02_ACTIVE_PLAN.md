@@ -2,7 +2,7 @@
 
 Product acceptance follows the dressing-room flow in PROJECT.md, from live customization and gear changes through saved looks and image export.
 
-Current product priority: reopen the complete saved look offline, including equipment delivered by a separate provider. PROJECT.md records the dressing and photo acceptance flow.
+Current product priority: repair incomplete offline looks and verify dressed restart in the Windows app and Android APK. PROJECT.md records the dressing and photo acceptance flow.
 
 ## Completed features on the audited PR branch
 
@@ -13,7 +13,13 @@ Current product priority: reopen the complete saved look offline, including equi
 - [x] Local character preset validation and storage helpers. NPC Studio browsing, animation and PNG capture are present on PR #10.
 - [x] Automated component and browser checks. Project records prior Android and Windows prototype builds.
 
-## Active Sprint — reopen a saved look with hosted equipment offline
+## Active Sprint — repair saved gear and verify packaged offline looks
+
+1. [ ] In src/main.js and tools/appearance-offline.cjs allow an unchanged installed preset to be reinstalled after explicit equipment refresh makes a missing attachment available. Keep offline restore available before refresh and after a failed reinstall. Use the existing install path. Exercise missing → available → install → offline restore through the UI without renaming or resaving. Run `npm run check && npm run build` and the hosted fixture step in .github/workflows/appearance-runtime.yml (`ACS_LOOK_FIXTURE=1 node tools/appearance-smoke.cjs` with its prepared preview).
+2. [ ] In tools/desktop-offline-smoke.cjs extend the packaged Windows regression with a synthetic saved look using distinct character and equipment providers. Reuse fixture/assertion code from tools/appearance-offline.cjs where practical. From process restart with both hosts stopped, verify zero provider/GLB attempts, frozen pose and visible/hidden sword output. Keep the existing body regression. Verify on Windows with `node tools/desktop-offline-smoke.cjs --executable "release/Azeroth Character Studio-win32-x64/Azeroth Character Studio.exe"` after packaging.
+3. [ ] In tools/android-offline-smoke.cjs exercise the same synthetic dressed look after force-stop and relaunch of the installed APK on the API 34 emulator. Verify pose, shown/hidden sword, zero provider/GLB attempts and decoded dimensions of a local PNG. Keep the legacy body check. Run `node tools/android-offline-smoke.cjs android/app/build/outputs/apk/debug/app-debug.apk` in the existing .github/workflows/build.yml emulator job. Record package, runner and observations.
+
+## Previous sprint — reopen a saved look with hosted equipment offline
 
 1. [x] In src/assets.js, src/equipment-assets.js and test/asset-integrity.test.js extend the existing offline snapshot to optionally retain the selected outfit's exact source-scoped attachment records, supported pose mappings and verified GLBs. Reuse the current resolver and digest cache. Preserve legacy body-only installs, deduplicate shared assets, distinguish manual or unresolved slots, and keep the previous complete revision on failure. Verify metadata-only updates, interruption, quota and local reuse with `npm run check`.
 2. [x] In src/main.js, index.html and the existing preset/outfit flow, let the user install a saved look for offline use and reopen it after restart through the normal editor. Restore body, appearance, exact equipment references, visibility and pose before any provider refresh is needed. Report which visible gear is ready; preserve normal online browsing and explicit refresh. Test a hosted attachment absent from bundled indexes, a changed outfit and a legacy body-only install. Run `npm run check && npm run build`.
@@ -395,8 +401,6 @@ The [final authentic matrix 48478710454](https://github.com/danskrthewhite/azero
 
 ## Astra QA Verdict
 
-PASS on dded43e, handoff 1cdbbf1. Forever 1.60.1.71346 revalidated High Order Skyborne Type 1 (95/218), option 9022 and all three choices 60817–60819 with distinct frames and exact reset. The build guard remains active. Job 148465775827 verified the Retail sword 190093 through a frozen Walk close-up, same-body framing continuity and exact full-body reset. After character-provider shutdown both decoded 7680×4320 and 4320×7680 PNGs retained the sword framing with zero offline provider/GLB requests.
+PASS for the tested two-provider offline restore on implementation 899d478, handoff 4333691. Reviewed e6f9aee..4333691. The installer verifies bytes before replacing metadata and the restore uses the installed attachment index. Authentic job 148920615791 restored Skyborne with the Retail sword, matched online shown/hidden frames and decoded both 1920×1080 PNGs with zero character, equipment or GLB requests after restart. All three authentic jobs (48478710454), both legacy package jobs (48478710490) and five handoff checks (48482609040) passed. ASTRA independently ran 49 Node tests, eight Python tests, smoke syntax and the production build.
 
-ASTRA reviewed the source checks, geometry landmark, shown/hidden masks, restart harness and build declaration. All three matrix jobs in 48349498073 and all five handoff jobs in 48354342630 passed. ASTRA reran 49 Node tests, eight Python probe tests, smoke syntax and production build. Authentic 8K evidence is hosted desktop Chromium.
-
-Next coverage gap: the authentic fixture supplies the equipment manifest locally and equips the sword online before restart. A saved hosted equipment URL currently refreshes at startup; the installed body snapshot covers character appearances. Prove a complete saved look with both providers unavailable. Reuse the existing cache, catalog parsers and smoke harness.
+Open editor finding from source review: syncSavedLook and the install click handler treat preset equality as sufficient to disable reinstall. A saved look with an unavailable slot can remain incomplete after its provider publishes the attachment. Task 1 covers this recovery. The existing resolver and cache suffice. Keep package-specific launch logic separate and reuse the offline assertions across runners.
