@@ -16,6 +16,13 @@ async function captureFrame(session, canvas = session.page.locator('#stage canva
   return session.capture ? session.capture(canvas) : canvas.screenshot();
 }
 
+async function captureEquippedFrame(session) {
+  // Native runners can inspect the WebGL pixels even when Android overlays
+  // temporarily replace the WebView in the compositor's accessibility tree.
+  if (session.frameDigest) return session.frameDigest(session.page.locator('#stage canvas'));
+  return captureFrame(session);
+}
+
 async function downloadStudioPng(page,button) {
   const [download] = await Promise.all([page.waitForEvent('download',{timeout:60000}),button.click()]);
   return fs.readFile(await download.path());
@@ -245,7 +252,7 @@ async function verifyOfflineAppearance(race, body, viewport, {
       await page.waitForFunction(() => document.querySelector('#offline-character-status').textContent.startsWith('Ready offline'), null, {timeout:180000});
       assert.equal(requests.filter(url => files.has(url)).length,modelRequests,'Metadata update redownloaded a model');
     }
-    modelBytes += (await equippedPhoto?.install(page,()=>captureFrame(session))) ?? 0;
+    modelBytes += (await equippedPhoto?.install(page,()=>captureEquippedFrame(session))) ?? 0;
     await session.close();
     session = null;
     if (onlineSession.providerRequests) {
@@ -391,7 +398,7 @@ async function verifyOfflineAppearance(race, body, viewport, {
         assert.ok(original.equals(restored), 'Offline reset must restore exact baseline pixels');
       }
     }
-    const photos = equippedPhoto ? await equippedPhoto.capture(page,capture,session.capturePhoto) : verifyPhotos
+    const photos = equippedPhoto ? await equippedPhoto.capture(page,()=>captureEquippedFrame(session),session.capturePhoto) : verifyPhotos
       ? await verifyOfflinePhotos(session,capture,canvas,!launchApp && viewport.width>=700) : undefined;
     let fidelity;
     let retained;
@@ -639,7 +646,7 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         hidden=await capture();
         await toggle(page);
         shown=await capture();
-        assert.ok(!shown.equals(hidden),'Expected visible sword pixels before restart');
+        assert.notDeepEqual(shown,hidden,'Expected visible sword pixels before restart');
         // The installed look remains hidden while this live draft is visible.
         return bytes.byteLength;
       },
@@ -656,13 +663,13 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         assert.deepEqual(await readPreset(page,'Restored look verification'),expected,'Appearance, exact equipment and frozen pose must survive restart');
         await prepareStudio(page);
         const before=await capture();
-        assert.ok(hidden.equals(before),'Restored hidden-sword frame must match online pixels exactly');
+        assert.deepEqual(before,hidden,'Restored hidden-sword frame must match online pixels exactly');
         const button=page.locator('#studio-shot');
         const hiddenPng=await capturePhoto(button,[1920,1080]);
-        assert.ok(before.equals(await capture()),'Saving PNG changed the restored look');
+        assert.deepEqual(await capture(),before,'Saving PNG changed the restored look');
         await toggle(page);
         const visible=await capture();
-        assert.ok(shown.equals(visible),'The cached hosted sword must restore its exact shown pixels');
+        assert.deepEqual(visible,shown,'The cached hosted sword must restore its exact shown pixels');
         const shownPng=await capturePhoto(button,[1920,1080]);
         const [a,b]=await Promise.all([decodePhotoPixels(page,hiddenPng,128),decodePhotoPixels(page,shownPng,128)]);
         assert.deepEqual(a.size,[1920,1080]);
@@ -670,7 +677,7 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         const weaponPixels=b.pixels.filter((value,index)=>index%4!==3 && Math.abs(value-a.pixels[index])>16).length;
         assert.ok(weaponPixels>30,'Decoded shown/hidden PNGs must contain visibly different sword pixels');
         await toggle(page);
-        assert.ok(before.equals(await capture()),'Shown/hidden export changed the saved pose or camera');
+        assert.deepEqual(await capture(),before,'Shown/hidden export changed the saved pose or camera');
         return {size:a.size,item:expected.outfit.items.mainHand,appearance:expected.appearanceId,
           choices:expected.customization,weaponPose:expected.outfit.weaponPositions.mainHand,hiddenSlots:expected.outfit.hiddenSlots,
           pose:expected.pose,weaponChannelDifferences:weaponPixels,exactHidden:true,exactShown:true,
