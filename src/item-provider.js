@@ -32,12 +32,20 @@ export function parseEquipmentCatalog(data,base) {
 
 export async function loadEquipmentCatalog(value,{base=globalThis.location.href,fetcher=fetch,signal}={}) {
   const url = characterCatalogUrl(value,base,'equipment');
-  const timeout = AbortSignal.timeout(15000);
-  signal = signal ? AbortSignal.any([signal,timeout]) : timeout;
-  const response = await fetcher(url,{signal,credentials:'omit',cache:'no-cache',redirect:'error'});
-  if(!response.ok) throw new Error('Equipment catalog unavailable: HTTP '+response.status);
-  const bytes = await readBounded(response,MAX_MANIFEST_BYTES,signal);
-  return {...parseEquipmentCatalog(JSON.parse(new TextDecoder().decode(bytes)),url),url};
+  const request = new AbortController();
+  const cancel = () => request.abort(signal.reason);
+  signal?.throwIfAborted();
+  signal?.addEventListener('abort',cancel,{once:true});
+  const timer = setTimeout(()=>request.abort(new DOMException('Equipment catalog request timed out.','TimeoutError')),15000);
+  try {
+    const response = await fetcher(url,{signal:request.signal,credentials:'omit',cache:'no-cache',redirect:'error'});
+    if(!response.ok) throw new Error('Equipment catalog unavailable: HTTP '+response.status);
+    const bytes = await readBounded(response,MAX_MANIFEST_BYTES,request.signal);
+    return {...parseEquipmentCatalog(JSON.parse(new TextDecoder().decode(bytes)),url),url};
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort',cancel);
+  }
 }
 export async function loadItemSource(entry,{signal,fetcher=fetch}={}){
   const response=await fetcher(entry.url,{signal,credentials:'omit',cache:'no-cache'});

@@ -565,7 +565,10 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         await page.getByText('Equipment catalog',{exact:true}).click();
         await page.locator('#equipment-catalog-url').fill(host+'/catalog.json');
         await page.locator('#equipment-catalog-load').click();
-        await page.waitForFunction(()=>document.querySelector('#equipment-catalog-status').textContent.includes('saved-look-test'));
+        const catalogStatus=page.locator('#equipment-catalog-status');
+        await page.waitForFunction(()=>/^(Equipment catalog loaded|Could not load catalog:)/.test(
+          document.querySelector('#equipment-catalog-status').textContent));
+        assert.match(await catalogStatus.textContent(),/saved-look-test/);
         await page.locator('#draw-all').evaluate(button=>{button.closest('details').open=true;});
         await page.locator('select[data-weapon-slot="mainHand"]').selectOption('drawn');
         await page.locator('#gear-weapons .gear-slot').filter({hasText:/Main.hand/i}).click();

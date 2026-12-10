@@ -200,6 +200,10 @@ async function run(apk) {
       ...hosted,assetsDir,launchApp,afterProviderStop,
     });
     printResult('synthetic-hosted-saved-look',savedLook);
+  } catch (error) {
+    const logs = await adb('logcat','-d','-t','300','AndroidRuntime:E','chromium:E','DEBUG:E','libc:F','*:S').catch(()=>null);
+    if (logs) console.error(logs);
+    throw error;
   } finally {
     try {
       await forceStop();

@@ -139,3 +139,16 @@ test('replacing the attachment index reloads the same item and discards late ass
  assert.deepEqual(back.children,[latest]);
  assert.deepEqual(disposed,[stale]);
 });
+
+
+test('hosted equipment refresh forwards caller cancellation on older WebViews',async t=>{
+ t.mock.method(AbortSignal,'any',()=>{throw new TypeError('AbortSignal.any unavailable');});
+ const { loadEquipmentCatalog } = await import('../src/item-provider.js');
+ const controller = new AbortController();
+ const reason = new Error('Replaced equipment refresh');
+ const fetcher = async (_url,{signal}) => {
+  controller.abort(reason);
+  signal.throwIfAborted();
+ };
+ await assert.rejects(loadEquipmentCatalog(base,{base,signal:controller.signal,fetcher}),error=>error===reason);
+});
