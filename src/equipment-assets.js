@@ -41,7 +41,33 @@ export function parseEquipmentAssets(data,base){
  }
  return index;
 }
-export function resolveEquipmentAsset(index,body,slot,ref){return index.get(JSON.stringify([body,slot,equipmentKey(ref)]))??null;}
+function attachmentKey(body,slot,item) {
+ return JSON.stringify([body,slot,equipmentKey(item)]);
+}
+export function resolveEquipmentAsset(index,body,slot,ref){return index.get(attachmentKey(body,slot,ref))??null;}
+
+function savedPose(outfit,slot) {
+ return WEAPON_SLOTS.includes(slot) ? outfit.weaponPositions[slot] : 'default';
+}
+function supportsStoredPose(asset,pose) {
+ return Boolean(asset?.sha256 && (pose === 'hidden' || asset.poses[pose]));
+}
+
+export function equipmentForOutfit(body,outfit,refreshed,installed,{repair=false}={}) {
+ const result = new Map();
+ for (const [slot,item] of Object.entries(outfit.items)) {
+  if (!item || typeof item !== 'object') continue;
+  const key = attachmentKey(body,slot,item);
+  const old = installed?.get(key);
+  const next = refreshed.get(key);
+  const pose = savedPose(outfit,slot);
+  const asset = repair
+   ? (supportsStoredPose(old,pose) || !supportsStoredPose(next,pose) ? old : next)
+   : (refreshed.has(key) ? next : old);
+  if (asset) result.set(key,asset);
+ }
+ return result;
+}
 
 
 // Flatten inherited mappings to the exact body and reference used by the look.
@@ -50,13 +76,13 @@ export function snapshotEquipment(index, body, outfit) {
  const slots = [];
  for (const [slot,item] of Object.entries(outfit.items)) {
   if (item === null) continue;
-  const pose = WEAPON_SLOTS.includes(slot) ? outfit.weaponPositions[slot] : 'default';
+  const pose = savedPose(outfit,slot);
   const visible = pose !== 'hidden' && !outfit.hiddenSlots.includes(slot);
   const asset = typeof item === 'object' ? resolveEquipmentAsset(index,body,slot,item) : null;
   const verified = !!asset?.sha256;
   if (verified) entries.push({body,slot,item,...asset});
   const status = typeof item !== 'object' ? 'manual' : !verified ? 'unavailable'
-   : pose !== 'hidden' && !asset.poses[pose] ? 'unsupported pose' : 'stored';
+   : !supportsStoredPose(asset,pose) ? 'unsupported pose' : 'stored';
   slots.push({slot,pose,visible,status});
  }
  return {entries,slots};

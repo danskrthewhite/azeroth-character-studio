@@ -111,6 +111,7 @@ if(process.env.ACS_ITEM_FIXTURE==='1'){
 
 if (lookFixture) {
  model('fixture-hosted-sword.glb',[0,1,0,1],true);
+ model('fixture-hosted-offhand.glb',[1,1,0,1],true);
  const item={source:'retail',itemId:99,appearanceId:700,displayId:800,modifierId:0};
  const asset={body:'retail:human:male',slot:'mainHand',item,url:'fixture-hosted-sword.glb',
   sha256:createHash('sha256').update(fs.readFileSync(path.join(dir,'fixture-hosted-sword.glb'))).digest('hex'),

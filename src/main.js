@@ -16,7 +16,7 @@ import { characterCatalogUrl, fetchModel, installOfflineCharacter, loadCharacter
 import { BACKDROPS, makeBackdrop } from './studio-background.js';
 import {EquipmentRenderer} from './equipment-renderer.js';
 import {itemSources,loadEquipmentCatalog} from './item-provider.js';
-import {parseEquipmentAssets,snapshotEquipment} from './equipment-assets.js';
+import {parseEquipmentAssets,snapshotEquipment,equipmentForOutfit} from './equipment-assets.js';
 import equipmentManifest from '../public/assets/equipment-assets.json';
 import initialManifest from '../public/assets/manifest.json';
 
@@ -654,7 +654,7 @@ async function installCharacter(race,body,look) {
   let failure;
   try {
     installedCharacter = await installOfflineCharacter(race, body, {
-      catalogUrl: provider, look, equipmentIndex:equipmentForInstall(),
+      catalogUrl: provider, look, equipmentIndex:look && equipmentForInstall(race.id+':'+body.id,look),
       onProgress: ({completed, total}) => {
         progress.textContent = `Installing ${race.name} · ${body.name} (${completed}/${total} model files)…`;
       },
@@ -763,8 +763,9 @@ function exactInstalledLook(entry) {
   const look = installedCharacter?.look;
   return look && JSON.stringify(look.preset) === JSON.stringify(entry) ? look : null;
 }
-function equipmentForInstall() {
-  return new Map([...(installedCharacter?.look?.index ?? []),...onlineEquipmentIndex]);
+function equipmentForInstall(bodyKey,entry) {
+  return equipmentForOutfit(bodyKey,entry.outfit,onlineEquipmentIndex,installedCharacter?.look?.index,
+    {repair:Boolean(exactInstalledLook(entry))});
 }
 function canInstallLook(entry) {
   if (!entry || !globalThis.caches || installingCharacter) return false;
@@ -772,7 +773,7 @@ function canInstallLook(entry) {
   if (!installed) return true;
   const {race} = installedCharacter;
   const bodyKey = race.id+':'+race.bodies[0].id;
-  const {slots} = snapshotEquipment(equipmentForInstall(),bodyKey,entry.outfit);
+  const {slots} = snapshotEquipment(equipmentForInstall(bodyKey,entry),bodyKey,entry.outfit);
   return installed.slots.some(saved=>saved.status !== 'stored' &&
     slots.some(slot=>slot.slot===saved.slot && slot.status === 'stored'));
 }

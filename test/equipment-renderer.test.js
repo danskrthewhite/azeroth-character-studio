@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {EquipmentRenderer} from '../src/equipment-renderer.js';
-import {parseEquipmentAssets,resolveEquipmentAsset} from '../src/equipment-assets.js';
+import {parseEquipmentAssets,resolveEquipmentAsset,equipmentForOutfit,snapshotEquipment} from '../src/equipment-assets.js';
 import {emptyOutfit,setIndividualWeaponPosition,setSlotVisibility} from '../src/equipment.js';
 const ref={source:'retail',itemId:42,appearanceId:101,displayId:201,modifierId:1};
 const base='https://example.test/assets/equipment-assets.json';
@@ -151,4 +151,37 @@ test('hosted equipment refresh forwards caller cancellation on older WebViews',a
   signal.throwIfAborted();
  };
  await assert.rejects(loadEquipmentCatalog(base,{base,signal:controller.signal,fetcher}),error=>error===reason);
+});
+
+
+test('repair fills the missing off hand while preserving the installed sheathed main hand',async()=>{
+ const offhand={...ref,itemId:99};
+ const outfit=emptyOutfit();
+ outfit.items.mainHand=ref;
+ outfit.items.offHand=offhand;
+ const prior={...sharedWeapon,sha256:'a'.repeat(64)};
+ const refreshed={...prior,url:'drawn-only.glb',sha256:'b'.repeat(64),poses:{drawn:{node:'hand'}}};
+ const addition={...prior,slot:'offHand',item:offhand,url:'off-hand.glb',
+  sha256:'c'.repeat(64),poses:{sheathed:{node:'back',translation:[-1,0,0]}}};
+ const parse=entries=>parseEquipmentAssets({version:1,entries},base);
+ const installed=parse([prior]);
+ const latest=parse([refreshed,addition]);
+ // Repair resolves only the outfit keys. Neither input index needs to be iterable.
+ const access=index=>({get:key=>index.get(key)});
+ const repair=equipmentForOutfit(skyborne,outfit,access(latest),access(installed),{repair:true});
+ assert.equal(repair.size,2);
+ const {entries,slots}=snapshotEquipment(repair,skyborne,outfit);
+ assert.deepEqual(slots.map(({slot,pose,status})=>[slot,pose,status]),[
+  ['mainHand','sheathed','stored'],['offHand','sheathed','stored'],
+ ]);
+ assert.deepEqual(entries.map(asset=>asset.sha256),[prior.sha256,addition.sha256]);
+ assert.deepEqual(entries[0].poses,resolveEquipmentAsset(installed,skyborne,'mainHand',ref).poses);
+ const renderer=new EquipmentRenderer({index:parse(entries),load:async()=>new THREE.Group(),dispose:()=>{}});
+ const {root,back}=model();
+ renderer.setOutfit(outfit);
+ renderer.setCharacter(root,skyborne);
+ await Promise.resolve();
+ assert.equal(back.children.length,2);
+ assert.deepEqual(back.children.map(object=>object.position.x),[0,-1]);
+ assert.equal(resolveEquipmentAsset(equipmentForOutfit(skyborne,outfit,latest,installed),skyborne,'mainHand',ref).sha256,refreshed.sha256);
 });
