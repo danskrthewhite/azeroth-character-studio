@@ -46,3 +46,113 @@ test('bounded reader rejects oversized streaming responses without content lengt
  const controller=new AbortController();controller.abort();
  await assert.rejects(readBounded(new Response(new Uint8Array(2)),12,controller.signal),/abort/i);
 });
+
+test('offline install deduplicates, survives interrupted and quota-limited revisions, and retries locally', async () => {
+ const { installOfflineCharacter, readOfflineCharacter, fetchModel, matchesOfflineCharacter, parseManifest } = await import('../src/assets.js');
+ const base = 'https://app.example/';
+ const makeAsset = async (id, value) => {
+   const bytes = fixture();
+   new Uint8Array(bytes).set(new TextEncoder().encode('[' + value + '] '), 20);
+   const sha256 = Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex');
+   return { id, name: id, url: 'https://content.example/' + id, sha256, bytes };
+ };
+ const [a,b,c] = await Promise.all(['a','b','c'].map((id, i) => makeAsset(id,i)));
+ const body = (id, appearances) => ({ id, name:id, customization:null, appearances:appearances.map(({bytes,...item})=>item) });
+ const [race] = parseManifest({version:1,races:[{id:'test:race',name:'Race',source:'test',
+   bodies:[body('first',[a,{...a,id:'same',url:a.url+'-duplicate'}]),body('next',[b,c])],
+ }]},base);
+ const [first,next] = race.bodies;
+ const stores = new Map();
+ let failPut = () => false;
+ const cacheStorage = {open: async name => {
+   if (!stores.has(name)) stores.set(name,new Map());
+   const store = stores.get(name);
+   return {
+     match: async key => store.get(key)?.clone(),
+     delete: async key => store.delete(key),
+     put: async (key, response) => {
+       if (failPut(key)) throw new DOMException('Storage quota reached', 'QuotaExceededError');
+       store.set(key,response.clone());
+     },
+   };
+ }};
+ const downloads = [];
+ const fetcher = async url => {
+   downloads.push(url);
+   return new Response([a,b,c].find(asset=>asset.url===url).bytes);
+ };
+ const options = {cacheStorage,fetcher,base};
+ assert.equal((await installOfflineCharacter(race,first,options)).modelBytes,24);
+ const installedBody = async () => (await readOfflineCharacter(options))?.race.bodies[0].id;
+ assert.equal(await installedBody(),'first');
+ const renamed = body(first.id, first.appearances.map(item => ({...item, name:item.name + ' updated'})));
+ const updatedRace = {...race, bodies:[renamed,next]};
+ assert.equal(matchesOfflineCharacter(await readOfflineCharacter(options),race,first),true);
+ assert.equal(matchesOfflineCharacter(await readOfflineCharacter(options),updatedRace,renamed),false);
+ failPut = key => key.endsWith('/offline-character');
+ await assert.rejects(installOfflineCharacter(updatedRace,renamed,options), {name:'QuotaExceededError'});
+ assert.equal(matchesOfflineCharacter(await readOfflineCharacter(options),race,first),true);
+ failPut = () => false;
+ await installOfflineCharacter(updatedRace,renamed,options);
+ assert.equal(matchesOfflineCharacter(await readOfflineCharacter(options),updatedRace,renamed),true);
+ assert.deepEqual(downloads,[a.url]);
+ const controller = new AbortController();
+ await assert.rejects(installOfflineCharacter(race,next,{...options,signal:controller.signal,
+   onProgress: ({completed}) => { if (completed === 1) controller.abort(); },
+ }), /abort/i);
+ assert.equal(await installedBody(),'first');
+ failPut = key => key.endsWith(c.sha256);
+ await assert.rejects(installOfflineCharacter(race,next,options), {name:'QuotaExceededError'});
+ assert.equal(await installedBody(),'first');
+ failPut = key => key.endsWith('/offline-character');
+ await assert.rejects(installOfflineCharacter(race,next,options), {name:'QuotaExceededError'});
+ assert.equal(await installedBody(),'first');
+ failPut = () => false;
+ assert.equal((await installOfflineCharacter(race,next,options)).modelBytes,48);
+ assert.equal(await installedBody(),'next');
+ assert.deepEqual(downloads,[a.url,b.url,c.url,c.url]);
+ assert.deepEqual(await fetchModel(c.url,{...options,sha256:c.sha256,storedOnly:true}),c.bytes);
+ const {emptyOutfit}=await import('../src/equipment.js');
+ const {parseEquipmentAssets,resolveEquipmentAsset}=await import('../src/equipment-assets.js');
+ const item={source:'retail',itemId:10,appearanceId:20,displayId:30,modifierId:0};
+ const other={...item,source:'forever'};
+ const itemAsset={body:'test:donor',compatibleBodies:['test:race:next'],slot:'mainHand',item,
+   url:a.url,sha256:a.sha256,poses:{drawn:{node:'palm'},sheathed:{node:'back'}}};
+ const equipmentIndex=parseEquipmentAssets({version:1,entries:[itemAsset,
+   {...itemAsset,slot:'offHand'}]},base);
+ const outfit=emptyOutfit();
+ outfit.items={...outfit.items,mainHand:item,offHand:item,head:123,ranged:other};
+ outfit.hiddenSlots=['offHand'];
+ outfit.weaponPositions={mainHand:'drawn',offHand:'waist',ranged:'drawn'};
+ const look={id:'look',name:'Dressed',source:'test',raceId:race.id,bodyId:next.id,
+   appearanceId:b.id,customization:[],outfit,pose:{clip:'Walk',time:.25,effectTime:.5}};
+ const installed=await installOfflineCharacter(race,next,{...options,look,equipmentIndex});
+ assert.equal(installed.modelBytes,72,'Both slots and a prior body share the verified digest');
+ let savedLook=(await readOfflineCharacter(options)).look;
+ assert.deepEqual(savedLook.preset,look);
+ assert.deepEqual(savedLook.slots.map(({slot,status,visible})=>[slot,status,visible]),[
+   ['head','manual',true],['mainHand','stored',true],['offHand','unsupported pose',false],['ranged','unavailable',true],
+ ]);
+ assert.equal(resolveEquipmentAsset(savedLook.index,'test:race:next','mainHand',item).poses.sheathed.node,'back');
+ assert.equal(resolveEquipmentAsset(savedLook.index,'test:race:next','mainHand',other),null);
+ assert.deepEqual(downloads,[a.url,b.url,c.url,c.url]);
+ const edited={...look,name:'Edited',pose:{...look.pose,time:.75}};
+ failPut=key=>key.endsWith('/offline-character');
+ await assert.rejects(installOfflineCharacter(race,next,{...options,look:edited,equipmentIndex}),{name:'QuotaExceededError'});
+ assert.equal((await readOfflineCharacter(options)).look.preset.name,'Dressed');
+ failPut=()=>false;
+ const interrupted=new AbortController();
+ await assert.rejects(installOfflineCharacter(race,next,{...options,look:edited,equipmentIndex,signal:interrupted.signal,
+   onProgress:({completed})=>{if(completed===2) interrupted.abort()},
+ }),/abort/i);
+ assert.equal((await readOfflineCharacter(options)).look.preset.name,'Dressed');
+ await installOfflineCharacter(race,next,{...options,look:edited,equipmentIndex});
+ assert.equal((await readOfflineCharacter(options)).look.preset.pose.time,.75);
+ assert.equal(downloads.length,4,'Metadata-only revision reuses character and equipment bytes');
+ await (await cacheStorage.open('acs-models-v2')).delete(assetCacheKey(a.url,a.sha256));
+ assert.equal(await readOfflineCharacter(options),null,'Missing equipment prevents marking a look complete');
+ await (await cacheStorage.open('acs-models-v2')).delete(assetCacheKey(c.url,c.sha256));
+ assert.equal(await installedBody(),undefined);
+ await assert.rejects(fetchModel(c.url,{...options,sha256:c.sha256,storedOnly:true}),/Reinstall/);
+ assert.equal(downloads.length,4);
+});

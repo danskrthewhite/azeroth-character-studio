@@ -33,3 +33,199 @@ This example is illustrative, not a supplied asset. Relative URLs resolve agains
 The next milestone is a real provider based on permitted game-data extraction and customization metadata (e.g. wow.export). Its desktop/Node architecture requires adaptation or an external build-time conversion pipeline. Do not copy proprietary Wowhead scripts, bypass access controls or distribute Blizzard or other copyrighted game assets without permission.
 
 This contract supports exported appearances, not arbitrary combinations of hairstyle, skin and geometry yet. A future renderer must interpret actual game customization rules.
+
+## Animated material textures
+
+An appearance can include an `effects` object alongside its GLB URL. Use it when the provider has exported the original texture frames into an atlas and knows their timing and UV transforms.
+
+```json
+{
+  "duration": 2,
+  "tracks": [
+    {
+      "material": 0,
+      "texture": "emissive",
+      "frames": [
+        {"time": 0, "offset": [0, 0], "scale": [0.5, 1]},
+        {"time": 1, "offset": [0.5, 0], "scale": [0.5, 1]}
+      ]
+    }
+  ]
+}
+```
+
+`material` is the zero-based GLB material index. `texture` selects an existing `baseColor` or `emissive` texture. Each material and texture pair can appear once. All tracks loop over the same `duration` in seconds. Each track starts at zero and switches frames at strictly increasing times below `duration`. The frame scales and offsets the UVs after the GLB texture transform. Scrubbing to the end shows the last frame.
+
+## Adding races, NPC families, and model variants
+
+Use one or more content packs to update the character catalog independently of the app. A pack is a version 1 character manifest with local GLB paths relative to that pack, or URLs for models already on an authorized HTTPS host. Keep one owner for each race or NPC family ID across packs. Update the pack that owns the entry when adding a model, appearance or choice to it.
+
+For a request such as Northrend dryads, first identify the relevant creature displays in the available client data and collect their verified exports. Give the family a stable project ID and set `group` to `NPC`. Use `bodies` for distinct models and `appearances` for each model’s fixed variants. Omit `customization` for fixed models. When the source provides editable options, add their native IDs, defaults, and exported choice combinations to that model using the existing customization schema. The same editor can display newly defined choices without app changes.
+
+Open **NPC Studio** to browse the fixed appearances in NPC packs, including pet packs. The model list supports search and previous/next navigation. Each export’s animation clips and the shared photo tools are available in this workspace. The playable character editor remains the startup workspace.
+
+Assemble packs with Node.js 22 or later. This checks catalog structure, rejects duplicate IDs, validates local GLB containers, and writes hashed model files alongside the combined manifest.
+
+```sh
+npm run catalog:assemble -- ./content-release ./packs/existing/pack.json ./packs/new-family/pack.json
+```
+
+Serve the output from an authorized HTTPS host with CORS enabled for the app. Publish `models/` before replacing `manifest.json`. In the studio, open **Character catalog**, enter the manifest URL, and select **Load catalog**. The app remembers the URL and checks it on launch. Later content additions use the same URL. Use **Load catalog** again to refresh while the app is open. If the catalog is unreachable, the app can use the last valid copy where local browser storage is available. The character listing and the GLBs have separate caches.
+
+For coverage, verification, release notes, and rollback, follow [CONTENT-RELEASES.md](CONTENT-RELEASES.md).
+
+## Shared equipment attachments
+
+In the v1 equipment asset manifest, an attachment entry can declare an optional
+`compatibleBodies` array of recipient body keys. Use the same `<race.id>:<body.id>`
+format as the entry's `body`. Each recipient reuses the attachment GLB, named
+nodes and pose transforms for the same slot and exact item reference (source,
+item, appearance, display and modifier). An explicit entry for the recipient wins.
+When multiple entries claim the same recipient, slot and exact reference,
+the attachment stays unavailable unless a direct entry resolves it.
+
+Before publishing, verify the named nodes and transforms on each recipient with
+authorized exports. Check rigid armor fit for clipping, scale and orientation
+through supported animations. For weapons, verify fit and movement in every
+declared pose, including transitions between drawn and sheathed. Use a direct
+recipient mapping when any transform or attachment node needs to differ.
+
+## Equipment acquisition
+
+A v1 item catalog can include an optional `acquisition` array on each
+appearance. Each value describes a provider-verified origin for that exact
+appearance. The supported values are `bazaar` and `trading-post`.
+
+```json
+{"appearanceId":101,"displayId":201,"modifierId":1,"acquisition":["bazaar","trading-post"]}
+```
+
+Omit the field for unknown provenance. A null value or empty array also means
+unknown. Use only confirmed origins for each variant. Keep the original game
+source and item, appearance, display and modifier IDs in outfit references.
+Origin metadata records where an appearance has been offered. Monthly rotations,
+current availability and reward requirements need separate provider evidence.
+
+## Hosted equipment catalog
+
+In Equipment, open **Equipment catalog** and enter an HTTPS catalog URL. The
+app's own HTTP origin is also supported for local preview. The hosted document
+uses the equipment sections of the v1 provider bootstrap contract.
+
+```json
+{
+  "version": 1,
+  "revision": "release-1",
+  "items": {"version": 1, "sources": [{"source": "retail", "url": "retail.json"}]},
+  "equipment": {"version": 1, "entries": []}
+}
+```
+
+Include the full item-source index and attachment manifest for each revision.
+Relative catalog and attachment URLs resolve against the hosted document, and
+relative icon URLs resolve against their item source. Cross-origin hosts must
+permit the app through CORS. Use authorized assets and publish the referenced
+files before publishing the catalog. For digest-pinned attachments, publish
+the new digest whenever the bytes change.
+
+**Load or refresh** validates both indexes before applying either. Item
+catalogs load when opened. A failed refresh keeps the active catalog and
+outfit. **Use bundled catalog** restores the shipped indexes. The app remembers
+the last successful URL where local storage is available and fetches it at
+startup, with bundled indexes available if that fetch fails. Equipment and
+character catalogs can be configured independently.
+
+## Authentic playable customization probe
+
+Run **Asset extraction compatibility** on `feature/character-content-packs`
+to check Retail Human Type 1, Retail Blood Elf Type 1 and Type 2, and Forever
+High Order Skyborne Type 1. Pushes that change the probe also run the matrix.
+Each case declares its catalog key, product, native race and body type. The
+pinned exporter checks those identities and records its source build, selected
+native body ID and full native selections. A case can also pin the native body ID.
+
+Human verifies Skin Color, Hair Style and both selection orders. The workflow's
+`single_option` input limits the Human case to Skin Color. Skyborne verifies
+Swept and Falcon alongside the Flipped default from active Forever records. The shared assembler
+builds a temporary v1 catalog and checks distinct SHA-256 digests. The editor
+checks source-scoped identity, alternate pixels and exact default pixels on reset.
+An incompatible choice is reported as unavailable. Only a verified native option
+list with no alternates can establish a fixed appearance.
+
+For another verified alternative of the same option and build, append its native
+choice ID to the Skyborne matrix pack's `nativeChoices.additional` array:
+
+```json
+{"build":"1.60.1.71346","optionId":9022,"defaultChoice":60817,"primary":60818,"additional":[60819],"labels":{"60817":"Flipped","60818":"Swept","60819":"Falcon"}}
+```
+
+The first alternate keeps `variant-1`. Additional IDs use
+`choice-<optionId>-<choiceId>`, so reordering them preserves the catalog keys.
+The exact-choice probe rejects a different source build, unknown choices,
+duplicates and the active default.
+
+Keep the generated GLBs, temporary catalog and rendered images in the isolated
+runner. Only diagnostic metadata and test results are uploaded.
+
+### Retail Blood Elf verified coverage
+
+Retail `wow` build `12.1.7.71423` verified native race 10 under
+`retail:blood-elf` in [asset probe run 49023805511](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49023805511).
+
+| Body | Native body | Hair Style option | Default | Verified alternate |
+| --- | ---: | ---: | --- | --- |
+| Male / Type 1 | 19 | 112 | Flipped 1649 | Swept 1650 |
+| Female / Type 2 | 20 | 121 | Ponytail 1781 | Parted Long 1782 |
+
+Both bodies produced distinct GLB digests and visibly distinct frames. Each
+restored exact default pixels in two editor passes. Male listed 21 Hair Style
+choices and Female listed 25. Verified coverage is the two listed styles per
+body. Other choices and combinations, Blood Elf equipment, and physical-device
+performance remain open. The probe packs and rendered images stay on the
+isolated runner. The shipped manifests require an authorized content provider.
+
+## Authentic Skyborne weapon probe
+
+The asset probe inventories the High Order Skyborne Type 1 skeleton and
+revalidates the exact Retail sword against the active client. The drawn
+mapping uses the native right palm. The sheathed mapping uses the native
+main-hand sheath only when the item declares the matching sheath type and
+no weapon-specific transform override. The pinned exporter's EquipmentSlots
+table identifies those points as 1 and 26.
+
+The runner keeps the catalogs, GLBs and editor inspection hook local to CI.
+A missing mapping needs separate Blood Elf hierarchy and transform evidence
+before it can be used on Skyborne. Record unresolved poses individually.
+
+### Install a body for offline use
+
+1. Load a version 1 catalog through **Character catalog**, then select the playable race and body. An assembled catalog includes SHA-256 digests for every model.
+2. Select **Install for offline use**. The editor downloads and verifies every exported appearance for the selected body, sharing stored files with the streaming cache by digest. **Ready offline** appears after the files and the catalog snapshot are stored. It reports the combined model and snapshot bytes, excluding browser storage overhead.
+3. Reopen Character Studio with the same browser profile and application origin. The installed body loads locally before contacting any provider. Use the existing appearance or native customization picker. To refresh from the provider, load the catalog again and install the new revision. A failed install preserves the previous complete revision.
+
+The editor keeps one active installed body. Browser storage eviction or clearing site data can remove installed files. The app itself must still be available, such as from its local package or an accessible app origin. This installs character appearances. Equipment catalogs and models have their own delivery paths.
+
+### Skyborne animation provenance
+
+High Order Skyborne Type 1 keeps its own native clips, including sequences inherited
+from its native skeleton or resolved through its native alias table. Compare exact
+animation ID and variation against Retail Blood Elf Type 1 in the gated asset probe.
+A sequence present in native records but absent from the GLB is an export omission,
+so it does not qualify as a donor clip.
+
+Only one donor-only sequence may be examined per comparison. Transfer requires one
+unambiguous native key or CRC mapping for every animated joint, matching parent chains,
+and equivalent native pivots and exported rest transforms. Unsupported mappings stop
+the transfer. The browser checks the supported sequence at two fixed samples and checks
+the exact original native pose on reset. Any donor appearance is a runner-local test
+fixture. The game's models, animation bytes, and screenshots stay on the runner.
+
+The verified comparison covers Forever `wowf` build `1.60.1.71309`, race 95 / body
+218, and Retail `wow` build `12.1.7.71319`, Blood Elf race 10 / body 19, both
+Type 1. Retail Blood Elf **EmoteDance (ID 69, variation 3)** was absent from the
+Skyborne native inventory and was the sole donor tested. All 254 tracks targeted
+163 joints with supported mappings. The editor preserved the 395 native menu
+entries, showed motion at 20% and 70%, and restored native **Stand (ID 0,
+variation 0)** pixel for pixel. The donor clip exists only in the runner-local
+fixture. The same [gated job](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/48093651172/job/147573771980)
+passed the Skyborne weapon regression.

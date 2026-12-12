@@ -101,20 +101,21 @@ export function validateItemReference(item) {
   if(!id(item.itemId)||!id(item.appearanceId)||(item.displayId!=null&&!id(item.displayId))||(item.modifierId!=null&&(!Number.isSafeInteger(item.modifierId)||item.modifierId<0))) throw new Error('Invalid equipment appearance.');
   return {source:item.source.trim(),itemId:item.itemId,appearanceId:item.appearanceId,...(item.displayId==null?{}:{displayId:item.displayId}),...(item.modifierId==null?{}:{modifierId:item.modifierId})};
 }
-function validateSavedOutfit(entry) {
-  if (!entry || typeof entry.name !== 'string' || !entry.name.trim() ||
-      !entry.outfit || !WEAPON_POSITIONS.includes(entry.outfit.weaponPosition)) {
-    throw new Error('Invalid saved outfit.');
-  }
+export function validateOutfit(outfit) {
+  if (!outfit || !WEAPON_POSITIONS.includes(outfit.weaponPosition)) throw new Error('Invalid saved outfit.');
   const items = Object.fromEntries(EQUIPMENT_SLOTS.map(slot => {
-    const id = entry.outfit.items?.[slot] ?? null;
+    const id = outfit.items?.[slot] ?? null;
     if (id && typeof id === 'object') return [slot,validateItemReference(id)];
-    if (id !== null && !(typeof id === 'string' && id.length > 0) && !Number.isSafeInteger(id))
+    if (id !== null && !(typeof id === 'string' && id.trim()) && !(Number.isSafeInteger(id) && id > 0))
       throw new Error('Invalid item ID.');
     return [slot, id];
   }));
-  return { name: entry.name.trim().slice(0, 100),
-    outfit: { items, weaponPosition: entry.outfit.weaponPosition, hiddenSlots: normalizeHiddenSlots(entry.outfit.hiddenSlots), weaponPositions:normalizeWeaponPositions(entry.outfit.weaponPositions,entry.outfit.weaponPosition) } };
+  return {items, weaponPosition: outfit.weaponPosition, hiddenSlots: normalizeHiddenSlots(outfit.hiddenSlots),
+    weaponPositions:normalizeWeaponPositions(outfit.weaponPositions,outfit.weaponPosition)};
+}
+function validateSavedOutfit(entry) {
+  if (typeof entry?.name !== 'string' || !entry.name.trim()) throw new Error('Invalid saved outfit.');
+  return {name:entry.name.trim().slice(0, 100), outfit:validateOutfit(entry.outfit)};
 }
 export function readOutfits(storage = localStorage) {
   const raw = storage.getItem(OUTFIT_KEY);

@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
+    "catalog:assemble": "node tools/assemble-character-catalog.mjs",
     "desktop": "electron .",
     "check": "node --check src/main.js && node --check src/scene.js && node --check src/animation.js && node --check src/export.js && node --check src/settings.js && node --check desktop.cjs && node --check src/catalog.js && node --check src/assets.js && node --check src/studio-background.js && node --check src/equipment.js && node --check src/item-browser.js && node --check src/item-provider.js && node --check src/equipment-renderer.js && node --check src/equipment-assets.js && node --test",
     "package:windows": "electron-packager . \"Azeroth Character Studio\" --platform=win32 --arch=x64 --out=release --overwrite --ignore=\"^/android\" --ignore=\"^/release\" --ignore=\"^/src\" --ignore=\"^/\\.github\""

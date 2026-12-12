@@ -1,11 +1,22 @@
 name: Asset extraction compatibility
 on:
   push:
-    branches: [main]
+    branches: [main, feature/character-content-packs]
     paths:
       - 'tools/asset-probe/**'
+      - 'tools/appearance-offline.cjs'
       - '.github/workflows/asset-probe.yml'
+      - 'tools/assemble-character-catalog.mjs'
   workflow_dispatch:
+    inputs:
+      skyborne_weapon:
+        description: Run the High Order Skyborne Retail weapon probe
+        type: boolean
+        default: false
+      single_option:
+        description: Run only Skin Color on the content-packs branch
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -14,15 +25,11 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        include:
-          - batch: mechagnome-female
-            races: '37'
-            body: 'Type 2'
-            product: wow
-          - batch: skyborne-windshaper
-            races: '96'
-            body: all
-            product: wowf
+        include: >-
+          ${{ fromJSON(
+            inputs.skyborne_weapon && '[{"batch":"skyborne-weapon","races":"95","body":"Type 1","product":"wowf","option":"Hair Style","weapon":true}]'
+            || github.ref_name == 'feature/character-content-packs' && '[{"batch":"blood-elf-male","races":"10","body":"Type 1","product":"wow","option":"Hair Style","pack":{"id":"retail:blood-elf","source":"retail","name":"Blood Elf","nativeBody":19,"bodyId":"male","bodyName":"Male","requireAlternate":true}},{"batch":"blood-elf-female","races":"10","body":"Type 2","product":"wow","option":"Hair Style","pack":{"id":"retail:blood-elf","source":"retail","name":"Blood Elf","discoverNativeBody":true,"bodyId":"female","bodyName":"Female","requireAlternate":true}},{"batch":"skyborne-weapon","races":"95","body":"Type 1","product":"wowf","option":"Hair Style","weapon":true},{"batch":"human-skin","races":"1","body":"Type 1","product":"wow","option":"Skin Color","secondOption":"Hair Style","pack":{"id":"retail:human","source":"retail","name":"Human","nativeBody":1,"bodyId":"male","bodyName":"Male"}},{"batch":"skyborne-hair","races":"95","body":"Type 1","product":"wowf","option":"Hair Style","pack":{"id":"forever:skyborne","source":"forever","name":"High Order Skyborne","nativeBody":218,"bodyId":"male","bodyName":"Male","nativeChoices":{"build":"1.60.1.71346","optionId":9022,"defaultChoice":60817,"primary":60818,"additional":[60819],"labels":{"60817":"Flipped","60818":"Swept","60819":"Falcon"}}}}]'
+            || '[{"batch":"mechagnome-female","races":"37","body":"Type 2","product":"wow"},{"batch":"skyborne-windshaper","races":"96","body":"all","product":"wowf"}]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 110
     steps:
@@ -130,7 +137,7 @@ jobs:
             }
           }
           """
-          if '${{ matrix.product }}' == 'wow':
+          if '${{ matrix.product }}' == 'wow' or '${{ matrix.weapon }}' == 'true' or '${{ matrix.pack.id }}':
               s = s.replace(needle, patch + '\n' + needle, 1)
           # The upstream race selector hides races sharing a native model ID.
           # Keep each race ID while preserving its original database mapping.
@@ -146,6 +153,11 @@ jobs:
           ACS_RACE_BATCH: ${{ matrix.races }}
           ACS_BODY: ${{ matrix.body }}
           ACS_PRODUCT: ${{ matrix.product }}
+          ACS_VARIANT_OPTION: ${{ matrix.option }}
+          ACS_PLAYABLE_PACK: ${{ matrix.pack && toJSON(matrix.pack) || '' }}
+          ACS_ATTACHMENT_PROBE: ${{ matrix.weapon && '1' || '0' }}
+          ACS_ANIMATION_PROBE: ${{ matrix.weapon && '1' || '0' }}
+          ACS_SECOND_VARIANT_OPTION: ${{ !inputs.single_option && matrix.secondOption || '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -195,6 +207,63 @@ jobs:
           cp "$RUNNER_TEMP/playable-output/customization-metadata.json" customization-metadata.json
           python3 tools/asset-probe/compact_glb.py "$RUNNER_TEMP/playable-output"
           python3 tools/asset-probe/inspect_glb.py "$RUNNER_TEMP/playable-output" playable-report.json
+      - name: Inventory Skyborne skeleton and native attachments
+        if: matrix.weapon
+        run: python3 tools/asset-probe/compile_native_attachments.py "$RUNNER_TEMP/playable-output"
+      - name: Inventory the Retail Blood Elf Type 1 animation source
+        if: matrix.weapon
+        shell: bash
+        env:
+          ACS_RACE_BATCH: '10'
+          ACS_BODY: Type 1
+          ACS_PRODUCT: wow
+          ACS_ANIMATION_PROBE: '1'
+        run: |
+          set -euo pipefail
+          export WOWEXPORT_HOME="$(dirname "$(find "$RUNNER_TEMP/wx" -type f -iname 'wow.export' -print -quit)")"
+          export XDG_CACHE_HOME="$RUNNER_TEMP/retail-probe-cache"
+          export PYTHONUNBUFFERED=1
+          mkdir -p "$RUNNER_TEMP/blood-elf-output"
+          python3 - <<'PY2'
+          import json, os
+          from pathlib import Path
+          job = json.loads(Path('tools/asset-probe/taunka.json').read_text())
+          job['product'] = 'wow'
+          for entry in job['creatures']:
+              entry['product'] = 'wow'
+          Path(os.environ['RUNNER_TEMP'], 'blood-elf-job.json').write_text(json.dumps(job))
+          PY2
+          xvfb-run -a -e /dev/stderr python3 "$RUNNER_TEMP/batch/run_job.py" "$RUNNER_TEMP/blood-elf-job.json" --cdn eu --product wow --export-dir "$RUNNER_TEMP/blood-elf-output" --timeout 1200
+          python3 tools/asset-probe/compact_glb.py "$RUNNER_TEMP/blood-elf-output"
+      - name: Compare native animation sequences and exported channels
+        if: matrix.weapon
+        run: python3 tools/asset-probe/compare_skyborne_animation.py "$RUNNER_TEMP/playable-output" "$RUNNER_TEMP/blood-elf-output"
+      - name: Export exact Retail sword in a separate client session
+        if: matrix.weapon
+        shell: bash
+        run: |
+          set -euo pipefail
+          export WOWEXPORT_HOME="$(dirname "$(find "$RUNNER_TEMP/wx" -type f -iname 'wow.export' -print -quit)")"
+          export XDG_CACHE_HOME="$RUNNER_TEMP/retail-probe-cache"
+          export PYTHONUNBUFFERED=1
+          python3 - "$RUNNER_TEMP/batch/runner.js" <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          runner = Path(sys.argv[1])
+          source = runner.read_text()
+          needle = 'await export_playable(job, result);'
+          assert source.count(needle) == 1
+          source = source.replace(needle, 'await select_retail_sword(job, result);')
+          needle = 'const run = async () => {'
+          assert source.count(needle) == 1
+          runner.write_text(source.replace(needle, Path('tools/asset-probe/retail-sword-runner.js').read_text() + '\n' + needle))
+          Path(os.environ['RUNNER_TEMP'], 'retail-job.json').write_text(json.dumps({'product':'wow','models':[{'fdid':4238847}]}))
+          PY
+          mkdir -p "$RUNNER_TEMP/retail-output"
+          xvfb-run -a -e /dev/stderr python3 "$RUNNER_TEMP/batch/run_job.py" "$RUNNER_TEMP/retail-job.json" --cdn eu --product wow --export-dir "$RUNNER_TEMP/retail-output" --timeout 1200
+          python3 tools/asset-probe/compact_glb.py "$RUNNER_TEMP/retail-output"
+          python3 tools/asset-probe/inspect_glb.py "$RUNNER_TEMP/retail-output" weapon-report.json
+          cp "$RUNNER_TEMP/retail-output/weapon-selection.json" weapon-selection.json
       - name: Collect diagnostic logs
         if: always()
         shell: bash
@@ -210,16 +279,38 @@ jobs:
         if: always() && !cancelled()
         with:
           node-version: '22'
+      - name: Prepare temporary native Skyborne weapon catalog
+        if: success() && matrix.weapon
+        run: |
+          python3 tools/asset-probe/prepare_skyborne_weapon.py "$RUNNER_TEMP/playable-output" "$RUNNER_TEMP/retail-output" public/assets
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import { parseManifest } from './src/assets.js';
+          import { parseItemCatalog } from './src/item-catalog.js';
+          import { parseItemSources } from './src/item-provider.js';
+          import { parseEquipmentAssets } from './src/equipment-assets.js';
+          const read = name => JSON.parse(fs.readFileSync('public/assets/' + name));
+          const base = 'https://catalog.invalid/assets/';
+          parseManifest(read('manifest.json'),base);
+          parseItemCatalog(read('native-retail-items.json'));
+          parseItemSources(read('item-sources.json'),base);
+          parseEquipmentAssets(read('equipment-assets.json'),base);
+          JS
+          python3 tools/asset-probe/prepare_skyborne_animation.py "$RUNNER_TEMP/playable-output" "$RUNNER_TEMP/blood-elf-output" public/assets
+          # Runner-local observability lets the browser assert alignment on actual editor objects.
+          printf '\nimport {Raycaster,Vector2} from "three";\nwindow.readWeaponProbe = () => ({equipment, camera:view.camera, view, player, model, Raycaster, Vector2});\n' >> src/main.js
       - name: Prepare temporary automatic model catalog
-        if: success()
+        if: success() && !matrix.weapon
         shell: bash
         env:
           ACS_RACE_BATCH: ${{ matrix.races }}
           ACS_BODY: ${{ matrix.body }}
           ACS_PRODUCT: ${{ matrix.product }}
+          ACS_VARIANT_OPTION: ${{ matrix.option }}
+          ACS_PLAYABLE_PACK: ${{ matrix.pack && toJSON(matrix.pack) || '' }}
         run: |
           python3 - <<'PY'
-          import json, os, pathlib, shutil, re
+          import json, os, pathlib, shutil, re, subprocess
           assets = pathlib.Path('public/assets')
           manifest = {"version":1,"races":[]}
           playable = pathlib.Path(os.environ['RUNNER_TEMP']) / 'playable-output'
@@ -228,6 +319,86 @@ jobs:
               raise SystemExit('Playable report missing')
           report = json.loads(report_path.read_text())
           verified = {m['file']: m for m in report['models'] if m['within_app_size_limit'] and m['skin_count'] and m['image_count'] and m['animation_count']}
+          requested_pack = os.environ.get('ACS_PLAYABLE_PACK')
+          if requested_pack:
+              identity = json.loads(requested_pack)
+              metadata = json.loads((playable / 'customization-metadata.json').read_text())
+              if len(metadata) != 1:
+                  raise SystemExit('Expected one native body')
+              native = metadata[0]
+              product = os.environ['ACS_PRODUCT']
+              native_body = native['body'] if identity.get('discoverNativeBody') else identity['nativeBody']
+              if type(native_body) is not int or native_body <= 0:
+                  raise SystemExit('Missing native body ID')
+              if (native['product'], native['race'], native['body'], native['label']) != (
+                    product, int(os.environ['ACS_RACE_BATCH']), native_body, os.environ['ACS_BODY']):
+                  raise SystemExit('Export does not match the requested product, race and body')
+              if not native['sourceBuild'] or identity['source'] != {'wow':'retail','wowf':'forever'}[product]:
+                  raise SystemExit('Missing build or mismatched catalog source')
+              targets = native.get('targets', [])
+              fixed = native.get('fixedReason')
+              if fixed:
+                  if targets or not native['options'] or any(len(o['choices']) > 1 for o in native['options']):
+                      raise SystemExit('Fixed appearance conflicts with native options')
+              elif not targets or targets[0]['label'] != os.environ['ACS_VARIANT_OPTION']:
+                  raise SystemExit('Unexpected native customization metadata')
+              exports = native['exports']
+              ids = {record['id'] for record in exports}
+              if identity.get('requireAlternate') and (fixed or 'variant-1' not in ids):
+                  raise SystemExit('Required native alternate could not be exported')
+              reported_ids = ids | {record['id'] for record in native['unavailable']}
+              expected_ids = {'default'} if fixed else {'default', 'variant-1'}
+              if len(targets) == 2:
+                  expected_ids.update(('variant-2', 'combined'))
+              requested_choices = identity.get('nativeChoices')
+              expected_choices = {}
+              if requested_choices:
+                  if native['sourceBuild'] != requested_choices['build'] or len(targets) != 1:
+                      raise SystemExit('Exact choice pack build or option count mismatch')
+                  option_id = requested_choices['optionId']
+                  expected_choices['variant-1'] = requested_choices['primary']
+                  expected_choices.update((f'choice-{option_id}-{choice}', choice)
+                                          for choice in requested_choices['additional'])
+                  if not expected_choices.keys() <= ids:
+                      raise SystemExit('Required native appearance could not be exported')
+                  expected_ids.update(expected_choices)
+              if reported_ids != expected_ids or 'default' not in ids or len(ids) != len(exports):
+                  raise SystemExit('Incomplete or duplicate native export records')
+              if exports[0]['id'] != 'default' or exports[0]['choices'] != native['defaults']:
+                  raise SystemExit('Invalid default export record')
+              appearances = []
+              default_options = {choice['optionID'] for choice in native['defaults']}
+              for record in exports:
+                  file = record['file']
+                  choices = record['choices']
+                  if pathlib.Path(file).name != file or file not in verified:
+                      raise SystemExit('Missing verified GLB: ' + file)
+                  if len(choices) != len(default_options) or {choice['optionID'] for choice in choices} != default_options:
+                      raise SystemExit('Incomplete native selection: ' + record['id'])
+                  if record['id'] in expected_choices:
+                      expected = {choice['optionID']:choice['choiceID'] for choice in native['defaults']}
+                      expected[option_id] = expected_choices[record['id']]
+                      if {choice['optionID']:choice['choiceID'] for choice in choices} != expected:
+                          raise SystemExit('Unexpected native selection for ' + record['id'])
+                  appearances.append({"id":record['id'],"name":record['name'],"url":file,"customization":choices})
+              body = {"id":identity['bodyId'],"name":identity['bodyName'],"appearances":appearances}
+              if fixed:
+                  body['nativeProbe'] = {key:native[key] for key in ('product','sourceBuild','race','body','fixedReason')}
+                  for appearance in appearances:
+                      del appearance['customization']
+              else:
+                  body['customization'] = native
+              manifest['races'].append({key:identity[key] for key in ('id','name','source')})
+              manifest['races'][0]['bodies'] = [body]
+              pack = playable / 'playable-pack.json'
+              pack.write_text(json.dumps(manifest))
+              subprocess.run(['node', 'tools/assemble-character-catalog.mjs', str(assets), str(pack)], check=True)
+              assembled = json.loads((assets / 'manifest.json').read_text())
+              digests = {a['id']:a['sha256'] for a in assembled['races'][0]['bodies'][0]['appearances']}
+              if len(set(digests.values())) != len(appearances):
+                  raise SystemExit('Native appearances must have distinct GLB digests')
+              print('Verified pack and asset digests:', identity['id'], identity['bodyId'], native['sourceBuild'], json.dumps(digests))
+              raise SystemExit(0)
           names = {1:'Human',10:'Blood Elf',4:'Night Elf',86:'Haranir',2:'Orc',5:'Undead',11:'Draenei',3:'Dwarf',7:'Gnome',8:'Troll',6:'Tauren',9:'Goblin',22:'Worgen',24:'Pandaren',27:'Nightborne',28:'Highmountain Tauren',29:'Void Elf',30:'Lightforged Draenei',31:'Zandalari Troll',32:'Kul Tiran',34:'Dark Iron Dwarf',35:'Vulpera',36:"Mag'har Orc",37:'Mechagnome',84:'Earthen',52:'Dracthyr',75:'Visage',23:'Gilnean',95:'High Order Skyborne',96:'Windshaper Skyborne'}
           for race_id in map(int, os.environ['ACS_RACE_BATCH'].split(',')):
               race_name = names[race_id]
@@ -259,7 +430,10 @@ jobs:
           npm install
           npm install --no-save playwright@1.56.1
           npx playwright install --with-deps chromium
-          npm run build
+          if [[ -n "${{ matrix.pack.id }}" ]]; then
+            printf '\nwindow.readCustomizationProbe = () => ({view, player, displayedPlayable, model});\n' >> src/main.js
+          fi
+          npm run build -- --mode asset-probe
           npx vite preview --host 127.0.0.1 --port 4173 > /tmp/acs-preview.log 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
@@ -267,6 +441,35 @@ jobs:
             if curl -fsS http://127.0.0.1:4173/ > /dev/null; then break; fi
             sleep 1
           done
+          node tools/asset-probe/render-smoke.cjs
+      - name: Restore and photograph a hosted saved look with both providers stopped
+        if: success() && matrix.weapon
+        shell: bash
+        run: |
+          export ACS_PREVIEW_URL=http://127.0.0.1:4174/
+          set -euo pipefail
+          export ACS_HOSTED_LOOK_FIXTURE="$RUNNER_TEMP/hosted-look-fixture.json"
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const assets = 'public/assets/';
+          const index = assets+'equipment-assets.json';
+          const sources = assets+'item-sources.json';
+          const {entries:[asset]} = JSON.parse(fs.readFileSync(index,'utf8'));
+          const source = JSON.parse(fs.readFileSync(assets+'native-retail-items.json','utf8'));
+          if (!asset?.sha256 || !asset.poses.drawn) throw new Error('Expected the verified native weapon attachment');
+          fs.writeFileSync(process.env.ACS_HOSTED_LOOK_FIXTURE,JSON.stringify({asset,source}));
+          fs.writeFileSync(index,JSON.stringify({version:1,entries:[]}));
+          fs.writeFileSync(sources,JSON.stringify({version:1,sources:[]}));
+          JS
+          npm run build -- --mode asset-probe
+          ./node_modules/.bin/vite preview --host 127.0.0.1 --port 4174 --strictPort > /tmp/acs-hosted-look.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS "$ACS_PREVIEW_URL" >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS "$ACS_PREVIEW_URL" > /dev/null
           node tools/asset-probe/render-smoke.cjs
       # Keep only diagnostic metadata; do not upload game models or textures.
       - uses: actions/upload-artifact@v4
@@ -276,7 +479,14 @@ jobs:
           path: |
             probe-report.json
             render-report.json
+            hosted-look-report.json
             playable-report.json
             customization-metadata.json
+            native-attachment-report.json
+            skyborne-weapon-mapping.json
+            skyborne-animation-inventory.json
+            skyborne-animation-evidence.json
+            weapon-report.json
+            weapon-selection.json
             probe-diagnostics/
           if-no-files-found: warn

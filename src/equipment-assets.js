@@ -1,9 +1,10 @@
-import {EQUIPMENT_SLOTS,WEAPON_POSITIONS,validateItemReference} from './equipment.js';
+import {EQUIPMENT_SLOTS,WEAPON_SLOTS,WEAPON_POSITIONS,validateItemReference} from './equipment.js';
 export function equipmentKey(ref){const r=validateItemReference(ref);return JSON.stringify([r.source,r.itemId,r.appearanceId,r.displayId??null,r.modifierId??null]);}
 function vector(value,n,defaults){if(value==null)return defaults;if(!Array.isArray(value)||value.length!==n||!value.every(Number.isFinite))throw Error('Invalid attachment transform');return [...value];}
 export function parseEquipmentAssets(data,base){
  if(data?.version!==1||!Array.isArray(data.entries))throw Error('Invalid equipment manifest');
  const index=new Map();
+ const inherited=new Map();
  for(const entry of data.entries){
   const key=equipmentKey(entry.item);
   if(typeof entry.body!=='string'||!entry.body||!EQUIPMENT_SLOTS.includes(entry.slot))throw Error('Invalid attachment body or slot');
@@ -11,8 +12,10 @@ export function parseEquipmentAssets(data,base){
   if(index.has(id))throw Error('Duplicate equipment asset');
   if(typeof entry.url!=='string'||!entry.url)throw Error('Invalid equipment URL');
   const url=new URL(entry.url,base);
-  if(!(url.protocol==='https:'||url.origin===new URL(base).origin&&['http:','https:','file:'].includes(url.protocol)))throw Error('Invalid equipment URL');
-  if(entry.sha256!=null&&!/^[a-f0-9]{64}$/i.test(entry.sha256))throw Error('Invalid equipment digest');
+  const origin=new URL(base);
+  if(url.username||url.password||!(url.protocol==='https:'||url.protocol==='http:'&&url.origin===origin.origin
+    ||url.protocol==='file:'&&origin.protocol==='file:'))throw Error('Invalid equipment URL');
+  if(entry.sha256!=null&&(typeof entry.sha256!=='string'||!/^[a-f0-9]{64}$/i.test(entry.sha256)))throw Error('Invalid equipment digest');
   const poses={};
   for(const [pose,t] of Object.entries(entry.poses??{})){
    if(![...WEAPON_POSITIONS,'default'].includes(pose)||pose==='hidden'||typeof t.node!=='string'||!t.node)throw Error('Invalid attachment pose');
@@ -21,8 +24,66 @@ export function parseEquipmentAssets(data,base){
    poses[pose]={node:t.node,translation:vector(t.translation,3,[0,0,0]),rotation,scale};
   }
   if(!Object.keys(poses).length)throw Error('Missing attachment poses');
-  index.set(id,{url:url.href,sha256:entry.sha256,poses});
+  const asset={url:url.href,sha256:entry.sha256,poses};
+  index.set(id,asset);
+  const recipients=entry.compatibleBodies === undefined ? [] : entry.compatibleBodies;
+  if(!Array.isArray(recipients) || recipients.some(body=>typeof body!=='string' || !body ||
+    body!==body.trim() || body===entry.body) || new Set(recipients).size!==recipients.length) {
+   throw Error('Invalid compatible attachment bodies');
+  }
+  for(const body of recipients){
+   const recipient=JSON.stringify([body,entry.slot,key]);
+   inherited.set(recipient,inherited.has(recipient)?null:asset);
+  }
+ }
+ for(const [id,asset] of inherited){
+  if(!index.has(id))index.set(id,asset);
  }
  return index;
 }
-export function resolveEquipmentAsset(index,body,slot,ref){return index.get(JSON.stringify([body,slot,equipmentKey(ref)]))??null;}
+function attachmentKey(body,slot,item) {
+ return JSON.stringify([body,slot,equipmentKey(item)]);
+}
+export function resolveEquipmentAsset(index,body,slot,ref){return index.get(attachmentKey(body,slot,ref))??null;}
+
+function savedPose(outfit,slot) {
+ return WEAPON_SLOTS.includes(slot) ? outfit.weaponPositions[slot] : 'default';
+}
+function supportsStoredPose(asset,pose) {
+ return Boolean(asset?.sha256 && (pose === 'hidden' || asset.poses[pose]));
+}
+
+export function equipmentForOutfit(body,outfit,refreshed,installed,{repair=false}={}) {
+ const result = new Map();
+ for (const [slot,item] of Object.entries(outfit.items)) {
+  if (!item || typeof item !== 'object') continue;
+  const key = attachmentKey(body,slot,item);
+  const old = installed?.get(key);
+  const next = refreshed.get(key);
+  const pose = savedPose(outfit,slot);
+  const asset = repair
+   ? (supportsStoredPose(old,pose) || !supportsStoredPose(next,pose) ? old : next)
+   : (refreshed.has(key) ? next : old);
+  if (asset) result.set(key,asset);
+ }
+ return result;
+}
+
+
+// Flatten inherited mappings to the exact body and reference used by the look.
+export function snapshotEquipment(index, body, outfit) {
+ const entries = [];
+ const slots = [];
+ for (const [slot,item] of Object.entries(outfit.items)) {
+  if (item === null) continue;
+  const pose = savedPose(outfit,slot);
+  const visible = pose !== 'hidden' && !outfit.hiddenSlots.includes(slot);
+  const asset = typeof item === 'object' ? resolveEquipmentAsset(index,body,slot,item) : null;
+  const verified = !!asset?.sha256;
+  if (verified) entries.push({body,slot,item,...asset});
+  const status = typeof item !== 'object' ? 'manual' : !verified ? 'unavailable'
+   : !supportsStoredPose(asset,pose) ? 'unsupported pose' : 'stored';
+  slots.push({slot,pose,visible,status});
+ }
+ return {entries,slots};
+}

@@ -1,0 +1,751 @@
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
+const { createReadStream } = require('node:fs');
+const fs = require('node:fs/promises');
+const https = require('node:https');
+const os = require('node:os');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const appUrl = process.env.ACS_PREVIEW_URL || 'http://127.0.0.1:4173/';
+const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+
+async function captureFrame(session, canvas = session.page.locator('#stage canvas')) {
+  await session.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  return session.capture ? session.capture(canvas) : canvas.screenshot();
+}
+
+function readWebGlFrame(canvas) {
+  return canvas.evaluate(async element => {
+    // Read the same drawing buffer submitted by the app's animation loop,
+    // before Android composites the WebView and its transient UI surfaces.
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const gl = element.getContext('webgl2');
+    const {drawingBufferWidth:width,drawingBufferHeight:height} = gl;
+    const pixels = new Uint8Array(width*height*4);
+    gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256',pixels));
+    let redPixels = 0;
+    for (let i=0;i<pixels.length;i+=4) {
+      if (pixels[i+3] && pixels[i] > 45 && pixels[i] > Math.max(pixels[i+1],pixels[i+2])*2) redPixels++;
+    }
+    return {width,height,redPixels,sha256:Array.from(digest,byte=>byte.toString(16).padStart(2,'0')).join('')};
+  });
+}
+
+async function captureEquippedFrame(session) {
+  // Native runners can inspect the WebGL pixels even when Android overlays
+  // temporarily replace the WebView in the compositor's accessibility tree.
+  const readFrame = session.equippedFrame ?? session.frameDigest;
+  return readFrame ? readFrame(session.page.locator('#stage canvas')) : captureFrame(session);
+}
+
+async function downloadStudioPng(page,button) {
+  const [download] = await Promise.all([page.waitForEvent('download',{timeout:60000}),button.click()]);
+  return fs.readFile(await download.path());
+}
+
+async function decodePhotoPixels(page,photo,side) {
+  return page.evaluate(async ({data,side})=>{
+    const bytes=Uint8Array.from(atob(data),char=>char.charCodeAt(0));
+    const bitmap=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+    const size=[bitmap.width,bitmap.height];
+    const ctx=new OffscreenCanvas(side,side).getContext('2d',{willReadFrequently:true});
+    ctx.drawImage(bitmap,0,0,side,side);
+    bitmap.close();
+    return {size,pixels:Array.from(ctx.getImageData(0,0,side,side).data)};
+  },{data:photo.toString('base64'),side});
+}
+
+async function redBounds(page,png) {
+  return page.evaluate(async data => {
+    const bytes=Uint8Array.from(atob(data),char=>char.charCodeAt(0));
+    const image=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+    const surface=new OffscreenCanvas(180,180);
+    const ctx=surface.getContext('2d',{willReadFrequently:true});
+    ctx.drawImage(image,0,0,180,180);
+    const {data:pixels}=ctx.getImageData(0,0,180,180);
+    const bounds=[180,180,0,0];
+    for(let y=0;y<180;y++) for(let x=0;x<180;x++) {
+      const i=(y*180+x)*4;
+      if(pixels[i]>45 && pixels[i]>2*Math.max(pixels[i+1],pixels[i+2])) {
+        bounds[0]=Math.min(bounds[0],x);
+        bounds[1]=Math.min(bounds[1],y);
+        bounds[2]=Math.max(bounds[2],x);
+        bounds[3]=Math.max(bounds[3],y);
+      }
+    }
+    const size=[image.width,image.height];
+    image.close();
+    return {size,bounds};
+  },png.toString('base64'));
+}
+
+async function verifyOfflinePhotos(session,capture,canvas,largePhoto) {
+  const {page}=session;
+  await page.locator('#mode-studio').click();
+  await page.locator('#studio-controls').click();
+  const quality=page.locator('#res');
+  const limits=await canvas.evaluate(element=>{
+    const gl=element.getContext('webgl2');
+    return {viewport:[...gl.getParameter(gl.MAX_VIEWPORT_DIMS)],renderbuffer:gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),dpr:devicePixelRatio};
+  });
+  const result={limits,photos:[]};
+  for (const [ratio,portrait] of [['16:9',false],['9:16',true]]) {
+    await page.locator('#capture-aspect').selectOption(ratio);
+    if (largePhoto) assert.ok(!await quality.locator('option[value="7680"]').evaluate(option=>option.disabled),'Expected 8K support on the desktop CI browser');
+    const long=largePhoto?7680:1920;
+    await quality.selectOption(String(long));
+    const size=portrait?[long*9/16,long]:[long,long*9/16];
+    if (!portrait) {
+      await page.locator('#camera').click();
+      await page.locator('#zoom-in').evaluate(button=>button.click());
+      await page.locator('#move-right').evaluate(button=>button.click());
+    } else {
+      await page.locator('#zoom-out').evaluate(button=>{for(let i=0;i<3;i++) button.click();});
+    }
+    const button=page.locator('#studio-shot');
+    await page.locator('#studio-controls').click();
+    const before=await redBounds(page,await capture());
+    assert.ok(before.bounds[2]-before.bounds[0]>15 && before.bounds[3]-before.bounds[1]>15,'Expected a visible model in the close-up');
+    const image=await (session.capturePhoto ? session.capturePhoto(button,size) : downloadStudioPng(page,button));
+    assert.equal(image.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+    const exported=await redBounds(page,image);
+    assert.deepEqual(exported.size,size);
+    assert.ok(exported.bounds.every((coordinate,index)=>Math.abs(coordinate-before.bounds[index])<=4),
+      JSON.stringify({preview:before,exported}));
+    assert.deepEqual(await redBounds(page,await capture()),before,'PNG export changed the preview framing');
+    result.photos.push({ratio,preview:before.size,exported:size,bounds:exported.bounds,bytes:image.length});
+    await page.locator('#studio-controls').click();
+  }
+  if (largePhoto) {
+    await page.locator('#studio-controls').click();
+    const before=await redBounds(page,await capture());
+    await page.evaluate(() => {
+      const encode=HTMLCanvasElement.prototype.toBlob;
+      HTMLCanvasElement.prototype.toBlob=function(callback,...args) {
+        if(this.height===7680) return callback(null);
+        return encode.call(this,callback,...args);
+      };
+    });
+    await page.locator('#studio-shot').click();
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('A smaller photo size is selected'));
+    assert.equal(await quality.inputValue(),'3840');
+    assert.deepEqual(await redBounds(page,await capture()),before,'Resolution fallback changed the camera');
+    result.failedEncodeFallback=[2160,3840];
+    await page.locator('#studio-controls').click();
+    await page.locator('#capture-aspect').selectOption('16:9');
+    await quality.selectOption('7680');
+  }
+  await page.locator('#capture-aspect').selectOption('1:1');
+  assert.equal(await quality.locator('option[value="7680"]').evaluate(option=>option.disabled),true,
+    await page.locator('#photo-dimensions').textContent());
+  if (largePhoto) assert.equal(await quality.inputValue(),'3840','An over-budget aspect must select a supported quality');
+  await page.locator('#mode-appearance').click();
+  return result;
+}
+
+async function verifyOfflineAppearance(race, body, viewport, {
+  verifyStorageLoss = false, verifyPhotos = false, profileLoads = false, deferAnimations = false,
+  launchApp, afterProviderStop, equippedPhoto, equipmentProvider, equipmentCert, assetsDir = 'public/assets',
+} = {}) {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'acs-offline-'));
+  let session;
+  let host;
+  try {
+    const keyFile = path.join(temp,'key.pem');
+    const certFile = path.join(temp,'cert.pem');
+    execFileSync('openssl', ['req','-x509','-newkey','rsa:2048','-nodes','-days','1',
+      '-subj','/CN=localhost','-keyout',keyFile,'-out',certFile], {stdio:'ignore'});
+    const files = new Map();
+    const seenDigests = new Set();
+    let modelBytes = 0;
+    const appearances = [];
+    for (const [index,appearance] of body.appearances.entries()) {
+      const file = path.resolve(assetsDir, appearance.url);
+      const size = (await fs.stat(file)).size;
+      const sha256 = appearance.sha256 ?? createHash('sha256').update(await fs.readFile(file)).digest('hex');
+      const url = '/model-' + index + '.glb';
+      files.set(url, {file,size});
+      appearances.push({...appearance,url,sha256});
+      if (!seenDigests.has(sha256)) modelBytes += size;
+      seenDigests.add(sha256);
+    }
+    const manifest = () => JSON.stringify({version:1,races:[{
+      ...race,bodies:[{...body,appearances}],
+    }]});
+    const requests = [];
+    const cert = await fs.readFile(certFile);
+    host = https.createServer({key:await fs.readFile(keyFile),cert}, (req,res) => {
+      requests.push(req.url);
+      res.setHeader('Access-Control-Allow-Origin','*');
+      res.setHeader('Cache-Control','no-store');
+      if (req.url === '/manifest.json') {
+        res.setHeader('Content-Type','application/json');
+        res.end(manifest());
+      } else if (files.has(req.url)) {
+        const {file,size} = files.get(req.url);
+        res.setHeader('Content-Length',size);
+        res.setHeader('Content-Type','model/gltf-binary');
+        const stream = createReadStream(file);
+        res.on('close', () => stream.destroy());
+        stream.on('error', error => res.destroy(error));
+        stream.pipe(res);
+      } else {
+        res.writeHead(404).end();
+      }
+    });
+    await new Promise((resolve,reject) => host.once('error',reject).listen(0,'127.0.0.1',resolve));
+    const hostUrl = 'https://127.0.0.1:' + host.address().port;
+    const profile = path.join(temp,'profile');
+    const launch = async phase => {
+      if (launchApp) return launchApp({profile,cert,args,phase,temp,hostUrl,equipmentProvider,equipmentCert});
+      const context = await chromium.launchPersistentContext(profile, {
+        viewport, hasTouch:viewport.width < 700, ignoreHTTPSErrors:true, downloadsPath:temp, args,
+        executablePath:process.env.ACS_CHROMIUM || undefined,
+      });
+      return {context,page:context.pages()[0],close:()=>context.close()};
+    };
+    const statusName = appearance => [race.name,body.name,appearance.name].join(' · ');
+    const waitForModel = async (page,appearance) => {
+      await page.waitForFunction(name => {
+        const status = document.querySelector('#status').textContent;
+        return status.startsWith(name + ' · ') || status.startsWith('Model load failed:');
+      }, statusName(appearance), {timeout:launchApp ? 20000 : 180000});
+      assert.ok((await page.locator('#status').textContent()).startsWith(statusName(appearance) + ' · '),
+        await page.locator('#status').textContent());
+      assert.equal(await page.locator('#race').inputValue(),race.id);
+      assert.equal(await page.locator('#body').inputValue(),body.id);
+      assert.equal(await page.locator('#appearance').inputValue(),appearance.id);
+      const displayed = await page.evaluate(() => window.readCustomizationProbe?.().displayedPlayable);
+      if (displayed) {
+        assert.deepEqual([displayed.source,displayed.raceId,displayed.bodyId,displayed.appearanceId],
+          [race.source,race.id,body.id,appearance.id]);
+      }
+      if (body.customization) {
+        const choices = new Map(body.customization.defaults.map(entry => [entry.optionID,entry.choiceID]));
+        for (const {optionID,choiceID} of appearance.customization) choices.set(optionID,choiceID);
+        for (const [option,choice] of choices) {
+          assert.equal(await page.locator(`#native-options select[data-option-id="${option}"]`).inputValue(),String(choice));
+        }
+      }
+    };
+
+    session = await launch('online');
+    let page = session.page;
+    const onlineSession = session;
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    if (!launchApp) await page.goto(appUrl);
+    const storage = await page.evaluate(async () => ({
+      protocol:location.protocol, secureContext:isSecureContext,
+      cacheStorage:await globalThis.caches?.open('acs-offline-character-v1').then(() => true, error => error.message),
+      webCrypto:typeof globalThis.crypto?.subtle?.digest === 'function',
+    }));
+    assert.equal(storage.cacheStorage,true,JSON.stringify(storage));
+    assert.equal(storage.webCrypto,true,JSON.stringify(storage));
+    await page.getByText('Character catalog',{exact:true}).click();
+    await page.locator('#character-catalog-url').fill(hostUrl + '/manifest.json');
+    await page.locator('#character-catalog-load').click();
+    await page.waitForFunction(() => /^(Character catalog loaded\.|Could not load catalog:)/.test(
+      document.querySelector('#character-catalog-status').textContent));
+    assert.equal(await page.locator('#character-catalog-status').textContent(),'Character catalog loaded.');
+    await page.locator('#race').selectOption(race.id);
+    await page.locator('#body').selectOption(body.id);
+    await waitForModel(page,appearances[0]);
+    assert.ok(appearances.slice(1).every(appearance => !requests.includes(appearance.url)));
+    await page.locator('#offline-character-install').click();
+    await page.waitForFunction(() => document.querySelector('#offline-character-status').textContent.startsWith('Ready offline'), null, {timeout:180000});
+    await waitForModel(page,appearances[0]);
+    assert.ok(appearances.slice(1).every(appearance => requests.includes(appearance.url) ||
+      appearance.sha256 === appearances[0].sha256));
+    if (verifyStorageLoss) {
+      const modelRequests = requests.filter(url => files.has(url)).length;
+      appearances[0].name += ' Updated';
+      await page.locator('#character-catalog-load').click();
+      await waitForModel(page,appearances[0]);
+      assert.ok(await page.locator('#offline-character-install').isEnabled(), 'Changed metadata must be installable');
+      await page.locator('#offline-character-install').click();
+      await page.waitForFunction(() => document.querySelector('#offline-character-status').textContent.startsWith('Ready offline'), null, {timeout:180000});
+      assert.equal(requests.filter(url => files.has(url)).length,modelRequests,'Metadata update redownloaded a model');
+    }
+    modelBytes += (await equippedPhoto?.install(page,()=>captureEquippedFrame(session))) ?? 0;
+    await session.close();
+    session = null;
+    if (onlineSession.providerRequests) {
+      assert.ok((await onlineSession.providerRequests(hostUrl)).includes(hostUrl + '/model-1.glb'),
+        'The first process network log must include the installed alternate');
+      if (equipmentProvider) assert.ok((await onlineSession.providerRequests(equipmentProvider)).includes(equipmentProvider+'/weapon.glb'),
+        'The first process network log must include the hosted sword');
+    }
+    host.closeAllConnections();
+    await new Promise(resolve => host.close(resolve));
+    await afterProviderStop?.(hostUrl);
+
+    let startedAt = performance.now();
+    session = await launch('offline');
+    page = session.page;
+    if (launchApp) assert.notEqual(session.pid,onlineSession.pid,'The restarted editor must be a new process');
+    page.on('pageerror', error => errors.push(error.message));
+    const offlineRequests = [];
+    const characterProviderRequests = [];
+    const equipmentProviderRequests = [];
+    (session.context ?? page).on('request', request => {
+      const url = request.url();
+      if (url.startsWith(hostUrl+'/')) characterProviderRequests.push(url);
+      if (equipmentProvider && url.startsWith(equipmentProvider+'/')) equipmentProviderRequests.push(url);
+      if (url.startsWith(hostUrl+'/') || /\.glb(?:$|\?)/.test(url)) offlineRequests.push(url);
+    });
+    const cdp = profileLoads ? await session.context.newCDPSession(page) : null;
+    // The app reports readiness; two animation frames later the renderer has presented it.
+    if (profileLoads) await page.addInitScript(deferAnimations => {
+      window.deferOfflineAnimations = deferAnimations;
+      window.offlineTimings = [];
+      let start = 0;
+      document.addEventListener('change', event => {
+        if (event.target.closest('#native-options, #appearance')) start = performance.now();
+      }, true);
+      document.addEventListener('click', event => {
+        if (event.target.closest('#native-reset')) start = performance.now();
+      }, true);
+      window.reportModelLoad = ({startedAt, bytesAt, parsedAt, readyAt, deferredAnimations}) => {
+        const id = document.querySelector('#appearance').value;
+        const inputAt = start;
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const presentedAt = performance.now();
+          const ms = elapsed => Math.round(elapsed);
+          window.offlineTimings.push({
+            id, deferredAnimations, cacheReadAndIntegrityMs:ms(bytesAt - startedAt), parseMs:ms(parsedAt - bytesAt),
+            sceneSetupMs:ms(readyAt - parsedAt), presentationMs:ms(presentedAt - readyAt),
+            inputToFrameMs:ms(presentedAt - inputAt),
+          });
+        }));
+      };
+    }, deferAnimations);
+    if (!launchApp) {
+      startedAt = performance.now();
+      await page.goto(appUrl);
+    }
+    const baseline = appearances[0];
+    await waitForModel(page,baseline);
+    assert.ok(await page.locator('#offline-character-install').isDisabled());
+    await page.addStyleTag({content:'#status, #stage .view-tools { visibility:hidden !important; }'});
+    const canvas = page.locator('#stage canvas');
+    const capture = () => captureFrame(session,canvas);
+    const timings = [];
+    const measure = async (appearance, run) => {
+      if (!profileLoads) {
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        timings.push({run,name:appearance.name,inputToFrameMs:Math.round(performance.now()-startedAt)});
+        return;
+      }
+      const index = timings.length;
+      await page.waitForFunction(index => window.offlineTimings.length > index,index);
+      const measured = await page.evaluate(index => window.offlineTimings[index],index);
+      assert.equal(measured.id,appearance.id);
+      assert.equal(measured.deferredAnimations,deferAnimations,'Expected loader mode was not used');
+      if (cdp) {
+        const {usedSize, backingStorageSize} = await cdp.send('Runtime.getHeapUsage');
+        measured.jsHeapBytes = usedSize;
+        measured.backingStorageBytes = backingStorageSize;
+      }
+      timings.push({...measured,run,name:appearance.name});
+    };
+    await measure(baseline,'startup');
+    const original = await capture();
+    const expectColor = async (frame,channel) => {
+      const color = await page.evaluate(async ({base64,channel,android}) => {
+        const bytes = Uint8Array.from(atob(base64),char=>char.charCodeAt(0));
+        const image = await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+        const canvas = new OffscreenCanvas(image.width,image.height);
+        const context = canvas.getContext('2d');
+        context.drawImage(image,0,0);
+        image.close();
+        const dominates = (pixels,index) => pixels[index+channel] > 45
+          && pixels[index+channel] > 2 * Math.max(pixels[index+1],pixels[index+2-channel]);
+        const center = context.getImageData(canvas.width>>1,canvas.height>>1,1,1).data;
+        if (!android) return {matches:dominates(center,0),center:[...center]};
+        // Native viewport geometry can move the model away from the single center pixel.
+        const pixels = context.getImageData(0,0,canvas.width,canvas.height).data;
+        let count = 0;
+        for (let i=0;i<pixels.length;i+=4) if (dominates(pixels,i)) count++;
+        return {matches:count > pixels.length/1600,count,center:[...center]};
+      },{base64:frame.toString('base64'),channel,android:Boolean(session.android)});
+      assert.ok(color.matches,'Expected the ' + (channel===0?'red':'blue') + ' synthetic model: ' + JSON.stringify(color));
+    };
+    if (launchApp) await expectColor(original,0);
+    const originalFrame = await session.frameDigest?.(canvas);
+    if (originalFrame) assert.ok(originalFrame.redPixels > originalFrame.width*originalFrame.height/400,
+      'Expected red model pixels in the original WebGL frame: ' + JSON.stringify(originalFrame));
+    const alternates = [];
+    if (body.customization) await page.locator('#native-customization summary').click();
+    const variants = appearances.slice(1);
+    const scenario = profileLoads ? [...variants,...variants] : variants;
+    for (const [index,appearance] of scenario.entries()) {
+      startedAt = performance.now();
+      if (body.customization) {
+        const defaults = new Map(body.customization.defaults.map(entry => [entry.optionID,entry.choiceID]));
+        const changed = appearance.customization.filter(entry => defaults.get(entry.optionID) !== entry.choiceID);
+        assert.equal(changed.length,1);
+        await page.locator(`#native-options select[data-option-id="${changed[0].optionID}"]`).selectOption(String(changed[0].choiceID));
+      } else {
+        await page.locator('#appearance').selectOption(appearance.id);
+      }
+      await waitForModel(page,appearance);
+      const repeat = index >= variants.length;
+      await measure(appearance,repeat ? 'repeat' : 'first');
+      const frame = await capture();
+      if (launchApp) await expectColor(frame,2);
+      if (repeat) assert.ok(frame.equals(alternates[index - variants.length]),'Repeat changed the appearance pixels');
+      else {
+        assert.ok(!frame.equals(original) && alternates.every(alternate => !frame.equals(alternate)),appearance.name + ' must render distinct pixels');
+        alternates.push(frame);
+      }
+      startedAt = performance.now();
+      if (body.customization) await page.locator('#native-reset').click();
+      else await page.locator('#appearance').selectOption(baseline.id);
+      await waitForModel(page,baseline);
+      await measure(baseline,'reset');
+      const restored = await capture();
+      if (originalFrame) {
+        await expectColor(restored,0);
+        assert.deepEqual(await session.frameDigest(canvas), originalFrame,
+          'Offline reset must restore exact WebGL pixels');
+      } else {
+        assert.ok(original.equals(restored), 'Offline reset must restore exact baseline pixels');
+      }
+    }
+    const photos = equippedPhoto ? await equippedPhoto.capture(page,()=>captureEquippedFrame(session),session.capturePhoto) : verifyPhotos
+      ? await verifyOfflinePhotos(session,capture,canvas,!launchApp && viewport.width>=700) : undefined;
+    let fidelity;
+    let retained;
+    let firstWalkMs;
+    if (cdp) {
+      const digest = pixels => createHash('sha256').update(pixels).digest('hex');
+      fidelity = Object.fromEntries(appearances.map(({id},index) => [id,digest(index ? alternates[index-1] : original)]));
+      const walk = await page.locator('#clip option').evaluateAll(options =>
+        options.find(option => /^Walk\b/i.test(option.textContent))?.value);
+      if (walk !== undefined) {
+        await page.locator('#clip').evaluate(element => {
+          element.addEventListener('change',() => { window.walkStartedAt = performance.now(); },{capture:true,once:true});
+        });
+        await page.locator('#clip').selectOption(walk);
+        await page.waitForFunction(() => !document.querySelector('#clip').hasAttribute('aria-busy')
+          && Number(document.querySelector('#time').max) > 0);
+        firstWalkMs = await page.evaluate(async () => {
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          return Math.round(performance.now()-window.walkStartedAt);
+        });
+        await page.locator('#time').evaluate(input => {
+          if (!(Number(input.max) > 0)) throw new Error('Expected a nonzero Walk duration');
+          input.value = String(Number(input.max) * 0.4);
+          input.dispatchEvent(new Event('input',{bubbles:true}));
+        });
+        fidelity.walkPose = digest(await capture());
+      }
+      // Collect after timing so GC does not perturb the measured selections.
+      await cdp.send('HeapProfiler.collectGarbage');
+      const {usedSize,backingStorageSize} = await cdp.send('Runtime.getHeapUsage');
+      retained = {jsHeapBytes:usedSize,backingStorageBytes:backingStorageSize};
+    }
+    const metadataBytes = await page.evaluate(async () => {
+      const cache = await caches.open('acs-offline-character-v1');
+      return (await (await cache.match('https://acs-cache.invalid/offline-character')).arrayBuffer()).byteLength;
+    });
+    const status = await page.locator('#offline-character-status').textContent();
+    assert.equal(Number(status.match(/Ready offline · (.+) bytes stored/)[1].replace(/\D/g,'')),modelBytes + metadataBytes);
+    assert.deepEqual(offlineRequests, []);
+    assert.deepEqual(equipmentProviderRequests, []);
+    if (verifyStorageLoss) {
+      await page.evaluate(async () => {
+        await caches.delete('acs-models-v2');
+        window.dispatchEvent(new Event('focus'));
+      });
+      await page.waitForFunction(() => document.querySelector('#offline-character-status').textContent.includes('missing'));
+      assert.ok(await page.locator('#offline-character-install').isEnabled());
+    }
+    assert.deepEqual(errors,[]);
+    const localBrowser = await page.evaluate(() => navigator.userAgent);
+    const {desktop,android} = session;
+    const measuredViewport = android
+      ? await page.evaluate(() => ({width:innerWidth,height:innerHeight,dpr:devicePixelRatio}))
+      : viewport;
+    let providerAttempts, equipmentProviderAttempts, startupGlbAttempts;
+    if (session.providerRequests || session.glbRequests) {
+      const completedSession = session;
+      await session.close();
+      session = null;
+      if (completedSession.providerRequests) {
+        const attempts = await completedSession.providerRequests(hostUrl);
+        providerAttempts = attempts.length;
+        assert.deepEqual(attempts,[],'Character provider traffic observed after the restart');
+        if (equipmentProvider) {
+          const equipmentAttempts = await completedSession.providerRequests(equipmentProvider);
+          equipmentProviderAttempts = equipmentAttempts.length;
+          assert.deepEqual(equipmentAttempts,[],'Equipment provider traffic observed after the restart');
+        }
+      }
+      if (completedSession.glbRequests) {
+        const requests = await completedSession.glbRequests();
+        startupGlbAttempts = requests.length;
+        assert.deepEqual(requests,[],'Native network log recorded a GLB request after restart');
+      }
+    }
+    return {viewport:measuredViewport,platform:os.platform()+' '+os.release()+' '+os.arch(),browser:localBrowser,
+      storage, ...(launchApp ? {desktop,android,fullRestart:true,providerAttempts} : {}),
+      modelBytes,metadataBytes,storedBytes:modelBytes + metadataBytes,firstFrameMs:timings[0].inputToFrameMs,
+      alternateFrameMs:Object.fromEntries(timings.filter(timing=>timing.run==='first').map(timing=>[timing.name,timing.inputToFrameMs])),
+      ...(profileLoads ? {timings,retained,fidelity,firstWalkMs} : {}),
+      equipmentProviderAttempts,startupGlbAttempts,photos,...(equipmentProvider ? {characterProviderRequests:characterProviderRequests.length,
+        equipmentProviderRequests:equipmentProviderRequests.length} : {}),exactReset:true,offlineModelRequests:offlineRequests.length,metadataUpdateVerified:verifyStorageLoss,storageLossDetected:verifyStorageLoss};
+  } finally {
+    await session?.close();
+    if (host?.listening) {
+      host.closeAllConnections();
+      await new Promise(resolve => host.close(resolve));
+    }
+    await fs.rm(temp,{recursive:true,force:true,maxRetries:5});
+  }
+}
+
+async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/assets',exerciseRepair=false,launchApp,afterProviderStop,viewport={width:1200,height:800}}) {
+  const temp=await fs.mkdtemp(path.join(os.tmpdir(),'acs-gear-'));
+  let provider;
+  const onlineRequests=[];
+  const label='Hosted offline look';
+  const equipped=page=>page.waitForFunction(label=>document.querySelector('#equipment-render-status').textContent.startsWith(label),
+    exerciseRepair?'2 / 2 equipment assets ready':'1 / 1 equipment assets ready',{timeout:120000});
+  const visibility=page=>page.locator('.gear-eye[data-slot="mainHand"]');
+  const toggle=page=>visibility(page).evaluate(button=>button.click());
+  const hideOverlays=page=>page.addStyleTag({content:'#status,#stage .view-tools{visibility:hidden!important}'});
+  const expectSaved=page=>page.waitForFunction(()=>document.querySelector('#saved-look-status').textContent.startsWith('Installed:'),
+    null,{timeout:180000});
+  const readPreset=(page,name)=>page.evaluate(name=>{
+    const {presets}=JSON.parse(localStorage.getItem('acs-character-presets-v1'));
+    const {id,name:label,...look}=presets.find(entry=>entry.name===name);
+    return look;
+  },name);
+  const saveCharacter=async (page,name)=>{
+    await page.locator('#mode-appearance').click();
+    await page.locator('#name').fill(name);
+    await page.locator('#character-save').click();
+    assert.equal(await page.locator('#character-status').textContent(),'Character saved locally.');
+  };
+  const prepareStudio=async page=>{
+    await page.locator('#mode-studio').click();
+    await page.locator('#studio-controls').click();
+    await page.locator('#backdrop').selectOption('black');
+    await page.locator('#capture-aspect').selectOption('16:9');
+    await page.locator('#res').selectOption('1920');
+    await page.locator('#studio-controls').click();
+    await page.locator('#view-reset').evaluate(button=>button.click());
+  };
+  const stop = async () => {
+    if (!provider?.listening) return;
+    provider.closeAllConnections();
+    await new Promise(resolve=>provider.close(resolve));
+  };
+  try {
+    const bundled=JSON.parse(await fs.readFile(path.join(assetsDir,'equipment-assets.json'),'utf8'));
+    assert.equal(bundled.entries.length,0,'The hosted-look app must have an empty bundled equipment index');
+    const itemSources=JSON.parse(await fs.readFile(path.join(assetsDir,'item-sources.json'),'utf8'));
+    assert.equal(itemSources.sources.length,0,'The hosted-look app must have an empty bundled item-source index');
+    const file=path.resolve(assetsDir,asset.url);
+    const bytes=await fs.readFile(file);
+    const sha256=createHash('sha256').update(bytes).digest('hex');
+    assert.equal(asset.sha256 ?? sha256,sha256);
+    const keyFile=path.join(temp,'key.pem'), certFile=path.join(temp,'cert.pem');
+    execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1',
+      '-subj','/CN=localhost','-keyout',keyFile,'-out',certFile],{stdio:'ignore'});
+    const catalog=(revision,entries)=>JSON.stringify({version:1,revision,
+      items:{version:1,sources:[{source:source.source,url:'/items.json'}]},equipment:{version:1,entries}});
+    const attachment={...asset,url:'/weapon.glb',sha256};
+    const offhandBytes=exerciseRepair ? await fs.readFile(path.join(assetsDir,'fixture-hosted-offhand.glb')) : null;
+    const refreshedMain={...attachment,poses:{drawn:attachment.poses.drawn}};
+    const offhand=offhandBytes && {...attachment,slot:'offHand',url:'/offhand.glb',
+      sha256:createHash('sha256').update(offhandBytes).digest('hex'),
+      poses:{sheathed:attachment.poses.drawn}};
+    const items=exerciseRepair ? {...source,items:source.items.map(item=>({...item,slots:['mainHand','offHand']}))} : source;
+    const resources=new Map([
+      ['/catalog.json',catalog('saved-look-test',[attachment])],
+      ['/items.json',JSON.stringify(items)],
+      ['/weapon.glb',bytes],
+    ]);
+    const cert=await fs.readFile(certFile);
+    provider=https.createServer({key:await fs.readFile(keyFile),cert},(req,res)=>{
+      onlineRequests.push(req.url);
+      res.setHeader('Access-Control-Allow-Origin','*');
+      res.setHeader('Cache-Control','no-store');
+      const resource=resources.get(req.url);
+      if (resource === undefined) {res.writeHead(404).end();return;}
+      res.setHeader('Content-Type',req.url.endsWith('.glb')?'model/gltf-binary':'application/json');
+      res.end(resource);
+    });
+    await new Promise((resolve,reject)=>provider.once('error',reject).listen(0,'127.0.0.1',resolve));
+    const host='https://127.0.0.1:'+provider.address().port;
+    let expected, shown, hidden;
+    const equippedPhoto={
+      async install(page,capture) {
+        assert.ok(await page.locator('#saved-look-restore').isDisabled(),'A body-only install has no saved look');
+        const appearance=body.appearances[1];
+        await page.locator('#appearance').selectOption(appearance.id);
+        await page.waitForFunction(name=>document.querySelector('#status').textContent.includes(' · '+name+' · '),
+          appearance.name,{timeout:180000});
+        await page.locator('#mode-editor').click();
+        await page.getByText('Equipment catalog',{exact:true}).click();
+        await page.locator('#equipment-catalog-url').fill(host+'/catalog.json');
+        await page.locator('#equipment-catalog-load').click();
+        const catalogStatus=page.locator('#equipment-catalog-status');
+        await page.waitForFunction(()=>/^(Equipment catalog loaded|Could not load catalog:)/.test(
+          document.querySelector('#equipment-catalog-status').textContent));
+        assert.match(await catalogStatus.textContent(),/saved-look-test/);
+        await page.locator('#draw-all').evaluate(button=>{button.closest('details').open=true;});
+        const selectWeapon=async slot=>{
+          const label=slot==='mainHand'?/Main.hand/i:/Off.hand/i;
+          await page.locator('select[data-weapon-slot="'+slot+'"]').selectOption(exerciseRepair?'sheathed':'drawn');
+          await page.locator('#gear-weapons .gear-slot').filter({hasText:label}).click();
+          await page.locator('.item-result button').click();
+        };
+        await selectWeapon('mainHand');
+        if (exerciseRepair) {
+          await selectWeapon('offHand');
+          await page.waitForFunction(()=>document.querySelector('#equipment-render-status').textContent.startsWith('1 / 2 equipment assets ready'));
+        } else await equipped(page);
+        const clip=page.locator('#clip');
+        const walk=await clip.locator('option').evaluateAll(options=>options.find(option=>/^Walk\b/.test(option.textContent))?.textContent);
+        assert.ok(walk,'Expected a native or fixture Walk clip');
+        await clip.selectOption({label:walk});
+        await page.locator('#time').evaluate(input=>{
+          input.value=String(Number(input.max)*.4);
+          input.dispatchEvent(new Event('input',{bubbles:true}));
+        });
+        await page.locator('#freeze-motion').click();
+        await saveCharacter(page,label);
+        await page.locator('#saved-look-install').click();
+        await expectSaved(page);
+        if (exerciseRepair) {
+          const preset=await readPreset(page,label);
+          const install=page.locator('#saved-look-install');
+          const reopen=page.locator('#saved-look-restore');
+          const reopenIncomplete=async()=>{
+            await reopen.click();
+            await page.waitForFunction(()=>document.querySelector('#character-status').textContent==='Installed look restored offline.' &&
+              document.querySelector('#equipment-render-status').textContent.includes('1 / 2 visible gear ready offline'));
+          };
+          assert.match(await page.locator('#saved-look-status').textContent(),/offHand \(unavailable\)/);
+          assert.ok(await install.isDisabled(),'An unchanged look has nothing new to install before refresh');
+          await reopenIncomplete();
+          resources.set('/catalog.json',catalog('saved-look-repair',[refreshedMain,offhand]));
+          await page.locator('#mode-editor').click();
+          await page.locator('#equipment-catalog-load').click();
+          await page.waitForFunction(()=>document.querySelector('#equipment-catalog-status').textContent.includes('saved-look-repair'));
+          await page.locator('#mode-appearance').click();
+          assert.ok(await install.isEnabled(),'An unchanged preset can now gain the verified attachment');
+          await install.click();
+          await page.waitForFunction(()=>document.querySelector('#saved-look-status').textContent.startsWith('Could not install:'));
+          await reopenIncomplete();
+          assert.ok(await install.isEnabled(),'Failed reinstall must leave the retry available');
+          resources.set('/offhand.glb',offhandBytes);
+          await install.click();
+          await expectSaved(page);
+          assert.deepEqual(await readPreset(page,label),preset,'Gear repair must preserve the unchanged saved preset');
+          await reopen.click();
+          await equipped(page);
+          assert.ok(await install.isDisabled(),'The repaired look is fully stored');
+        }
+        assert.match(await page.locator('#saved-look-status').textContent(),exerciseRepair?/2 \/ 2 visible/:/1 \/ 1 visible/);
+        const initialGearRequests=onlineRequests.filter(url=>url==='/weapon.glb').length;
+        assert.ok(initialGearRequests>0 && onlineRequests.includes('/catalog.json') && onlineRequests.includes('/items.json'));
+        if (exerciseRepair) {
+          assert.equal(initialGearRequests,1,'Repair must reuse the installed main-hand bytes');
+          const mappings=await page.evaluate(async ()=>{
+            const cache=await caches.open('acs-offline-character-v1');
+            const meta=await cache.match('https://acs-cache.invalid/offline-character');
+            return (await meta.json()).look.attachments.entries;
+          });
+          assert.deepEqual(mappings.map(({slot,sha256,poses})=>[slot,sha256,poses.sheathed.node]),[
+            ['mainHand',sha256,attachment.poses.sheathed.node],['offHand',offhand.sha256,offhand.poses.sheathed.node],
+          ]);
+        } else {
+          await page.locator('#mode-editor').click();
+          await toggle(page);
+          page.once('dialog',dialog=>dialog.accept());
+          await saveCharacter(page,label);
+          assert.ok(await page.locator('#saved-look-install').isEnabled(),'Changed outfit must be installable');
+          await page.locator('#saved-look-install').click();
+          await expectSaved(page);
+          assert.match(await page.locator('#saved-look-status').textContent(),/0 \/ 0 visible/);
+          assert.equal(onlineRequests.filter(url=>url==='/weapon.glb').length,initialGearRequests,'Outfit metadata changes fetched verified bytes again');
+        }
+        expected=await readPreset(page,label);
+        assert.equal(expected.appearanceId,appearance.id);
+        assert.deepEqual(expected.outfit.items.mainHand,asset.item);
+        assert.equal(expected.outfit.weaponPositions.mainHand,exerciseRepair?'sheathed':'drawn');
+        if (exerciseRepair) assert.equal(expected.outfit.weaponPositions.offHand,'sheathed');
+        assert.deepEqual(expected.outfit.hiddenSlots,exerciseRepair?[]:['mainHand']);
+        assert.ok(expected.pose.time>0);
+        await hideOverlays(page);
+        await prepareStudio(page);
+        if (exerciseRepair) await toggle(page);
+        hidden=await capture();
+        await toggle(page);
+        shown=await capture();
+        assert.notDeepEqual(shown,hidden,'Expected visible sword pixels before restart');
+        // The installed look remains hidden while this live draft is visible.
+        return bytes.byteLength+(offhandBytes?.byteLength ?? 0);
+      },
+      async capture(page,capture,capturePhoto=button=>downloadStudioPng(page,button)) {
+        const saved=page.locator('#character-library');
+        await saved.selectOption({label});
+        await page.locator('#character-load').click();
+        await page.waitForFunction(()=>document.querySelector('#character-status').textContent==='Installed look restored offline.',
+          null,{timeout:180000});
+        await equipped(page);
+        assert.equal(await page.locator('#appearance').inputValue(),expected.appearanceId);
+        assert.equal(await visibility(page).getAttribute('aria-pressed'),String(!exerciseRepair));
+        await saveCharacter(page,'Restored look verification');
+        assert.deepEqual(await readPreset(page,'Restored look verification'),expected,'Appearance, exact equipment and frozen pose must survive restart');
+        await prepareStudio(page);
+        if (exerciseRepair) {
+          assert.deepEqual(await capture(),shown,'Both stored slots must render after restart');
+          await toggle(page);
+        }
+        const before=await capture();
+        assert.deepEqual(before,hidden,'Restored hidden-sword frame must match online pixels exactly');
+        const button=page.locator('#studio-shot');
+        const hiddenPng=await capturePhoto(button,[1920,1080]);
+        assert.deepEqual(await capture(),before,'Saving PNG changed the restored look');
+        await toggle(page);
+        const visible=await capture();
+        assert.deepEqual(visible,shown,'The cached hosted sword must restore its exact shown pixels');
+        const shownPng=await capturePhoto(button,[1920,1080]);
+        const [a,b]=await Promise.all([decodePhotoPixels(page,hiddenPng,128),decodePhotoPixels(page,shownPng,128)]);
+        assert.deepEqual(a.size,[1920,1080]);
+        assert.deepEqual(b.size,a.size);
+        const weaponPixels=b.pixels.filter((value,index)=>index%4!==3 && Math.abs(value-a.pixels[index])>16).length;
+        assert.ok(weaponPixels>30,'Decoded shown/hidden PNGs must contain visibly different sword pixels');
+        await toggle(page);
+        assert.deepEqual(await capture(),before,'Shown/hidden export changed the saved pose or camera');
+        if (exerciseRepair) await toggle(page);
+        return {size:a.size,item:expected.outfit.items.mainHand,appearance:expected.appearanceId,
+          choices:expected.customization,weaponPose:expected.outfit.weaponPositions.mainHand,hiddenSlots:expected.outfit.hiddenSlots,
+          pose:expected.pose,weaponChannelDifferences:weaponPixels,exactHidden:true,exactShown:true,
+          frameMethod:Buffer.isBuffer(before)?'screenshot':'webgl-digest',
+          onlineEquipmentRequests:onlineRequests.length,...(exerciseRepair ? {unchangedLookRepaired:true,failedReinstallPreserved:true,preservedMainHand:true,repairedOffHand:true} : {})};
+      }
+    };
+    return await verifyOfflineAppearance(race,body,viewport,{
+      equippedPhoto, equipmentProvider:host, equipmentCert:cert, assetsDir, launchApp,
+      afterProviderStop: async characterHost=>{
+        await stop();
+        await afterProviderStop?.(characterHost,host);
+      },
+    });
+  } finally {
+    await stop();
+    await fs.rm(temp,{recursive:true,force:true,maxRetries:5});
+  }
+}
+
+module.exports = { verifyOfflineAppearance, downloadStudioPng, decodePhotoPixels, verifyHostedSavedLook, readWebGlFrame };

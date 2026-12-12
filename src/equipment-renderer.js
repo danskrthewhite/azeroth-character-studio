@@ -13,6 +13,11 @@ export class EquipmentRenderer{
   if(record.object){record.object.removeFromParent();this.dispose(record.object);}
  }
  setCharacter(root,body){this.clear();this.root=root;this.body=body;root?.traverse(node=>{const list=this.nodes.get(node.name)??[];list.push(node);this.nodes.set(node.name,list);});this.apply();}
+ setIndex(index){
+  this.index=index;
+  for(const slot of this.active.keys())this.remove(slot);
+  this.apply();
+ }
  setOutfit(outfit){this.outfit=outfit;this.apply();}
  setSuppressed(value){this.suppressed=!!value;this.apply();}
  apply(){
@@ -39,7 +44,10 @@ export class EquipmentRenderer{
    const object=await this.load(record.asset,record.controller.signal);
    if(this.active.get(slot)!==record){this.dispose(object);return;}
    record.object=object;this.place(record);
-  }catch(error){if(this.active.get(slot)===record){record.error=error.message;}}
+  }catch(error){
+   if(this.active.get(slot)!==record)return;
+   record.error=error.message;
+  }
   this.report();
  }
  place(record){
@@ -62,6 +70,9 @@ export class EquipmentRenderer{
   const requested=EQUIPMENT_SLOTS.filter(s=>typeof this.outfit?.items?.[s]==='object'&&this.outfit.items[s]!==null).length;
   const ready=[...this.active.values()].filter(r=>r.object&&!r.error).length;
   const errors=[...this.active.values()].filter(r=>r.error).length;
-  this.onStatus({requested,ready,errors,available:this.active.size});
+  const visible = EQUIPMENT_SLOTS.filter(slot=>!this.suppressed && this.outfit?.items[slot] != null &&
+    !this.outfit.hiddenSlots?.includes(slot) && this.outfit.weaponPositions?.[slot] !== 'hidden').length;
+  const visibleReady = [...this.active.values()].filter(r=>r.object?.visible&&!r.error).length;
+  this.onStatus({requested,ready,errors,available:this.active.size,visible,visibleReady});
  }
 }

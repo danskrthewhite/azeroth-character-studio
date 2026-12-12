@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { fitPreviewRect } from './capture-config.js';
+import { drawingLimits, fitPreviewRect, previewBufferSize } from './capture-config.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 /** Owns the WebGL context, camera and lighting. No UI dependencies. */
@@ -7,7 +7,9 @@ export function createScene(stage) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 1000);
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const gl = renderer.getContext();
+  const limits = drawingLimits(gl);
+  renderer.setPixelRatio(1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.setClearColor(0, 0);
   stage.prepend(renderer.domElement);
@@ -24,7 +26,14 @@ export function createScene(stage) {
     const width = Math.max(1, stage.clientWidth);
     const height = Math.max(1, stage.clientHeight);
     const rect = compositionAspect ? fitPreviewRect(width,height,compositionAspect) : {width,height,left:0,top:0};
-    renderer.setSize(Math.max(1,Math.round(rect.width)),Math.max(1,Math.round(rect.height)),false);
+    let buffer = previewBufferSize(rect.width,rect.height,window.devicePixelRatio || 1,limits);
+    while (renderer.domElement.width !== buffer.width || renderer.domElement.height !== buffer.height ||
+           gl.drawingBufferWidth !== buffer.width || gl.drawingBufferHeight !== buffer.height) {
+      renderer.setSize(buffer.width,buffer.height,false);
+      if (gl.drawingBufferWidth === buffer.width && gl.drawingBufferHeight === buffer.height) break;
+      if (gl.isContextLost() || (buffer.width === 1 && buffer.height === 1)) break;
+      buffer = {width:Math.max(1,Math.floor(buffer.width/2)),height:Math.max(1,Math.floor(buffer.height/2))};
+    }
     Object.assign(renderer.domElement.style,{position:'absolute',left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px'});
     const guide = stage.querySelector('#composition-grid');
     if (guide) Object.assign(guide.style,{left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px'});
@@ -33,9 +42,19 @@ export function createScene(stage) {
   }
   const observer = new ResizeObserver(resize);
   observer.observe(stage);
+  window.addEventListener('resize',resize);
   resize();
 
   let defaultDistance = 5;
+  let fullViewNear = 0.01;
+  const raycaster = new THREE.Raycaster();
+  function updateProjection() {
+    const near = Math.max(0.00001,Math.min(fullViewNear,camera.position.distanceTo(controls.target)*0.02));
+    if (camera.near !== near) {
+      camera.near = near;
+      camera.updateProjectionMatrix();
+    }
+  }
   function settleControls() {
     // Flush pending gesture inertia before applying precise framing changes.
     const damping = controls.enableDamping;
@@ -59,15 +78,15 @@ export function createScene(stage) {
         / (2 * tangent) * 1.25 + size.z / 2;
       controls.target.copy(center);
       camera.position.copy(center).add(new THREE.Vector3(0, 0, distance));
-      camera.near = Math.max(0.001, distance / 1000);
+      fullViewNear = Math.max(0.001, distance / 1000);
       camera.far = Math.max(100, distance * 100);
       camera.updateProjectionMatrix();
     }
     defaultDistance = camera.position.distanceTo(controls.target);
-    controls.minDistance = Math.max(0.001, defaultDistance * 0.06);
+    controls.minDistance = Math.max(0.0001, defaultDistance * 0.001);
     controls.maxDistance = defaultDistance * 8;
     controls.update();
-    controls.saveState();
+    updateProjection();
   }
 
   function zoomBy(factor) {
@@ -76,23 +95,45 @@ export function createScene(stage) {
     const distance = THREE.MathUtils.clamp(offset.length() * factor, controls.minDistance, controls.maxDistance);
     camera.position.copy(controls.target).add(offset.setLength(distance));
     controls.update();
+    updateProjection();
   }
 
-  function moveVertical(direction) {
+  function focus(model, clientX, clientY) {
     settleControls();
-    // Translate the camera and its pivot together, leaving the pose and rotation untouched.
+    const rect = renderer.domElement.getBoundingClientRect();
+    const pointer = new THREE.Vector2((clientX-rect.left)/rect.width*2-1,1-(clientY-rect.top)/rect.height*2);
+    camera.updateMatrixWorld();
+    model.updateWorldMatrix(true,true);
+    raycaster.setFromCamera(pointer,camera);
+    const hit = raycaster.intersectObject(model,true).find(({object,face,point}) => {
+      if (!object.isMesh || point.clone().applyMatrix4(camera.matrixWorldInverse).z >= -camera.near) return false;
+      for (let node=object; node; node=node.parent) if (!node.visible) return false;
+      const material = Array.isArray(object.material) ? object.material[face.materialIndex] : object.material;
+      return material?.visible && material.opacity > 0;
+    });
+    if (!hit) return false;
+    controls.target.copy(hit.point);
+    controls.update();
+    updateProjection();
+    return true;
+  }
+
+  function panBy(horizontal, vertical) {
+    settleControls();
+    camera.updateMatrixWorld();
     const distance = camera.position.distanceTo(controls.target);
     const visibleHeight = 2 * distance * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    const delta = -direction * visibleHeight * 0.1;
-    camera.position.y += delta;
-    controls.target.y += delta;
+    const offset = new THREE.Vector3(horizontal * camera.aspect,vertical,0)
+      .applyQuaternion(camera.quaternion).multiplyScalar(visibleHeight * 0.05);
+    camera.position.add(offset);
+    controls.target.add(offset);
     controls.update();
   }
 
   let backdropTexture = null;
   frame();
   return {
-    scene, camera, renderer, controls, frame, zoomBy, moveVertical,
+    scene, camera, renderer, controls, limits, frame, zoomBy, panBy, focus, updateProjection,
     setCompositionAspect(aspect) { compositionAspect = aspect; resize(); },
     setDragMode(mode) {
       controls.mouseButtons.LEFT = mode === 'pan' ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
@@ -104,10 +145,9 @@ export function createScene(stage) {
       controls.autoRotate = rpm !== 0;
       controls.autoRotateSpeed = rpm;
     },
-    resetView() {
+    resetView(model) {
       controls.autoRotate = false;
-      settleControls();
-      controls.reset();
+      frame(model);
     },
     setBackground(color, transparent, texture = null) {
       if (backdropTexture !== texture) backdropTexture?.dispose();
@@ -118,6 +158,7 @@ export function createScene(stage) {
     dispose() {
       backdropTexture?.dispose();
       observer.disconnect();
+      window.removeEventListener('resize',resize);
       renderer.setAnimationLoop(null);
       controls.dispose();
       renderer.dispose();
