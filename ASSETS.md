@@ -138,10 +138,11 @@ character catalogs can be configured independently.
 ## Authentic playable customization probe
 
 Run **Asset extraction compatibility** on `feature/character-content-packs`
-to check Retail Human Type 1 and Forever High Order Skyborne Type 1. Pushes
-that change the probe also run the matrix. Each case declares its existing
-catalog key, product, native race and body. The pinned exporter checks those
-identities and records its source build and full native selections.
+to check Retail Human Type 1, Retail Blood Elf Type 1 and Type 2, and Forever
+High Order Skyborne Type 1. Pushes that change the probe also run the matrix.
+Each case declares its catalog key, product, native race and body type. The
+pinned exporter checks those identities and records its source build, selected
+native body ID and full native selections. A case can also pin the native body ID.
 
 Human verifies Skin Color, Hair Style and both selection orders. The workflow's
 `single_option` input limits the Human case to Skin Color. Skyborne verifies
@@ -155,7 +156,7 @@ For another verified alternative of the same option and build, append its native
 choice ID to the Skyborne matrix pack's `nativeChoices.additional` array:
 
 ```json
-{"build":"1.60.1.71309","optionId":9022,"primary":60818,"additional":[60819]}
+{"build":"1.60.1.71346","optionId":9022,"defaultChoice":60817,"primary":60818,"additional":[60819],"labels":{"60817":"Flipped","60818":"Swept","60819":"Falcon"}}
 ```
 
 The first alternate keeps `variant-1`. Additional IDs use
@@ -165,6 +166,23 @@ duplicates and the active default.
 
 Keep the generated GLBs, temporary catalog and rendered images in the isolated
 runner. Only diagnostic metadata and test results are uploaded.
+
+### Retail Blood Elf verified coverage
+
+Retail `wow` build `12.1.7.71423` verified native race 10 under
+`retail:blood-elf` in [asset probe run 49023805511](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49023805511).
+
+| Body | Native body | Hair Style option | Default | Verified alternate |
+| --- | ---: | ---: | --- | --- |
+| Male / Type 1 | 19 | 112 | Flipped 1649 | Swept 1650 |
+| Female / Type 2 | 20 | 121 | Ponytail 1781 | Parted Long 1782 |
+
+Both bodies produced distinct GLB digests and visibly distinct frames. Each
+restored exact default pixels in two editor passes. Male listed 21 Hair Style
+choices and Female listed 25. Verified coverage is the two listed styles per
+body. Other choices and combinations, Blood Elf equipment, and physical-device
+performance remain open. The probe packs and rendered images stay on the
+isolated runner. The shipped manifests require an authorized content provider.
 
 ## Authentic Skyborne weapon probe
 
