@@ -103,8 +103,12 @@ const export_playable = async (job, result) => {
   const bodies = uniqueBodies.filter(b => requestedBody === 'all' || b.label === requestedBody);
   if (!bodies.length) throw new Error('Requested body unavailable: ' + requestedBody);
   log(targetRace.name + ' bodies:', JSON.stringify(bodies));
-  if (pack && (bodies.length !== 1 || bodies[0].id !== pack.nativeBody)) {
-    throw new Error('Export body does not match requested native body '+pack.nativeBody);
+  if (pack) {
+    const bodyId = bodies[0].id;
+    if (bodies.length !== 1 || !Number.isSafeInteger(bodyId) || bodyId <= 0 ||
+        (!pack.discoverNativeBody && bodyId !== pack.nativeBody)) {
+      throw new Error('Export body does not match requested native body '+pack.nativeBody);
+    }
   }
   const ctx = make_ctx(modules.tab_characters);
   for (const body of bodies) {

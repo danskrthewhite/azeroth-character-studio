@@ -28,7 +28,7 @@ jobs:
         include: >-
           ${{ fromJSON(
             inputs.skyborne_weapon && '[{"batch":"skyborne-weapon","races":"95","body":"Type 1","product":"wowf","option":"Hair Style","weapon":true}]'
-            || github.ref_name == 'feature/character-content-packs' && '[{"batch":"blood-elf-male","races":"10","body":"Type 1","product":"wow","option":"Hair Style","pack":{"id":"retail:blood-elf","source":"retail","name":"Blood Elf","nativeBody":19,"bodyId":"male","bodyName":"Male"}},{"batch":"skyborne-weapon","races":"95","body":"Type 1","product":"wowf","option":"Hair Style","weapon":true},{"batch":"human-skin","races":"1","body":"Type 1","product":"wow","option":"Skin Color","secondOption":"Hair Style","pack":{"id":"retail:human","source":"retail","name":"Human","nativeBody":1,"bodyId":"male","bodyName":"Male"}},{"batch":"skyborne-hair","races":"95","body":"Type 1","product":"wowf","option":"Hair Style","pack":{"id":"forever:skyborne","source":"forever","name":"High Order Skyborne","nativeBody":218,"bodyId":"male","bodyName":"Male","nativeChoices":{"build":"1.60.1.71346","optionId":9022,"defaultChoice":60817,"primary":60818,"additional":[60819],"labels":{"60817":"Flipped","60818":"Swept","60819":"Falcon"}}}}]'
+            || github.ref_name == 'feature/character-content-packs' && '[{"batch":"blood-elf-male","races":"10","body":"Type 1","product":"wow","option":"Hair Style","pack":{"id":"retail:blood-elf","source":"retail","name":"Blood Elf","nativeBody":19,"bodyId":"male","bodyName":"Male","requireAlternate":true}},{"batch":"blood-elf-female","races":"10","body":"Type 2","product":"wow","option":"Hair Style","pack":{"id":"retail:blood-elf","source":"retail","name":"Blood Elf","discoverNativeBody":true,"bodyId":"female","bodyName":"Female","requireAlternate":true}},{"batch":"skyborne-weapon","races":"95","body":"Type 1","product":"wowf","option":"Hair Style","weapon":true},{"batch":"human-skin","races":"1","body":"Type 1","product":"wow","option":"Skin Color","secondOption":"Hair Style","pack":{"id":"retail:human","source":"retail","name":"Human","nativeBody":1,"bodyId":"male","bodyName":"Male"}},{"batch":"skyborne-hair","races":"95","body":"Type 1","product":"wowf","option":"Hair Style","pack":{"id":"forever:skyborne","source":"forever","name":"High Order Skyborne","nativeBody":218,"bodyId":"male","bodyName":"Male","nativeChoices":{"build":"1.60.1.71346","optionId":9022,"defaultChoice":60817,"primary":60818,"additional":[60819],"labels":{"60817":"Flipped","60818":"Swept","60819":"Falcon"}}}}]'
             || '[{"batch":"mechagnome-female","races":"37","body":"Type 2","product":"wow"},{"batch":"skyborne-windshaper","races":"96","body":"all","product":"wowf"}]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 110
@@ -327,8 +327,11 @@ jobs:
                   raise SystemExit('Expected one native body')
               native = metadata[0]
               product = os.environ['ACS_PRODUCT']
+              native_body = native['body'] if identity.get('discoverNativeBody') else identity['nativeBody']
+              if type(native_body) is not int or native_body <= 0:
+                  raise SystemExit('Missing native body ID')
               if (native['product'], native['race'], native['body'], native['label']) != (
-                    product, int(os.environ['ACS_RACE_BATCH']), identity['nativeBody'], os.environ['ACS_BODY']):
+                    product, int(os.environ['ACS_RACE_BATCH']), native_body, os.environ['ACS_BODY']):
                   raise SystemExit('Export does not match the requested product, race and body')
               if not native['sourceBuild'] or identity['source'] != {'wow':'retail','wowf':'forever'}[product]:
                   raise SystemExit('Missing build or mismatched catalog source')
@@ -341,6 +344,8 @@ jobs:
                   raise SystemExit('Unexpected native customization metadata')
               exports = native['exports']
               ids = {record['id'] for record in exports}
+              if identity.get('requireAlternate') and (fixed or 'variant-1' not in ids):
+                  raise SystemExit('Required native alternate could not be exported')
               reported_ids = ids | {record['id'] for record in native['unavailable']}
               expected_ids = {'default'} if fixed else {'default', 'variant-1'}
               if len(targets) == 2:
