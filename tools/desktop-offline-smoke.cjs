@@ -5,7 +5,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { _electron } = require('playwright');
-const {verifyOfflineAppearance,verifyHostedSavedLook} = require('./appearance-offline.cjs');
+const {verifyOfflineAppearance,verifyHostedSavedLook,readWebGlFrame} = require('./appearance-offline.cjs');
 
 async function run() {
   const [, , option, binary, ...extra] = process.argv;
@@ -71,7 +71,7 @@ async function run() {
       const readUrls = () => urls ??= fs.readFile(netLog,'utf8').then(json=>JSON.parse(json).events
         .map(event=>event.params?.url).filter(value=>typeof value==='string'));
       return {
-        page, desktop, capturePhoto, pid:electron.process().pid,
+        page, desktop, capturePhoto, equippedFrame:readWebGlFrame, pid:electron.process().pid,
         close:()=>electron.close(),
         providerRequests: async url => (await readUrls()).filter(value=>value.startsWith(url+'/')),
         glbRequests: async () => (await readUrls()).filter(value=>/\.glb(?:$|\?)/.test(value)),

@@ -16,11 +16,29 @@ async function captureFrame(session, canvas = session.page.locator('#stage canva
   return session.capture ? session.capture(canvas) : canvas.screenshot();
 }
 
+function readWebGlFrame(canvas) {
+  return canvas.evaluate(async element => {
+    // Read the same drawing buffer submitted by the app's animation loop,
+    // before Android composites the WebView and its transient UI surfaces.
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const gl = element.getContext('webgl2');
+    const {drawingBufferWidth:width,drawingBufferHeight:height} = gl;
+    const pixels = new Uint8Array(width*height*4);
+    gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256',pixels));
+    let redPixels = 0;
+    for (let i=0;i<pixels.length;i+=4) {
+      if (pixels[i+3] && pixels[i] > 45 && pixels[i] > Math.max(pixels[i+1],pixels[i+2])*2) redPixels++;
+    }
+    return {width,height,redPixels,sha256:Array.from(digest,byte=>byte.toString(16).padStart(2,'0')).join('')};
+  });
+}
+
 async function captureEquippedFrame(session) {
   // Native runners can inspect the WebGL pixels even when Android overlays
   // temporarily replace the WebView in the compositor's accessibility tree.
-  if (session.frameDigest) return session.frameDigest(session.page.locator('#stage canvas'));
-  return captureFrame(session);
+  const readFrame = session.equippedFrame ?? session.frameDigest;
+  return readFrame ? readFrame(session.page.locator('#stage canvas')) : captureFrame(session);
 }
 
 async function downloadStudioPng(page,button) {
@@ -681,6 +699,7 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         return {size:a.size,item:expected.outfit.items.mainHand,appearance:expected.appearanceId,
           choices:expected.customization,weaponPose:expected.outfit.weaponPositions.mainHand,hiddenSlots:expected.outfit.hiddenSlots,
           pose:expected.pose,weaponChannelDifferences:weaponPixels,exactHidden:true,exactShown:true,
+          frameMethod:Buffer.isBuffer(before)?'screenshot':'webgl-digest',
           onlineEquipmentRequests:onlineRequests.length,...(exerciseRepair ? {unchangedLookRepaired:true,failedReinstallPreserved:true} : {})};
       }
     };
@@ -697,4 +716,4 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
   }
 }
 
-module.exports = { verifyOfflineAppearance, downloadStudioPng, decodePhotoPixels, verifyHostedSavedLook };
+module.exports = { verifyOfflineAppearance, downloadStudioPng, decodePhotoPixels, verifyHostedSavedLook, readWebGlFrame };
