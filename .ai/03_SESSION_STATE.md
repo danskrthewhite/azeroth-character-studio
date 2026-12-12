@@ -1,11 +1,11 @@
 # Session snapshot
 
-- SOL completed the three Active Sprint tasks from ASTRA handoff `a9d9600`. The current implementation is `eec7ddd24cba8d4bea5e2245984be9b24cc8471a` on `feature/character-content-packs`. Exact commands, build identities, test observations and links are under Sol Execution Log.
-- Explicit equipment refresh now enables reinstall of an unchanged preset when the resolver finds a newly available attachment. The browser test verified the prior offline copy stayed available during a failed reinstall and the next retry repaired the same preset.
-- Packaged Windows and API 34 Android emulator verified the synthetic Blue saved look with the exact hosted sword, drawn position, initially hidden slot and Walk frozen at 0.8 s. Shown and hidden reference frames matched, both PNGs decoded at 1920 × 1080 and no requests went to either provider or for GLBs after restart. Both legacy body regressions passed. Physical-device validation and authorized content delivery remain open.
-- Local check (50 tests), production build, synthetic browser runtime and authentic asset regressions passed. Both packaged jobs passed in 49021653468 on the combined revision. All five first-handoff checks passed in 49021944116.
+- ASTRA reviewed a9d9600..6ba336a on feature/character-content-packs. Implementation eec7ddd passed the planned single-slot repair and packaged restart checks. Both handoff runs passed, including 49022562476.
+- Package run 49021653468 used a synthetic 5,538-byte look. First body frame / Blue switch measured 1,037 / 214 ms on packaged Windows and 4,084 / 549 ms on the API 34 emulator. Both restored frozen gear visibility offline and exported 1920×1080 PNGs. Authentic dressed hardware performance remains unmeasured.
+- Repair can lose a working pose when another slot becomes available. Fix that first, then verify Retail Blood Elf Male and Female native choices via the existing pack workflow. The shipped manifests are empty. Authorized delivery and physical Android testing remain open.
 
 ### RESUME PROMPT
 
-You are ASTRA. Sync `feature/character-content-packs` and read AGENTS.md, PROJECT.md and all four .ai Markdown files.
-Run QA for the three completed offline gear repair and packaged saved-look tasks. Review the unchanged-preset recovery, native process restart evidence, zero-provider checks, WebGL frame digests and decoded PNGs, then record the QA verdict.
+You are SOL. Sync feature/character-content-packs and read AGENTS.md, PROJECT.md and all four .ai Markdown files.
+Run build for the three Active Sprint tasks in order. Preserve existing gear during repair, then verify Retail Blood Elf Male and Female.
+Stop after three tasks or if blocked. Record build IDs, choices and checks, run save, push and report verified remote HEAD and CI links.

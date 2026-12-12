@@ -2,7 +2,7 @@
 
 Product acceptance follows the dressing-room flow in PROJECT.md, from live customization and gear changes through saved looks and image export.
 
-Current product priority: repair incomplete offline looks and verify dressed restart in the Windows app and Android APK. PROJECT.md records the dressing and photo acceptance flow.
+Current product priority: preserve equipped slots during repairs and verify both Retail Blood Elf bodies through the existing content pipeline. PROJECT.md records the dressing and photo acceptance flow.
 
 ## Completed features on the audited PR branch
 
@@ -12,8 +12,15 @@ Current product priority: repair incomplete offline looks and verify dressed res
 - [x] Camera and backdrop controls, animation playback and scrubbing, material atlas playback, freeze, PNG capture and showcase recording support.
 - [x] Local character preset validation and storage helpers. NPC Studio browsing, animation and PNG capture are present on PR #10.
 - [x] Automated component and browser checks. Project records prior Android and Windows prototype builds.
+- [x] Single-slot repair after catalog refresh and offline dressed restart with PNG export on packaged Windows and emulated Android (synthetic).
 
-## Active Sprint — repair saved gear and verify packaged offline looks
+## Active Sprint — protect multi-slot looks and verify Retail Blood Elves
+
+1. [ ] In src/main.js and src/equipment-assets.js make unchanged-preset repair preserve each already stored exact mapping and pose when another slot becomes available. Resolve only the saved slots, avoiding a full catalog copy on each UI sync. In test/equipment-renderer.test.js reproduce a stored sheathed main hand, refreshed drawn-only main hand and newly available sheathed off hand. Assert both survive repair. Verify failed retry and offline restore with `npm run check && npm run build` and the prepared `ACS_LOOK_FIXTURE=1 node tools/appearance-smoke.cjs` workflow step.
+2. [ ] In .github/workflows/asset-probe.yml add a Retail Blood Elf Male case using the existing playable pack and tools/asset-probe/playable-runner.js. Revalidate wow race 10 Type 1 (prior body 19), retail:blood-elf / male and a native Hair Style alternate. Record current build, verified choice IDs, distinct rendered frames and exact reset. Run `node --test test/playable-probe.test.js` and the asset-probe workflow's `node tools/asset-probe/render-smoke.cjs` against the generated catalog.
+3. [ ] In .github/workflows/asset-probe.yml verify the corresponding Female case (Type 2, retail:blood-elf / female). Derive its body and choice IDs from current Retail records. Reuse the same matrix and renderer checks. Document verified coverage and gaps in ASSETS.md. Run `npm run check && npm run build` and verify both Blood Elf cases plus Human and Skyborne regressions in Asset extraction compatibility. Keep exports runner-local. Count only observed working options.
+
+## Previous sprint — repair saved gear and verify packaged offline looks
 
 1. [x] In src/main.js and tools/appearance-offline.cjs allow an unchanged installed preset to be reinstalled after explicit equipment refresh makes a missing attachment available. Keep offline restore available before refresh and after a failed reinstall. Use the existing install path. Exercise missing → available → install → offline restore through the UI without renaming or resaving. Run `npm run check && npm run build` and the hosted fixture step in .github/workflows/appearance-runtime.yml (`ACS_LOOK_FIXTURE=1 node tools/appearance-smoke.cjs` with its prepared preview).
 2. [x] In tools/desktop-offline-smoke.cjs extend the packaged Windows regression with a synthetic saved look using distinct character and equipment providers. Reuse fixture/assertion code from tools/appearance-offline.cjs where practical. From process restart with both hosts stopped, verify zero provider/GLB attempts, frozen pose and visible/hidden sword output. Keep the existing body regression. Verify on Windows with `node tools/desktop-offline-smoke.cjs --executable "release/Azeroth Character Studio-win32-x64/Azeroth Character Studio.exe"` after packaging.
@@ -414,6 +421,6 @@ The [second Android attempt](https://github.com/danskrthewhite/azeroth-character
 
 ## Astra QA Verdict
 
-PASS for the tested two-provider offline restore on implementation 899d478, handoff 4333691. Reviewed e6f9aee..4333691. The installer verifies bytes before replacing metadata and the restore uses the installed attachment index. Authentic job 148920615791 restored Skyborne with the Retail sword, matched online shown/hidden frames and decoded both 1920×1080 PNGs with zero character, equipment or GLB requests after restart. All three authentic jobs (48478710454), both legacy package jobs (48478710490) and five handoff checks (48482609040) passed. ASTRA independently ran 49 Node tests, eight Python tests, smoke syntax and the production build.
+PASS for the three scoped tasks on eec7ddd, handoff 6ba336a. Browser run 49021653350 verified unchanged-preset repair and recovery after HTTP 404. Package run 49021653468 verified new processes, frozen Walk at 0.8 s, exact shown/hidden WebGL frames, two decoded 1920×1080 PNGs per platform and zero observed provider/GLB requests. Both handoff runs 49021944116 and 49022562476 passed all five jobs each. ASTRA reran 50 Node tests, eight Python tests, smoke syntax and production build. Native tests used synthetic assets. Windows logged startup URLs. Android monitored both host ports before launch and WebView requests after attachment.
 
-Open editor finding from source review: syncSavedLook and the install click handler treat preset equality as sufficient to disable reinstall. A saved look with an unavailable slot can remain incomplete after its provider publishes the attachment. Task 1 covers this recovery. The existing resolver and cache suffice. Keep package-specific launch logic separate and reuse the offline assertions across runners.
+Follow-up defect reproduced with the editor eligibility and snapshot functions: a refreshed drawn-only mapping replaces the installed sheathed main hand when the off hand becomes available. Repair is enabled but the main hand changes from stored to unsupported pose. Fix this before expanding coverage. Reuse the shared frame reader and playable pack workflow. Current bundled manifests contain zero characters, equipment entries and item sources.
