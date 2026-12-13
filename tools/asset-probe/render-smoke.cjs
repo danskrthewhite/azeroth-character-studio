@@ -212,6 +212,44 @@ async function verifySavedSwitches(browser, race, result, profile, baseline = fa
       evidence.exactAlternate = true;
       if (profile && index%2 === 1) result.retained.push(await retainedResources(page,cdp));
     }
+    if (profile && !baseline) {
+      // The parked Male scene must not bypass a missing verified response.
+      const [other,current] = saved;
+      const library = page.locator('#character-library');
+      await library.selectOption({label:other.name});
+      await restore.evaluate(async button => {
+        const fetch = window.fetch;
+        const match = Cache.prototype.match;
+        try {
+          Cache.prototype.match = async () => undefined;
+          window.fetch = async () => new Response(null,{status:503});
+          await button.onclick();
+        } finally {
+          window.fetch = fetch;
+          Cache.prototype.match = match;
+        }
+      });
+      assert.match(await page.locator('#character-status').textContent(),/Saved model unavailable.*503/);
+      await requireMatch(current.alternateFrame,await capture(current.alternateFrame.camera),current.body,'failed switch');
+      // Release a genuine SHA result only after the superseding restore settles.
+      await restore.evaluate(button => {
+        const digest = crypto.subtle.digest.bind(crypto.subtle);
+        crypto.subtle.digest = async (...args) => {
+          delete crypto.subtle.digest;
+          const hash = await digest(...args);
+          await new Promise(resolve => { window.releaseHash = resolve; });
+          return hash;
+        };
+        window.pendingRestore = button.onclick();
+      });
+      await page.waitForFunction(() => window.releaseHash !== undefined);
+      await library.selectOption({label:current.name});
+      await restore.evaluate(button => button.onclick());
+      await page.evaluate(() => { window.releaseHash(); return window.pendingRestore; });
+      await waitForAppearance(current.body,current.alternate);
+      await requireMatch(current.alternateFrame,await capture(current.alternateFrame.camera),current.body,'late cancelled switch');
+      result.failedAndCancelled = true;
+    }
     // Reset each body outside the timed sequence so loading defaults cannot
     // displace one of the two alternates before the last measured switch.
     for (const {body,original,name,clip,defaultFrame} of [...saved].reverse()) {
