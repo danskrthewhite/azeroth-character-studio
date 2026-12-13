@@ -29,6 +29,26 @@ jobs:
           ${{ fromJSON(
             inputs.skyborne_weapon && '[{"batch":"skyborne-weapon","races":"95","body":"Type 1","product":"wowf","option":"Hair Style","weapon":true}]'
             || github.ref_name == 'feature/character-content-packs' && '[
+              {"batch":"orc","races":"2","body":"all","product":"wow","option":"Hair Style",
+               "pack":{"id":"retail:orc","source":"retail","name":"Orc","bodies":[
+                 {"label":"Type 1","nativeBody":3,"bodyId":"male","bodyName":"Male","requireAlternate":true,"nativeOptionId":21},
+                 {"label":"Type 2","nativeBody":4,"bodyId":"female","bodyName":"Female","requireAlternate":true,"nativeOptionId":27}
+               ]}},
+              {"batch":"undead","races":"5","body":"all","product":"wow","option":"Hair Style",
+               "pack":{"id":"retail:undead","source":"retail","name":"Undead","bodies":[
+                 {"label":"Type 1","nativeBody":9,"bodyId":"male","bodyName":"Male","requireAlternate":true,"nativeOptionId":60},
+                 {"label":"Type 2","nativeBody":10,"bodyId":"female","bodyName":"Female","requireAlternate":true,"nativeOptionId":65}
+               ]}},
+              {"batch":"dwarf","races":"3","body":"all","product":"wow","option":"Hair Style",
+               "pack":{"id":"retail:dwarf","source":"retail","name":"Dwarf","bodies":[
+                 {"label":"Type 1","nativeBody":5,"bodyId":"male","bodyName":"Male","requireAlternate":true,"nativeOptionId":32},
+                 {"label":"Type 2","nativeBody":6,"bodyId":"female","bodyName":"Female","requireAlternate":true,"nativeOptionId":37}
+               ]}},
+              {"batch":"gnome","races":"7","body":"all","product":"wow","option":"Hair Style",
+               "pack":{"id":"retail:gnome","source":"retail","name":"Gnome","bodies":[
+                 {"label":"Type 1","nativeBody":13,"bodyId":"male","bodyName":"Male","requireAlternate":true,"nativeOptionId":82},
+                 {"label":"Type 2","nativeBody":14,"bodyId":"female","bodyName":"Female","requireAlternate":true,"nativeOptionId":87}
+               ]}},
               {"batch":"draenei","races":"11","body":"all","product":"wow","option":"Hair Style",
                "pack":{"id":"retail:draenei","source":"retail","name":"Draenei","bodies":[
                  {"label":"Type 1","nativeBody":21,"bodyId":"male","bodyName":"Male","requireAlternate":true,"nativeOptionId":130},
