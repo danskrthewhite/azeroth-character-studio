@@ -44,7 +44,7 @@ async function compareCustomizationPixels(page, baseline, restored) {
   },[baseline.toString('base64'),restored.toString('base64')]);
 }
 
-async function verifyBloodElfSavedSwitches(browser, race) {
+async function verifyBloodElfSavedSwitches(browser, race, result) {
   const page = await browser.newPage({viewport:{width:1200,height:800}});
   const modelRequests = [];
   page.on('request', request => {
@@ -60,7 +60,17 @@ async function verifyBloodElfSavedSwitches(browser, race) {
   const capture = async () => {
     await page.locator('#view-reset').evaluate(button => button.click());
     await settle();
-    return canvas.screenshot();
+    const pixels = await canvas.screenshot();
+    return {pixels,state:await customizationFrameState(page)};
+  };
+  const requireMatch = async (before, after, body, stage) => {
+    if (before.pixels.equals(after.pixels)) return;
+    const {bones:beforeBones,...baseline} = before.state;
+    const {bones:afterBones,...restored} = after.state;
+    result.firstMismatch = {body:body.id,stage,baseline,restored,
+      bonesEqual:beforeBones.length === afterBones.length && beforeBones.every((bone,index) => bone === afterBones[index]),
+      pixels:await compareCustomizationPixels(page,before.pixels,after.pixels)};
+    throw new Error(body.id+' '+stage+' did not restore exact pixels');
   };
   const waitForAppearance = async (body, appearance) => {
     const modelName = race.name+' · '+body.name+' · '+appearance.name+' · ';
@@ -120,7 +130,9 @@ async function verifyBloodElfSavedSwitches(browser, race) {
     assert.deepEqual(saved.map(({body}) => body.id),['male','female']);
     const warmRequestCount = modelRequests.length;
     const restore = page.locator('#character-load');
-    const timings = [];
+    const timings = result.timings = [];
+    result.sourceBuild = saved[0].body.customization.sourceBuild;
+    result.race = saved[0].body.customization.race;
     for (const {body,original,alternate,name,clip,time,defaultFrame,alternateFrame,target} of [...saved,...saved]) {
       await page.locator('#character-library').selectOption({label:name});
       await restore.evaluate(button => button.addEventListener('click',() => {
@@ -135,17 +147,17 @@ async function verifyBloodElfSavedSwitches(browser, race) {
       await waitForAppearance(body,alternate);
       assert.equal(await clipInput.locator('option:checked').textContent(),clip);
       assert.equal(await page.evaluate(() => window.readCustomizationProbe().player.time),time);
-      assert.ok(alternateFrame.equals(await capture()),body.id+' saved alternate did not restore exact pixels');
+      await requireMatch(alternateFrame,await capture(),body,'saved alternate');
       await page.locator('#native-reset').evaluate(button => button.click());
       await waitForAppearance(body,original);
       await clipInput.selectOption({label:clip});
-      assert.ok(defaultFrame.equals(await capture()),body.id+' native default did not restore exact pixels');
+      await requireMatch(defaultFrame,await capture(),body,'native default');
       timings.push({body:body.id,nativeBody:body.customization.body,option:target.optionID,
         choice:target.alternate,clip,time,displayMs:Math.round(displayedAt-startedAt),exactAlternate:true,exactReset:true});
     }
     const warmModelRequests = modelRequests.length-warmRequestCount;
     assert.equal(warmModelRequests,0,'Warm restores must serve the verified models from cache');
-    return {sourceBuild:saved[0].body.customization.sourceBuild,race:saved[0].body.customization.race,timings,warmModelRequests};
+    result.warmModelRequests = warmModelRequests;
   } finally {
     await page.close();
   }
@@ -822,7 +834,7 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
     }
     if (report.errors.length || !report.models.length) throw new Error('Rendering smoke test failed');
     const bloodElf = manifest.races.find(race => race.id === 'retail:blood-elf' && race.bodies.length === 2);
-    if (bloodElf) report.bloodElfSavedSwitches = await verifyBloodElfSavedSwitches(browser,bloodElf);
+    if (bloodElf) await verifyBloodElfSavedSwitches(browser,bloodElf,report.bloodElfSavedSwitches = {});
     const skyborne = manifest.races.find(race => race.id === 'forever:skyborne');
     if (weaponEvidence && skyborne) {
       await browser.close();
