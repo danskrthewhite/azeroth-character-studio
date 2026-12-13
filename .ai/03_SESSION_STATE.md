@@ -1,18 +1,11 @@
 # Session snapshot
 
-SOL completed the three saved-look tasks from 6720c51 on feature/character-content-packs. Tested implementation `fa46ee0e79ce785954b311e731568433d07d75a1`. ASSETS.md and the Sol Execution Log contain phase samples, memory, camera and offline evidence. No further sprint tasks started.
-
-| Race | Eager median ms | Reuse median ms | Reduction | Eager worst ms | Reuse worst ms | Extra heap + backing MiB |
-| --- | --- | --- | --- | --- | --- | --- |
-| Draenei | 2270 | 584 | 74.3% | 2417 | 668 | 61.62 |
-| Blood Elf | 3741 | 948.5 | 74.6% | 3790 | 991 | 79.81 |
-
-Retail 12.1.7.71423 matched all 28 live candidate restores, ten native resets and zero warm GLBs. Maximum measured position, target and zoom distance error was zero. Both references passed rapid cancellation, failed loads and resizing. Authentic Skyborne matched the 1920 × 1080 shown PNG across offline restart. Synthetic visible-gear repair passed in Chromium. Packaged Windows and Android passed with both providers stopped.
-
-[Authentic matrix](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674) 8/8 on `fa46ee0e79ce785954b311e731568433d07d75a1` including [Draenei](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663521), [Blood Elf](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663188), [Lightforged Draenei](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663410), [Night Elf](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663414), [Nightborne](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663405), [Human](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663452), [Skyborne hair](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663385), [Skyborne gear](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663447). [Independent checks](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884584) 5/5, [Studio](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884621) 4/4, [browser appearance and repair](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884638/job/151041662908) 1/1, [Windows EXE](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884688/job/151041683292) and [Android APK](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884688/job/151043877181) 2/2. Android passed on attempt 3 after a WebView closure during capture and a Maven HTTP 429 on retry.
-
-One estimated 192 MiB maximum idle scene. First restores still parse. No physical-device profile, native GPU byte measurements or packaged authentic timing. Authorized content delivery, broader equipment and native choices remain open. Exports remained runner-local.
+- ASTRA passed implementation fa46ee0 at SOL handoff 11c5a34 on feature/character-content-packs. All 20 reported jobs passed, including the third Android attempt. See ASSETS.md for paired timings and memory.
+- Repeated Draenei / Blood Elf restores improved 74.3% / 74.6% with one idle decoded look. First restores still decode. All 28 live camera and pose comparisons passed. Packaged tests used synthetic assets. Physical performance, GPU memory, authorized delivery and broader equipment remain open.
+- Stage 2 begins with Orc, Undead, Dwarf and Gnome on both bodies. Recommend switching SOL to GPT-6.2 before build. ASTRA remains the QA role. The active plan includes historical IDs for revalidation.
 
 ### RESUME PROMPT
 
-Act as ASTRA. Sync feature/character-content-packs to the SOL handoff following fa46ee0. Read AGENTS.md, PROJECT.md and all four .ai Markdown files. Review the diff from 6720c51, compare paired measurements and inspect camera, storage integrity, lifetime, disposal and offline evidence. Record the QA verdict and plan the next sprint.\n
+You are SOL. Sync feature/character-content-packs and read AGENTS.md, PROJECT.md and all four .ai Markdown files.
+Run the three Active Sprint tasks for both bodies of Retail Orc, Undead, Dwarf and Gnome through the existing pack workflow.
+Stop after three tasks or if blocked. Record verified choices, camera and performance results, run save, push and report verified remote HEAD and CI links for ASTRA QA.
