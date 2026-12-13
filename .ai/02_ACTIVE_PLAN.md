@@ -600,6 +600,15 @@ Local `npm run check` passed 54/54. `npm run build` passed with a chunk-size war
 
 Android API 34 installed APK SHA-256 `2ee1a93e6a2985a4fe67d37c1d88e27023868f53f466fb212dd36b06190cb18a`. Three tasks complete. Reviewed below.
 
+### Retail Orc, Undead, Dwarf and Gnome — blocked — 2026-12-13
+
+SOL synced and tested ASTRA handoff `401ca025419b6bf713f92068fc6f220467c254e8`. Read AGENTS.md, PROJECT.md and all four .ai files.
+
+- Task 1: blocked before extending the extraction matrix. No authorized pre-exported character pack for the eight requested bodies was supplied. New proprietary model exports were not generated. The existing shared body resolver passed both local tests in `node --test test/playable-probe.test.js`.
+- Baseline checks: `npm run check` passed 54/54 and `npm run build` passed (existing bundle size warning). These establish shared application health only.
+- Tasks 2 and 3 remain pending in order. Current native choices, distinct model digests, unexported counts, actual camera error and switch timings for Orc, Undead, Dwarf and Gnome were not measured. Historical race/body/option IDs in the active plan are still awaiting revalidation. No new extraction CI was triggered. No application or workflow code changed.
+- Resume using supplied authorized character packs and corresponding verified metadata, or agree on synthetic/original fixture coverage separately. Keep all three acceptance tasks unchecked until their required evidence exists. Documentation-only handoff for ASTRA QA follows.
+
 ## Astra QA Verdict
 
 PASS on fa46ee0, handoff 11c5a34. Reviewed 6720c51..11c5a34. The editor rechecks model bytes before taking one detached scene by digest. It releases gear and mixer state before parking, skips effect-bearing models and evicts on mismatch or backgrounding. The 192 MiB admission ceiling is an estimate. On paired SwiftShader runs, repeated Draenei restores fell from 2,270 to 584 ms (+61.62 MiB retained) and Blood Elf from 3,741 to 948.5 ms (+79.81 MiB). First restores still parse. Resource counts held steady over four cycles. Device and GPU memory remain unmeasured.
