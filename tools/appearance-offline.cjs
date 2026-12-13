@@ -698,10 +698,18 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
       async capture(page,capture,capturePhoto=button=>downloadStudioPng(page,button)) {
         const saved=page.locator('#character-library');
         await saved.selectOption({label});
+        await page.locator('#character-load').evaluate(button => {
+          button.addEventListener('click',() => {
+            window.lookRestoreStart = performance.now();
+          },{once:true,capture:true});
+        });
         await page.locator('#character-load').click();
         await page.waitForFunction(()=>document.querySelector('#character-status').textContent==='Installed look restored offline.',
           null,{timeout:180000});
         await equipped(page);
+        const equippedFrameMs = await page.evaluate(() => new Promise(resolve =>
+          requestAnimationFrame(() => requestAnimationFrame(() =>
+            resolve(Math.round(performance.now()-window.lookRestoreStart))))));
         assert.equal(await page.locator('#appearance').inputValue(),expected.appearanceId);
         assert.equal(await visibility(page).getAttribute('aria-pressed'),String(!exerciseRepair));
         await saveCharacter(page,'Restored look verification');
@@ -730,7 +738,7 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         if (exerciseRepair) await toggle(page);
         return {size:a.size,item:expected.outfit.items.mainHand,appearance:expected.appearanceId,
           choices:expected.customization,weaponPose:expected.outfit.weaponPositions.mainHand,hiddenSlots:expected.outfit.hiddenSlots,
-          pose:expected.pose,weaponChannelDifferences:weaponPixels,exactHidden:true,exactShown:true,
+          pose:expected.pose,equippedFrameMs,weaponChannelDifferences:weaponPixels,exactHidden:true,exactShown:true,
           frameMethod:Buffer.isBuffer(before)?'screenshot':'webgl-digest',
           onlineEquipmentRequests:onlineRequests.length,...(exerciseRepair ? {unchangedLookRepaired:true,failedReinstallPreserved:true,preservedMainHand:true,repairedOffHand:true} : {})};
       }
