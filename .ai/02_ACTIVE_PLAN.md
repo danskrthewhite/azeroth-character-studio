@@ -16,9 +16,9 @@ Current product priority: test both bodies of Draenei, Lightforged Draenei, Nigh
 
 ## Active Sprint — four requested Retail races, eight bodies
 
-1. [ ] Generalize the Blood Elf saved-switch check in tools/asset-probe/render-smoke.cjs for any declared two-body playable pack. Derive preset names and report keys from race identity. Preserve Blood Elf coverage. Record actual editor camera position and target before fixed-camera comparisons, elapsed restore times and warm GLB requests. Reuse tools/asset-probe/playable-runner.js and test/playable-probe.test.js. Run `node --check tools/asset-probe/render-smoke.cjs` and `node --test test/playable-probe.test.js`.
-2. [ ] In .github/workflows/asset-probe.yml add four independent Retail wow cases using one pack per race, each with Male Type 1 and Female Type 2. Use the existing matrix and assembler, keep fail-fast off. Revalidate the IDs below against the active client, export a default and a verified native Hair Style alternate per body and check distinct digests. Record any unavailable choice explicitly. Run `npm run check && npm run build` and the Asset extraction compatibility workflow. Keep all models and images runner-local.
-3. [ ] Verify all eight bodies with `node tools/asset-probe/render-smoke.cjs` in the workflow preview. Require visible native changes, animation playback, exact resets and Male → Female → Male → Female saves with correct pose, selections and zero warm model requests for each race. Record coverage, timings, camera movement, build and job links in ASSETS.md and the execution log. Preserve Human, Blood Elf and Skyborne regressions. Report individual failures and partial coverage.
+1. [x] Generalize the Blood Elf saved-switch check in tools/asset-probe/render-smoke.cjs for any declared two-body playable pack. Derive preset names and report keys from race identity. Preserve Blood Elf coverage. Record actual editor camera position and target before fixed-camera comparisons, elapsed restore times and warm GLB requests. Reuse tools/asset-probe/playable-runner.js and test/playable-probe.test.js. Run `node --check tools/asset-probe/render-smoke.cjs` and `node --test test/playable-probe.test.js`.
+2. [x] In .github/workflows/asset-probe.yml add four independent Retail wow cases using one pack per race, each with Male Type 1 and Female Type 2. Use the existing matrix and assembler, keep fail-fast off. Revalidate the IDs below against the active client, export a default and a verified native Hair Style alternate per body and check distinct digests. Record any unavailable choice explicitly. Run `npm run check && npm run build` and the Asset extraction compatibility workflow. Keep all models and images runner-local.
+3. [x] Verify all eight bodies with `node tools/asset-probe/render-smoke.cjs` in the workflow preview. Require visible native changes, animation playback, exact resets and Male → Female → Male → Female saves with correct pose, selections and zero warm model requests for each race. Record coverage, timings, camera movement, build and job links in ASSETS.md and the execution log. Preserve Human, Blood Elf and Skyborne regressions. Report individual failures and partial coverage.
 
 Historical Retail 12.1.7.71319 references (race, Male/Female bodies, Hair Style option IDs). Recheck on the tested build.
 
@@ -479,6 +479,47 @@ Final comparison implementation `c0b0f77e4d99116190ced4b34e4f4ba9ef8732d7`. Loca
 [Final authentic Blood Elf job 150959023616](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49075673827/job/150959023616) passed on `c0b0f77e4d99116190ced4b34e4f4ba9ef8732d7`. It reassembled the four Retail GLBs and passed both fresh editor loads per body. The same page restored Male, Female, Male and Female in 5,041, 4,721, 5,143 and 4,707 ms, respectively. Male restored Ready1H (ID 26 variation 0) at 0.250 s and female restored Attack2H (ID 18 variation 0) at 0.333 s. Both repeats matched the full native selections, saved poses and exact alternate and default pixels at a fixed camera per appearance. Warm GLB requests were zero. Runner was Ubuntu 24.04, headless Chromium with SwiftShader, viewport 1200 × 800.
 
 [Independent feature checks](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49075673820) and [Windows and Android packaging](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49075673902) passed on the final implementation. An earlier Android attempt lost its WebView during capture. [Final asset extraction compatibility](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49075673827) had passed combined Blood Elf and Skyborne weapons at save. The repeat Human and Skyborne Hair Style jobs were still running or queued. Both regressions had passed on the assembly and first switching revisions above.
+
+### Four Retail race packs and saved-look switching — 2026-12-13
+
+ASTRA baseline `ee01c2f6af0d99d46650adf793904d3543bb7b12`. Generic switching probe `5134029fb6f043a8c61c2daf77618789fc861694`. Matrix implementation `82ca82ba7912c5781336433b21aeb35dc7b7ef1d`.
+
+1. The browser probe derives preset names and report keys from the race. It records the actual editor camera position and orbit target on each side of the restore, then compares the rendered scene under the appearance's baseline camera. It continues to measure warm restore time from the click to the settled editor frame. `node --check tools/asset-probe/render-smoke.cjs` and `node --test test/playable-probe.test.js` (2 tests) passed. A disposable animated two-body fixture keyed to Draenei confirmed the generic path, four exact alternate and reset comparisons, camera records and zero warm GLB requests. This fixture supplied synthetic art.
+2. The workflow adds independent Draenei, Lightforged Draenei, Night Elf and Nightborne jobs, with one native two-body export and one assembled race pack per job. It checks the body and Hair Style option IDs against the active Retail client, retains the shared distinct-digest and source-relative path checks and keeps fail-fast disabled. The matrix runs up to four jobs in parallel. `npm run check` passed (52 tests), `npm run build` passed, and the YAML matrix JSON and embedded assembly Python parsed locally.
+3. The workflow preview runs `node tools/asset-probe/render-smoke.cjs` for fresh appearance and animation checks plus same-page Male → Female → Male → Female saved-look restoration. The qualified body records, native hair choices, warm timings, camera deltas and CI results follow.
+
+The four jobs passed on Retail `12.1.7.71423`. Each runner assembled one race entry with four GLBs, verified each default and alternate against its full native selection and checked distinct SHA-256 digests per body and digest-addressed model paths. All eight bodies passed visible changes, playback and freeze, and exact resets in two fresh editor loads. All 16 same-session restores matched the saved native selection, pose, alternate pixels and default reset pixels at matched framing with zero warm GLB requests. Native records, digests and raw camera position and target vectors are in the job logs and reports. [Draenei](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49078594781/job/150968235504) · [Lightforged Draenei](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49078594781/job/150968235574) · [Night Elf](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49078594781/job/150968235527) · [Nightborne](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49078594781/job/150968235364)
+
+| Race (ID) | Body (ID) | Hair Style option | Default | Verified alternate | Other choices unexported |
+| --- | --- | ---: | --- | --- | ---: |
+| Draenei (11) | Male (21) | 130 | Long 1910 | Foxtail 1911 | 21 |
+| Draenei (11) | Female (22) | 135 | Straight 1983 | Flipped 1984 | 22 |
+| Lightforged Draenei (30) | Male (59) | 271 | Swooping Tail 2925 | Long Tail 2926 | 11 |
+| Lightforged Draenei (30) | Female (60) | 278 | Elegant 2970 | Bouffant 2971 | 11 |
+| Night Elf (4) | Male (7) | 42 | Mane 737 | Topknot 738 | 15 |
+| Night Elf (4) | Female (8) | 51 | Long 843 | Loose Tail 844 | 18 |
+| Nightborne (27) | Male (53) | 235 | Bald 2699 | Patrician 2700 | 14 |
+| Nightborne (27) | Female (54) | 241 | Highborn 2734 | Vogue 2735 | 14 |
+
+The hosted runs used Ubuntu 24.04, headless Chromium and SwiftShader at a 1200 × 800 viewport. Each race restored Male → Female → Male → Female. Time covers the restore click through the settled editor frame. Camera movement is the Euclidean distance in scene units from the live editor position and target before restore to their values after restore. Pixel comparisons use a fixed baseline camera for each appearance.
+
+| Race | Warm restores (ms) | Camera position movement | Orbit target movement |
+| --- | --- | --- | --- |
+| Draenei | 3,891 / 3,886 / 3,893 / 3,891 | 0.745 / 0.669 / 0.669 / 0.669 | 0.478 / 0.399 / 0.399 / 0.399 |
+| Lightforged Draenei | 3,327 / 3,322 / 3,410 / 3,310 | 0.722 / 0.614 / 0.614 / 0.614 | 0.475 / 0.391 / 0.391 / 0.391 |
+| Night Elf | 3,160 / 3,543 / 3,160 / 3,522 | 0.685 / 0.685 / 0.685 / 0.685 | 0.178 / 0.178 / 0.178 / 0.178 |
+| Nightborne | 3,093 / 3,691 / 3,111 / 3,576 | 0.592 / 0.592 / 0.592 / 0.592 | 0.178 / 0.178 / 0.178 / 0.178 |
+
+| Race | Male saved clip and time | Female saved clip and time |
+| --- | --- | --- |
+| Draenei | Attack2HL (ID 19 variation 0) at 0.250 s | ChannelCastDirected (ID 124 variation 0) at 0.250 s |
+| Lightforged Draenei | Attack2HL (ID 19 variation 0) at 0.250 s | ChannelCastDirected (ID 124 variation 0) at 0.250 s |
+| Night Elf | Walk (ID 4 variation 0) at 0.250 s | HandsClosed (ID 15 variation 0) at 0.009 s |
+| Nightborne | Walk (ID 4 variation 0) at 0.250 s | HandsClosed (ID 15 variation 0) at 0.009 s |
+
+[Blood Elf regression](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49078594781/job/150968235556) passed through the generic race-keyed test. It matched alternate and reset pixels on all four switches, with zero warm GLB requests and measured restores of 4,493 / 4,060 / 4,393 / 4,122 ms.
+
+All eight jobs in [Asset extraction compatibility](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49078594781) passed on `82ca82ba7912c5781336433b21aeb35dc7b7ef1d`, including [Human](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49078594781/job/150968235497), [Skyborne Hair Style](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49078594781/job/150968235515) and [Skyborne weapons](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49078594781/job/150968235576). All five [independent feature checks](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49078594763) and both [packaging jobs](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49078594724) passed. Authentic GLBs and images stayed on the isolated runners.
 
 ## Astra QA Verdict
 
