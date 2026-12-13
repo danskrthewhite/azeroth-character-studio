@@ -44,7 +44,7 @@ async function compareCustomizationPixels(page, baseline, restored) {
   },[baseline.toString('base64'),restored.toString('base64')]);
 }
 
-async function verifyBloodElfSavedSwitches(browser, race, result) {
+async function verifySavedSwitches(browser, race, result) {
   const page = await browser.newPage({viewport:{width:1200,height:800}});
   const modelRequests = [];
   page.on('request', request => {
@@ -56,6 +56,10 @@ async function verifyBloodElfSavedSwitches(browser, race, result) {
   const choiceInput = optionId => page.locator('#native-options select[data-option-id="'+optionId+'"]');
   const settle = () => page.evaluate(() => new Promise(resolve =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve(performance.now())))));
+  const editorCamera = () => page.evaluate(() => {
+    const {view:{camera,controls}} = window.readCustomizationProbe();
+    return {position:camera.position.toArray(),target:controls.target.toArray()};
+  });
   const capture = async camera => {
     if (!camera) {
       await page.locator('#view-reset').evaluate(button => button.click());
@@ -128,7 +132,7 @@ async function verifyBloodElfSavedSwitches(browser, race, result) {
         return window.readCustomizationProbe().player.time;
       });
       const alternateFrame = await capture();
-      const name = 'Blood Elf '+body.name+' probe';
+      const name = race.name+' '+body.name+' probe';
       await page.locator('#name').fill(name);
       await page.locator('#character-save').click();
       assert.equal(await page.locator('#character-status').textContent(),'Character saved locally.');
@@ -142,7 +146,9 @@ async function verifyBloodElfSavedSwitches(browser, race, result) {
     result.sourceBuild = saved[0].body.customization.sourceBuild;
     result.race = saved[0].body.customization.race;
     result.comparison = 'fixed camera per appearance';
+    const distance = (a,b) => Math.hypot(...a.map((value,index) => value-b[index]));
     for (const {body,original,alternate,name,clip,time,defaultFrame,alternateFrame,target} of [...saved,...saved]) {
+      const before = await editorCamera();
       await page.locator('#character-library').selectOption({label:name});
       await restore.evaluate(button => button.addEventListener('click',() => {
         button.dataset.probeRestoreStarted = String(performance.now());
@@ -151,22 +157,28 @@ async function verifyBloodElfSavedSwitches(browser, race, result) {
       await page.waitForFunction(() => document.querySelector('#character-status').textContent === 'Character restored.',
         null,{timeout:180000});
       const displayedAt = await settle();
+      const restored = await editorCamera();
       const startedAt = Number(await restore.getAttribute('data-probe-restore-started'));
       assert.ok(startedAt > 0 && displayedAt >= startedAt,'Expected a measured restore interval');
       await waitForAppearance(body,alternate);
       assert.equal(await clipInput.locator('option:checked').textContent(),clip);
       assert.equal(await page.evaluate(() => window.readCustomizationProbe().player.time),time);
+      const evidence = {body:body.id,nativeBody:body.customization.body,option:target.optionID,
+        choice:target.alternate,clip,time,displayMs:Math.round(displayedAt-startedAt),
+        camera:{before,restored,positionDelta:distance(before.position,restored.position),
+          targetDelta:distance(before.target,restored.target)},exactAlternate:false,exactReset:false};
+      timings.push(evidence);
       await requireMatch(alternateFrame,await capture(alternateFrame.camera),body,'saved alternate');
+      evidence.exactAlternate = true;
       await page.locator('#native-reset').evaluate(button => button.click());
       await waitForAppearance(body,original);
       await clipInput.selectOption({label:clip});
       await requireMatch(defaultFrame,await capture(defaultFrame.camera),body,'native default');
-      timings.push({body:body.id,nativeBody:body.customization.body,option:target.optionID,
-        choice:target.alternate,clip,time,displayMs:Math.round(displayedAt-startedAt),exactAlternate:true,exactReset:true});
+      evidence.exactReset = true;
     }
     const warmModelRequests = modelRequests.length-warmRequestCount;
-    assert.equal(warmModelRequests,0,'Warm restores must serve the verified models from cache');
     result.warmModelRequests = warmModelRequests;
+    assert.equal(warmModelRequests,0,'Warm restores must serve the verified models from cache');
   } finally {
     await page.close();
   }
@@ -842,8 +854,18 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
       }
     }
     if (report.errors.length || !report.models.length) throw new Error('Rendering smoke test failed');
-    const bloodElf = manifest.races.find(race => race.id === 'retail:blood-elf' && race.bodies.length === 2);
-    if (bloodElf) await verifyBloodElfSavedSwitches(browser,bloodElf,report.bloodElfSavedSwitches = {});
+    const switchPacks = manifest.races.filter(race => race.bodies.length === 2 &&
+      race.bodies.every(body => body.customization?.targets?.length));
+    const requestedSwitchPack = process.env.ACS_SAVED_SWITCH_RACE;
+    if (requestedSwitchPack) {
+      assert.ok(switchPacks.some(race => race.id === requestedSwitchPack),
+        'Expected both customizable bodies for '+requestedSwitchPack);
+    }
+    for (const race of switchPacks) {
+      report.savedSwitches ??= {};
+      const result = report.savedSwitches[race.id] = {};
+      await verifySavedSwitches(browser,race,result);
+    }
     const skyborne = manifest.races.find(race => race.id === 'forever:skyborne');
     if (weaponEvidence && skyborne) {
       await browser.close();
