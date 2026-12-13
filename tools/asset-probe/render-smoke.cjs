@@ -44,8 +44,40 @@ async function compareCustomizationPixels(page, baseline, restored) {
   },[baseline.toString('base64'),restored.toString('base64')]);
 }
 
-async function verifySavedSwitches(browser, race, result) {
+function summarizeRestores(samples) {
+  const values = samples.map(sample => sample.displayMs).sort((a,b) => a-b);
+  const mid = Math.floor(values.length/2);
+  return {medianMs:(values[mid]+values[values.length-1-mid])/2,worstMs:values.at(-1)};
+}
+
+async function retainedResources(page, cdp) {
+  await cdp.send('HeapProfiler.collectGarbage');
+  const {usedSize,backingStorageSize} = await cdp.send('Runtime.getHeapUsage');
+  const renderer = await page.evaluate(() => {
+    const {info} = window.readCustomizationProbe().view.renderer;
+    return {...info.memory,programs:info.programs.length};
+  });
+  return {heap:usedSize,backing:backingStorageSize,renderer};
+}
+
+async function verifySavedSwitches(browser, race, result, profile) {
   const page = await browser.newPage({viewport:{width:1200,height:800}});
+  const cdp = profile && await page.context().newCDPSession(page);
+  await page.addInitScript(() => {
+    window.reportModelLoad = sample => {
+      const timing = window.lastModelLoad = sample;
+      requestAnimationFrame(() => requestAnimationFrame(() => { timing.displayedAt = performance.now(); }));
+    };
+  });
+  const measurement = async click => {
+    await page.waitForFunction(() => window.lastModelLoad?.displayedAt);
+    const {startedAt,bytesAt,parsedAt,readyAt,displayedAt,reused} = await page.evaluate(() => window.lastModelLoad);
+    const input = click ?? startedAt;
+    assert.ok(startedAt >= input,'Expected a new model load for this restore');
+    return {inputMs:Math.round(startedAt-input),cacheAndVerifyMs:Math.round(bytesAt-startedAt),
+      parseMs:Math.round(parsedAt-bytesAt),scenePoseMs:Math.round(readyAt-parsedAt),
+      presentationMs:Math.round(displayedAt-readyAt),displayMs:Math.round(displayedAt-input),reused:!!reused};
+  };
   const modelRequests = [];
   page.on('request', request => {
     if (new URL(request.url()).pathname.endsWith('.glb')) modelRequests.push(request.url());
@@ -58,7 +90,8 @@ async function verifySavedSwitches(browser, race, result) {
     requestAnimationFrame(() => requestAnimationFrame(() => resolve(performance.now())))));
   const editorCamera = () => page.evaluate(() => {
     const {view:{camera,controls}} = window.readCustomizationProbe();
-    return {position:camera.position.toArray(),target:controls.target.toArray()};
+    return {position:camera.position.toArray(),target:controls.target.toArray(),
+      distance:camera.position.distanceTo(controls.target),aspect:camera.aspect,fov:camera.fov};
   });
   const capture = async camera => {
     if (!camera) {
@@ -117,6 +150,7 @@ async function verifySavedSwitches(browser, race, result) {
       const alternate = body.appearances.find(appearance => appearance.id === 'variant-1');
       await bodyInput.selectOption(body.id);
       await waitForAppearance(body,original);
+      result.firstLoad ??= await measurement();
       const names = await clipInput.locator('option').allTextContents();
       const clip = names.find(name => names.indexOf(name) === names.lastIndexOf(name));
       assert.ok(clip,'Expected a uniquely named native clip that can be saved');
@@ -136,7 +170,7 @@ async function verifySavedSwitches(browser, race, result) {
       await page.locator('#name').fill(name);
       await page.locator('#character-save').click();
       assert.equal(await page.locator('#character-status').textContent(),'Character saved locally.');
-      saved.push({body,original,alternate,name,clip,time,defaultFrame,alternateFrame,target});
+      saved.push({body,original,alternate,name,clip,time,defaultFrame,alternateFrame,target,savedView:await editorCamera()});
     }
 
     assert.deepEqual(saved.map(({body}) => body.id),['male','female']);
@@ -147,7 +181,11 @@ async function verifySavedSwitches(browser, race, result) {
     result.race = saved[0].body.customization.race;
     result.comparison = 'fixed camera per appearance';
     const distance = (a,b) => Math.hypot(...a.map((value,index) => value-b[index]));
-    for (const {body,original,alternate,name,clip,time,defaultFrame,alternateFrame,target} of [...saved,...saved]) {
+    const cycles = profile ? 4 : 2;
+    result.retained = [];
+    result.firstLoadRequests = warmRequestCount;
+    for (let index = 0; index < cycles*2; index++) {
+      const {body,original,alternate,name,clip,time,defaultFrame,alternateFrame,target,savedView} = saved[index%2];
       const before = await editorCamera();
       await page.locator('#character-library').selectOption({label:name});
       await restore.evaluate(button => button.addEventListener('click',() => {
@@ -156,26 +194,30 @@ async function verifySavedSwitches(browser, race, result) {
       await restore.click();
       await page.waitForFunction(() => document.querySelector('#character-status').textContent === 'Character restored.',
         null,{timeout:180000});
-      const displayedAt = await settle();
-      const restored = await editorCamera();
       const startedAt = Number(await restore.getAttribute('data-probe-restore-started'));
-      assert.ok(startedAt > 0 && displayedAt >= startedAt,'Expected a measured restore interval');
+      const phases = await measurement(startedAt);
+      const restored = await editorCamera();
       await waitForAppearance(body,alternate);
       assert.equal(await clipInput.locator('option:checked').textContent(),clip);
       assert.equal(await page.evaluate(() => window.readCustomizationProbe().player.time),time);
       const evidence = {body:body.id,nativeBody:body.customization.body,option:target.optionID,
-        choice:target.alternate,clip,time,displayMs:Math.round(displayedAt-startedAt),
-        camera:{before,restored,positionDelta:distance(before.position,restored.position),
+        choice:target.alternate,clip,time,...phases,
+        camera:{before,savedView,restored,positionError:distance(savedView.position,restored.position),
+          targetError:distance(savedView.target,restored.target),distanceError:Math.abs(savedView.distance-restored.distance),
+          positionDelta:distance(before.position,restored.position),
           targetDelta:distance(before.target,restored.target)},exactAlternate:false,exactReset:false};
       timings.push(evidence);
       await requireMatch(alternateFrame,await capture(alternateFrame.camera),body,'saved alternate');
       evidence.exactAlternate = true;
+      if (profile && index%2 === 1) result.retained.push(await retainedResources(page,cdp));
+      if (index < (cycles-1)*2) continue;
       await page.locator('#native-reset').evaluate(button => button.click());
       await waitForAppearance(body,original);
       await clipInput.selectOption({label:clip});
       await requireMatch(defaultFrame,await capture(defaultFrame.camera),body,'native default');
       evidence.exactReset = true;
     }
+    result.repeated = summarizeRestores(timings.slice(2));
     const warmModelRequests = modelRequests.length-warmRequestCount;
     result.warmModelRequests = warmModelRequests;
     assert.equal(warmModelRequests,0,'Warm restores must serve the verified models from cache');
@@ -864,7 +906,8 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
     for (const race of switchPacks) {
       report.savedSwitches ??= {};
       const result = report.savedSwitches[race.id] = {};
-      await verifySavedSwitches(browser,race,result);
+      const profile = ['retail:draenei','retail:blood-elf'].includes(race.id);
+      await verifySavedSwitches(browser,race,result,profile);
     }
     const skyborne = manifest.races.find(race => race.id === 'forever:skyborne');
     if (weaponEvidence && skyborne) {
