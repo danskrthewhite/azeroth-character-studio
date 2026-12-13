@@ -44,6 +44,113 @@ async function compareCustomizationPixels(page, baseline, restored) {
   },[baseline.toString('base64'),restored.toString('base64')]);
 }
 
+async function verifyBloodElfSavedSwitches(browser, race) {
+  const page = await browser.newPage({viewport:{width:1200,height:800}});
+  const modelRequests = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.endsWith('.glb')) modelRequests.push(request.url());
+  });
+  const canvas = page.locator('#stage canvas');
+  const bodyInput = page.locator('#body');
+  const appearanceInput = page.locator('#appearance');
+  const clipInput = page.locator('#clip');
+  const choiceInput = optionId => page.locator('#native-options select[data-option-id="'+optionId+'"]');
+  const settle = () => page.evaluate(() => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve(performance.now())))));
+  const capture = async () => {
+    await page.locator('#view-reset').evaluate(button => button.click());
+    await settle();
+    return canvas.screenshot();
+  };
+  const waitForAppearance = async (body, appearance) => {
+    const modelName = race.name+' · '+body.name+' · '+appearance.name+' · ';
+    await page.waitForFunction(expected => {
+      const loaded = window.readCustomizationProbe().displayedPlayable;
+      const status = document.querySelector('#status').textContent;
+      return status.startsWith('Model load failed:') ||
+        (status.startsWith(expected.modelName) && loaded?.source === expected.source &&
+         loaded.raceId === expected.raceId && loaded.bodyId === expected.bodyId &&
+         loaded.appearanceId === expected.appearanceId);
+    }, {modelName,source:race.source,raceId:race.id,bodyId:body.id,appearanceId:appearance.id}, {timeout:180000});
+    const status = await page.locator('#status').textContent();
+    assert.ok(status.startsWith(modelName),status);
+    assert.equal(await page.locator('#race').inputValue(),race.id);
+    assert.equal(await bodyInput.inputValue(),body.id);
+    assert.equal(await appearanceInput.inputValue(),appearance.id);
+    for (const {optionID,choiceID} of appearance.customization) {
+      assert.equal(await choiceInput(optionID).inputValue(),String(choiceID),body.id+' option '+optionID);
+    }
+  };
+
+  try {
+    await page.goto('http://127.0.0.1:4173/',{waitUntil:'domcontentloaded'});
+    await page.waitForFunction(id => [...document.querySelector('#race').options].some(o => o.value === id),race.id);
+    await page.locator('#race').selectOption(race.id);
+    await page.addStyleTag({content:'#status, #stage .view-tools { visibility:hidden !important; }'});
+    await page.locator('#native-customization summary').click();
+    const saved = [];
+    for (const body of race.bodies) {
+      const [target] = body.customization.targets;
+      const original = body.appearances.find(appearance => appearance.id === 'default');
+      const alternate = body.appearances.find(appearance => appearance.id === 'variant-1');
+      await bodyInput.selectOption(body.id);
+      await waitForAppearance(body,original);
+      const names = await clipInput.locator('option').allTextContents();
+      const clip = names.find(name => names.indexOf(name) === names.lastIndexOf(name));
+      assert.ok(clip,'Expected a uniquely named native clip that can be saved');
+      await clipInput.selectOption({label:clip});
+      const defaultFrame = await capture();
+
+      await choiceInput(target.optionID).selectOption(String(target.alternate));
+      await waitForAppearance(body,alternate);
+      await clipInput.selectOption({label:clip});
+      const time = await page.locator('#time').evaluate(input => {
+        input.value = String(Number(input.max) * 0.25);
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+        return window.readCustomizationProbe().player.time;
+      });
+      const alternateFrame = await capture();
+      const name = 'Blood Elf '+body.name+' probe';
+      await page.locator('#name').fill(name);
+      await page.locator('#character-save').click();
+      assert.equal(await page.locator('#character-status').textContent(),'Character saved locally.');
+      saved.push({body,original,alternate,name,clip,time,defaultFrame,alternateFrame,target});
+    }
+
+    assert.deepEqual(saved.map(({body}) => body.id),['male','female']);
+    const warmRequestCount = modelRequests.length;
+    const restore = page.locator('#character-load');
+    const timings = [];
+    for (const {body,original,alternate,name,clip,time,defaultFrame,alternateFrame,target} of [...saved,...saved]) {
+      await page.locator('#character-library').selectOption({label:name});
+      await restore.evaluate(button => button.addEventListener('click',() => {
+        button.dataset.probeRestoreStarted = String(performance.now());
+      }, {capture:true,once:true}));
+      await restore.click();
+      await page.waitForFunction(() => document.querySelector('#character-status').textContent === 'Character restored.',
+        null,{timeout:180000});
+      const displayedAt = await settle();
+      const startedAt = Number(await restore.getAttribute('data-probe-restore-started'));
+      assert.ok(startedAt > 0 && displayedAt >= startedAt,'Expected a measured restore interval');
+      await waitForAppearance(body,alternate);
+      assert.equal(await clipInput.locator('option:checked').textContent(),clip);
+      assert.equal(await page.evaluate(() => window.readCustomizationProbe().player.time),time);
+      assert.ok(alternateFrame.equals(await capture()),body.id+' saved alternate did not restore exact pixels');
+      await page.locator('#native-reset').evaluate(button => button.click());
+      await waitForAppearance(body,original);
+      await clipInput.selectOption({label:clip});
+      assert.ok(defaultFrame.equals(await capture()),body.id+' native default did not restore exact pixels');
+      timings.push({body:body.id,nativeBody:body.customization.body,option:target.optionID,
+        choice:target.alternate,clip,time,displayMs:Math.round(displayedAt-startedAt),exactAlternate:true,exactReset:true});
+    }
+    const warmModelRequests = modelRequests.length-warmRequestCount;
+    assert.equal(warmModelRequests,0,'Warm restores must serve the verified models from cache');
+    return {sourceBuild:saved[0].body.customization.sourceBuild,race:saved[0].body.customization.race,timings,warmModelRequests};
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifySkyborneAnimation(page, evidence, race, body, seek) {
   if (evidence.mode === 'blocked') return evidence;
   const canvas = page.locator('#stage canvas');
@@ -714,6 +821,8 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
       }
     }
     if (report.errors.length || !report.models.length) throw new Error('Rendering smoke test failed');
+    const bloodElf = manifest.races.find(race => race.id === 'retail:blood-elf' && race.bodies.length === 2);
+    if (bloodElf) report.bloodElfSavedSwitches = await verifyBloodElfSavedSwitches(browser,bloodElf);
     const skyborne = manifest.races.find(race => race.id === 'forever:skyborne');
     if (weaponEvidence && skyborne) {
       await browser.close();
