@@ -138,8 +138,9 @@ character catalogs can be configured independently.
 ## Authentic playable customization probe
 
 Run **Asset extraction compatibility** on `feature/character-content-packs`
-to check Retail Human Type 1, Retail Blood Elf Type 1 and Type 2, and Forever
-High Order Skyborne Type 1. Pushes that change the probe also run the matrix.
+to check Retail Human Type 1, both bodies of Retail Blood Elf, Draenei,
+Lightforged Draenei, Night Elf and Nightborne, and Forever High Order
+Skyborne Type 1. Pushes that change the probe also run the matrix.
 Each case declares its catalog key, product, native race and body type. The
 pinned exporter checks those identities and records its source build, selected
 native body ID and full native selections. A case can also pin the native body ID.
@@ -200,6 +201,37 @@ and issued zero warm GLB requests.
 | --- | ---: | ---: | ---: | ---: |
 | Body | Male | Female | Male | Female |
 | Warm elapsed | 5,041 ms | 4,721 ms | 5,143 ms | 4,707 ms |
+
+### Verified Draenei, Lightforged Draenei, Night Elf and Nightborne coverage
+
+The four jobs passed on Retail `12.1.7.71423`. Each runner assembled one race entry with four GLBs, verified each default and alternate against its full native selection and checked distinct SHA-256 digests per body and digest-addressed model paths. All eight bodies passed visible changes, playback and freeze, and exact resets in two fresh editor loads. All 16 same-session restores matched the saved native selection, pose, alternate pixels and default reset pixels at matched framing with zero warm GLB requests. Native records, digests and raw camera position and target vectors are in the job logs and reports. [Draenei](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49078594781/job/150968235504) · [Lightforged Draenei](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49078594781/job/150968235574) · [Night Elf](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49078594781/job/150968235527) · [Nightborne](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49078594781/job/150968235364)
+
+| Race (ID) | Body (ID) | Hair Style option | Default | Verified alternate | Other choices unexported |
+| --- | --- | ---: | --- | --- | ---: |
+| Draenei (11) | Male (21) | 130 | Long 1910 | Foxtail 1911 | 21 |
+| Draenei (11) | Female (22) | 135 | Straight 1983 | Flipped 1984 | 22 |
+| Lightforged Draenei (30) | Male (59) | 271 | Swooping Tail 2925 | Long Tail 2926 | 11 |
+| Lightforged Draenei (30) | Female (60) | 278 | Elegant 2970 | Bouffant 2971 | 11 |
+| Night Elf (4) | Male (7) | 42 | Mane 737 | Topknot 738 | 15 |
+| Night Elf (4) | Female (8) | 51 | Long 843 | Loose Tail 844 | 18 |
+| Nightborne (27) | Male (53) | 235 | Bald 2699 | Patrician 2700 | 14 |
+| Nightborne (27) | Female (54) | 241 | Highborn 2734 | Vogue 2735 | 14 |
+
+The hosted runs used Ubuntu 24.04, headless Chromium and SwiftShader at a 1200 × 800 viewport. Each race restored Male → Female → Male → Female. Time covers the restore click through the settled editor frame. Camera movement is the Euclidean distance in scene units from the live editor position and target before restore to their values after restore. Pixel comparisons use a fixed baseline camera for each appearance.
+
+| Race | Warm restores (ms) | Camera position movement | Orbit target movement |
+| --- | --- | --- | --- |
+| Draenei | 3,891 / 3,886 / 3,893 / 3,891 | 0.745 / 0.669 / 0.669 / 0.669 | 0.478 / 0.399 / 0.399 / 0.399 |
+| Lightforged Draenei | 3,327 / 3,322 / 3,410 / 3,310 | 0.722 / 0.614 / 0.614 / 0.614 | 0.475 / 0.391 / 0.391 / 0.391 |
+| Night Elf | 3,160 / 3,543 / 3,160 / 3,522 | 0.685 / 0.685 / 0.685 / 0.685 | 0.178 / 0.178 / 0.178 / 0.178 |
+| Nightborne | 3,093 / 3,691 / 3,111 / 3,576 | 0.592 / 0.592 / 0.592 / 0.592 | 0.178 / 0.178 / 0.178 / 0.178 |
+
+| Race | Male saved clip and time | Female saved clip and time |
+| --- | --- | --- |
+| Draenei | Attack2HL (ID 19 variation 0) at 0.250 s | ChannelCastDirected (ID 124 variation 0) at 0.250 s |
+| Lightforged Draenei | Attack2HL (ID 19 variation 0) at 0.250 s | ChannelCastDirected (ID 124 variation 0) at 0.250 s |
+| Night Elf | Walk (ID 4 variation 0) at 0.250 s | HandsClosed (ID 15 variation 0) at 0.009 s |
+| Nightborne | Walk (ID 4 variation 0) at 0.250 s | HandsClosed (ID 15 variation 0) at 0.009 s |
 
 ## Authentic Skyborne weapon probe
 
