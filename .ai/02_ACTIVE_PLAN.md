@@ -2,7 +2,7 @@
 
 Product acceptance follows the dressing-room flow in PROJECT.md, from live customization and gear changes through saved looks and image export.
 
-Current product priority: deliver both tested Blood Elf bodies through one race entry and verify switching between saved characters. PROJECT.md records the dressing and photo acceptance flow.
+Current product priority: test both bodies of Draenei, Lightforged Draenei, Night Elf and Nightborne through the shared Retail pack workflow. PROJECT.md records the dressing and photo acceptance flow.
 
 ## Completed features on the audited PR branch
 
@@ -14,7 +14,20 @@ Current product priority: deliver both tested Blood Elf bodies through one race 
 - [x] Automated component and browser checks. Project records prior Android and Windows prototype builds.
 - [x] Single-slot repair after catalog refresh and offline dressed restart with PNG export on packaged Windows and emulated Android (synthetic).
 
-## Active Sprint — one Retail Blood Elf pack with both bodies
+## Active Sprint — four requested Retail races, eight bodies
+
+1. [ ] Generalize the Blood Elf saved-switch check in tools/asset-probe/render-smoke.cjs for any declared two-body playable pack. Derive preset names and report keys from race identity. Preserve Blood Elf coverage. Record actual editor camera position and target before fixed-camera comparisons, elapsed restore times and warm GLB requests. Reuse tools/asset-probe/playable-runner.js and test/playable-probe.test.js. Run `node --check tools/asset-probe/render-smoke.cjs` and `node --test test/playable-probe.test.js`.
+2. [ ] In .github/workflows/asset-probe.yml add four independent Retail wow cases using one pack per race, each with Male Type 1 and Female Type 2. Use the existing matrix and assembler, keep fail-fast off. Revalidate the IDs below against the active client, export a default and a verified native Hair Style alternate per body and check distinct digests. Record any unavailable choice explicitly. Run `npm run check && npm run build` and the Asset extraction compatibility workflow. Keep all models and images runner-local.
+3. [ ] Verify all eight bodies with `node tools/asset-probe/render-smoke.cjs` in the workflow preview. Require visible native changes, animation playback, exact resets and Male → Female → Male → Female saves with correct pose, selections and zero warm model requests for each race. Record coverage, timings, camera movement, build and job links in ASSETS.md and the execution log. Preserve Human, Blood Elf and Skyborne regressions. Report individual failures and partial coverage.
+
+Historical Retail 12.1.7.71319 references (race, Male/Female bodies, Hair Style option IDs). Recheck on the tested build.
+
+- retail:draenei — 11, 21/22, 130/135. Run 47505263222 job 145627990764.
+- retail:lightforged-draenei — 30, 59/60, 271/278. Run 47514157513 job 145655834910.
+- retail:night-elf — 4, 7/8, 42/51. Run 47505263222 job 145627990769.
+- retail:nightborne — 27, 53/54, 235/241. Run 47505263222 job 145627990685.
+
+## Previous sprint — one Retail Blood Elf pack with both bodies
 
 1. [x] In tools/asset-probe/playable-runner.js and test/playable-probe.test.js support a single race request with an explicit list of bodies. Reuse the current per-body export loop. Check Retail race 10 Type 1 / 19 and Type 2 / 20 independently, preserve single-body requests, require an alternate for each and reject missing, duplicate or mismatched identities. Run `node --test test/playable-probe.test.js` and `npm run check`.
 2. [x] In .github/workflows/asset-probe.yml replace the two separate Blood Elf cases with one runner-local export and assembly. Keep the case data readable and reuse validation per body. Require one source build, one retail:blood-elf entry, male and female, distinct default/alternate hashes per body and correct source-relative paths. Preserve the assembler's duplicate race guard and the Human and Skyborne checks. Run `npm run catalog:assemble -- "$RUNNER_TEMP/combined" "$RUNNER_TEMP/playable-output/playable-pack.json"` with the generated pack or equivalent workflow paths. Verify Asset extraction compatibility.
@@ -469,6 +482,6 @@ Final comparison implementation `c0b0f77e4d99116190ced4b34e4f4ba9ef8732d7`. Loca
 
 ## Astra QA Verdict
 
-PASS on implementation 5f6a007, handoff d7b6203. Reviewed 6806023..d7b6203. Repair now checks only selected slots and retains supported installed mappings. Browser run 49023673829 verified both sheathed slots, failed-retry recovery, cached main hand and zero offline provider/GLB requests. All five authentic jobs in 49023805511 passed, including the final Skyborne hair run. Blood Elf coverage on Retail 12.1.7.71423 is two tested hairstyles per body (2/21 Male, 2/25 Female). Windows and Android passed in 49023805361 after two Android retries. All five checks in 49025812688 passed, including integration-build. ASTRA reran 51 Node tests, eight Python tests, changed script syntax and production build.
+PASS for the combined Blood Elf probe on c0b0f77, handoff 21a7ec9. Reviewed 891c1fa..21a7ec9. One Retail 12.1.7.71423 race entry, two bodies and four verified GLBs. Four saved-pose restores matched alternate and reset pixels under baseline cameras. This isolates appearance fidelity. Actual camera framing shifted across bodies. Warm restores took 5,041 / 4,721 / 5,143 / 4,707 ms in Chromium SwiftShader despite zero GLB requests. Profile cache read, decode and render separately before choosing an optimization.
 
-The two jobs each produce an isolated single-body pack under the same race ID. Catalog assembly rejects duplicate race owners. Combine bodies before assembly and verify both in one session. The long inline matrix and repeated single-body assumptions will be harder to maintain as races grow. Reuse the exporter and renderer.
+All four authentic jobs (49075673827), both package jobs (49075673902) and five handoff jobs (49076607124) passed. Local rerun passed 52 Node tests, eight Python tests, script syntax and production build. ASTRA checked the four new race IDs against the Retail client log and catalog. The current resolver accepted all four historical body pairs in reversed input order and rejected missing bodies. Fresh renders require adding these cases to the workflow. Replace the Blood Elf-specific test gate once for all four races.
