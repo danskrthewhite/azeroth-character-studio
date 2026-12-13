@@ -139,7 +139,7 @@ character catalogs can be configured independently.
 
 Run **Asset extraction compatibility** on `feature/character-content-packs`
 to check Retail Human Type 1, both bodies of Retail Blood Elf, Draenei,
-Lightforged Draenei, Night Elf and Nightborne, and Forever High Order
+Lightforged Draenei, Night Elf, Nightborne, Orc, Undead, Dwarf and Gnome, and Forever High Order
 Skyborne Type 1. Pushes that change the probe also run the matrix.
 Each case declares its catalog key, product, native race and body type. The
 pinned exporter checks those identities and records its source build, selected
@@ -303,6 +303,34 @@ Each row measures a fresh restart with both providers stopped, a switch to the s
 Skyborne restored Walk ID 4 at 0.4 s, item 190093 appearance 69614, drawn with main hand hidden. The alternate shown export differed in 3,272 sampled color channels. The two-slot repair case remains synthetic. No physical device or authentic packaged performance measurement was made.
 
 [Authentic matrix](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674) 8/8 on `fa46ee0e79ce785954b311e731568433d07d75a1` including [Draenei](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663521), [Blood Elf](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663188), [Lightforged Draenei](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663410), [Night Elf](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663414), [Nightborne](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663405), [Human](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663452), [Skyborne hair](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663385), [Skyborne gear](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663447). [Independent checks](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884584) 5/5, [Studio](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884621) 4/4, [browser appearance and repair](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884638/job/151041662908) 1/1, [Windows EXE](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884688/job/151041683292) and [Android APK](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884688/job/151043877181) 2/2. Android passed on attempt 3 after a WebView closure during capture and a Maven HTTP 429 on retry.
+
+### Retail Orc, Undead, Dwarf and Gnome — CI evidence, 2026-12-13
+
+Implementation tested: `1f231ad794c3c9d2233b09492598cbb9b30f5024`. The implementation diff only adds four independent two-body cases in `.github/workflows/asset-probe.yml`; the existing eight cases and shared validation/renderer remain intact. The four completed jobs report native Retail build `12.1.7.71423`, one race entry per case, distinct default/alternate digests for each body and digest-addressed paths. The existing runner reports and logs contain the source selections and individual checks.
+
+| Race (ID) | Body (ID) | Hair Style option | Default | Verified alternate | Other choices unexported |
+| --- | --- | ---: | --- | --- | ---: |
+| Orc (2) | Male (3) | 21 | Bald 402 | Topknot 403 | 16 |
+| Orc (2) | Female (4) | 27 | Topknot 490 | Tail 491 | 18 |
+| Undead (5) | Male (9) | 60 | Bald 940 | Mohawk 941 | 19 |
+| Undead (5) | Female (10) | 65 | Wild 1011 | Shaggy 1012 | 17 |
+| Dwarf (3) | Male (5) | 32 | Bald 571 | Long 572 | 20 |
+| Dwarf (3) | Female (6) | 37 | Thick Braids 654 | Side Buns 655 | 24 |
+| Gnome (7) | Male (13) | 82 | Bald 1199 | Wings 1200 | 16 |
+| Gnome (7) | Female (14) | 87 | Beehive 1260 | Sprouts 1261 | 18 |
+
+The unexported counts subtract the default and tested alternate from each observed native Hair Style list; they are not failures or evidence of support for those choices. No unavailable alternate was reported for these eight bodies. The shared render smoke reported exact native defaults and alternate frames, animation playback and pose recall, and restored live close-ups. Across 16 same-page restores, all camera position/target/distance errors were zero, each race had two decoded reuse hits, and warm model requests were zero.
+
+| Race | First display ms | First cached M / F ms | Repeated M / F ms | Repeat median / worst ms | Saved clip and time M / F |
+| --- | ---: | --- | --- | --- | --- |
+| [Orc](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49138142572/job/151156585070) | 2981 | 2199 / 2193 | 548 / 463 | 505.5 / 548 | Stand 0.617 s / Stand 0.617 s |
+| [Undead](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49138142572/job/151156585230) | 3357 | 2328 / 1991 | 585 / 509 | 547 / 585 | Run 0.150 s / Walk 0.250 s |
+| [Dwarf](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49138142572/job/151156585082) | 4481 | 3095 / 2886 | 783 / 784 | 783.5 / 784 | Stand 0.834 s / Stand 0.834 s |
+| [Gnome](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49138142572/job/151156585027) | 2839 | 2230 / 2241 | 603 / 611 | 607 / 611 | Stand 0.333 s / Stand 0.333 s |
+
+Hosted CI, not physical-device performance: two repeated samples per race; cache reads and SHA verification remain in the path, while repeated parse time was zero at the probe's reported resolution. These are unequipped character checks and do not establish all combinations, equipment, release availability, or long-session memory behavior. No model, image or other proprietary asset is included in this documentation save. Authorized content delivery remains a separate requirement.
+
+**Regression snapshot (for ASTRA):** [asset matrix](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49138142572) 8/12 successful so far. blood-elf, human-skin, skyborne-hair, skyborne-weapon still running/queued. [Independent checks](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49138142568) 5/5, integration `npm run check` 54/54 and `npm run build` passed. [Prototype builds](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49138142689): Windows passed; Android retry pending after previously reported Maven HTTP 429. Final regression verdict remains open; do not mark the overall sprint QA PASS until all required results are checked.
 
 ## Authentic Skyborne weapon probe
 
