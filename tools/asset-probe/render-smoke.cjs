@@ -60,23 +60,24 @@ async function retainedResources(page, cdp) {
   return {heap:usedSize,backing:backingStorageSize,renderer};
 }
 
-async function verifySavedSwitches(browser, race, result, profile) {
+async function verifySavedSwitches(browser, race, result, profile, baseline = false) {
   const page = await browser.newPage({viewport:{width:1200,height:800}});
   const cdp = profile && await page.context().newCDPSession(page);
-  await page.addInitScript(() => {
+  await page.addInitScript(baseline => {
+    window.disableLookReuse = baseline;
     window.reportModelLoad = sample => {
       const timing = window.lastModelLoad = sample;
       requestAnimationFrame(() => requestAnimationFrame(() => { timing.displayedAt = performance.now(); }));
     };
-  });
+  },baseline);
   const measurement = async click => {
     await page.waitForFunction(() => window.lastModelLoad?.displayedAt);
-    const {startedAt,bytesAt,parsedAt,readyAt,displayedAt,reused} = await page.evaluate(() => window.lastModelLoad);
+    const {startedAt,bytesAt,parsedAt,readyAt,displayedAt,reused,decodedCost,budget,idleCost} = await page.evaluate(() => window.lastModelLoad);
     const input = click ?? startedAt;
     assert.ok(startedAt >= input,'Expected a new model load for this restore');
     return {inputMs:Math.round(startedAt-input),cacheAndVerifyMs:Math.round(bytesAt-startedAt),
       parseMs:Math.round(parsedAt-bytesAt),scenePoseMs:Math.round(readyAt-parsedAt),
-      presentationMs:Math.round(displayedAt-readyAt),displayMs:Math.round(displayedAt-input),reused:!!reused};
+      presentationMs:Math.round(displayedAt-readyAt),displayMs:Math.round(displayedAt-input),reused:!!reused,decodedCost,budget,idleCost};
   };
   const modelRequests = [];
   page.on('request', request => {
@@ -185,7 +186,7 @@ async function verifySavedSwitches(browser, race, result, profile) {
     result.retained = [];
     result.firstLoadRequests = warmRequestCount;
     for (let index = 0; index < cycles*2; index++) {
-      const {body,original,alternate,name,clip,time,defaultFrame,alternateFrame,target,savedView} = saved[index%2];
+      const {body,alternate,name,clip,time,alternateFrame,target,savedView} = saved[index%2];
       const before = await editorCamera();
       await page.locator('#character-library').selectOption({label:name});
       await restore.evaluate(button => button.addEventListener('click',() => {
@@ -205,17 +206,27 @@ async function verifySavedSwitches(browser, race, result, profile) {
         camera:{before,savedView,restored,positionError:distance(savedView.position,restored.position),
           targetError:distance(savedView.target,restored.target),distanceError:Math.abs(savedView.distance-restored.distance),
           positionDelta:distance(before.position,restored.position),
-          targetDelta:distance(before.target,restored.target)},exactAlternate:false,exactReset:false};
+          targetDelta:distance(before.target,restored.target)},exactAlternate:false};
       timings.push(evidence);
       await requireMatch(alternateFrame,await capture(alternateFrame.camera),body,'saved alternate');
       evidence.exactAlternate = true;
       if (profile && index%2 === 1) result.retained.push(await retainedResources(page,cdp));
-      if (index < (cycles-1)*2) continue;
+    }
+    // Reset each body outside the timed sequence so loading defaults cannot
+    // displace one of the two alternates before the last measured switch.
+    for (const {body,original,name,clip,defaultFrame} of [...saved].reverse()) {
+      if (await bodyInput.inputValue() !== body.id) {
+        await page.locator('#character-library').selectOption({label:name});
+        await restore.click();
+        await page.waitForFunction(() => document.querySelector('#character-status').textContent === 'Character restored.',
+          null,{timeout:180000});
+      }
       await page.locator('#native-reset').evaluate(button => button.click());
       await waitForAppearance(body,original);
       await clipInput.selectOption({label:clip});
       await requireMatch(defaultFrame,await capture(defaultFrame.camera),body,'native default');
-      evidence.exactReset = true;
+      result.resets ??= [];
+      result.resets.push(body.id);
     }
     result.repeated = summarizeRestores(timings.slice(2));
     const warmModelRequests = modelRequests.length-warmRequestCount;
@@ -907,7 +918,15 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
       report.savedSwitches ??= {};
       const result = report.savedSwitches[race.id] = {};
       const profile = ['retail:draenei','retail:blood-elf'].includes(race.id);
+      if (profile) {
+        result.baseline = {};
+        await verifySavedSwitches(browser,race,result.baseline,true,true);
+      }
       await verifySavedSwitches(browser,race,result,profile);
+      if (profile) {
+        result.improvement = 1-result.repeated.medianMs/result.baseline.repeated.medianMs;
+        assert.ok(result.timings.slice(2).every(t => t.reused),'Expected repeated decoded look hits');
+      }
     }
     const skyborne = manifest.races.find(race => race.id === 'forever:skyborne');
     if (weaponEvidence && skyborne) {

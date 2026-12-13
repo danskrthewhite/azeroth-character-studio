@@ -156,3 +156,33 @@ test('offline install deduplicates, survives interrupted and quota-limited revis
  await assert.rejects(fetchModel(c.url,{...options,sha256:c.sha256,storedOnly:true}),/Reinstall/);
  assert.equal(downloads.length,4);
 });
+
+test('decoded look ownership transfers once and releases replaced or over-budget scenes', async () => {
+  const {PreviousLook,decodedBytes} = await import('../src/decoded-look.js');
+  const freed = [];
+  const previous = new PreviousLook(scene => freed.push(scene));
+  const values = new Float32Array(400);
+  const scene = {traverse(visit) {
+    visit({material:{map:{isTexture:true,image:{width:8,height:8}}}});
+  }};
+  const clips = [{tracks:[{name:'hip',times:values.subarray(0,4),values}]}];
+  const cost = decodedBytes(scene,clips);
+  assert.equal(cost,2048 + 8*8*10 + 384 + 6 + values.byteLength);
+  const a = {digest:'a'.repeat(64),scene,cost};
+  const b = {digest:'b'.repeat(64),scene:{},cost};
+  previous.release(a,cost);
+  assert.equal(previous.take(a.digest),a);
+  assert.equal(previous.take(a.digest),null);
+  assert.equal(freed.length,0);
+  previous.release(a,cost);
+  assert.equal(previous.take(b.digest),null,'A new digest must miss even when the URL is unchanged');
+  assert.deepEqual(freed,[scene]);
+  previous.release(b,cost-1);
+  assert.equal(previous.take(b.digest),null);
+  assert.deepEqual(freed,[scene,b.scene]);
+  for (let i=0;i<30;i++) previous.release({...a,scene:{i}},cost);
+  assert.equal(freed.length,31);
+  previous.clear();
+  previous.clear();
+  assert.equal(freed.length,32);
+});

@@ -1,5 +1,6 @@
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createScene, disposeModel } from './scene.js';
+import { PreviousLook, decodedBytes, LOOK_BUDGET } from './decoded-look.js';
 import { AnimationPlayer } from './animation.js';
 import { EffectClock, freezeAll } from './effect-clock.js';
 import { bindMaterialEffects } from './material-effects.js';
@@ -52,6 +53,18 @@ let clipSelection = 0;
 
 const files = [];
 let model = null;
+const previousLook = new PreviousLook(disposeModel);
+let activeLook = null;
+function lookBudget() {
+  const heap = performance.memory;
+  if (document.hidden || navigator.deviceMemory <= 2 ||
+      (heap && heap.usedJSHeapSize > heap.jsHeapSizeLimit * 0.7)) return 0;
+  return navigator.deviceMemory < 4 ? LOOK_BUDGET / 2 : LOOK_BUDGET;
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) previousLook.clear();
+});
+window.addEventListener('pagehide', () => previousLook.clear());
 let displayedPlayable = null;
 let framedBody = null;
 let modelName = '';
@@ -109,7 +122,7 @@ function syncEffects() {
   $('effect-time').value = effectClock.time;
 }
 
-function disposePreview() {
+function disposePreview(budget = 0) {
   displayedPlayable = null;
   framedBody = null;
   setDetailPicking(false);
@@ -124,7 +137,9 @@ function disposePreview() {
   materialEffects = null;
   if (model) {
     view.scene.remove(model);
-    disposeModel(model);
+    if (activeLook) previousLook.release(activeLook,budget);
+    else disposeModel(model);
+    activeLook = null;
     model = null;
   }
 }
@@ -132,6 +147,7 @@ function disposePreview() {
 function clearPreview(title) {
   ++requestId;
   pendingDownload?.abort();
+  previousLook.clear();
   disposePreview();
   $('empty-title').textContent = title;
   $('empty').hidden = false;
@@ -195,7 +211,7 @@ function applySettings() {
 }
 
 // Keep the current character visible if a replacement fails to load.
-async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = null, onReady = null, request = ++requestId, deferAnimations = false) {
+async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = null, onReady = null, request = ++requestId, deferAnimations = false, digest = null) {
   const reportLoad = __ACS_ASSET_PROBE__ ? globalThis.reportModelLoad : null;
   const startedAt = reportLoad && performance.now();
   pendingDownload?.abort();
@@ -207,7 +223,13 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = n
     const bytes = await getBytes(controller.signal);
     const bytesAt = reportLoad && performance.now();
     const deferClips = __ACS_ASSET_PROBE__ && deferAnimations && bytes.byteLength <= 128 * 1024 * 1024;
-    const gltf = await (__ACS_ASSET_PROBE__ && deferClips ? deferAnimationLoader() : loader).parseAsync(bytes, '');
+    if (request !== requestId || controller.signal.aborted) return;
+    // Only explicit restores of self-contained, digest-verified models participate.
+    // Always read and hash the bytes first, including on an offline cache hit.
+    const reuse = digest && !effects && bytes.byteLength <= 128 * 1024 * 1024 &&
+      !(__ACS_ASSET_PROBE__ && globalThis.disableLookReuse);
+    const cached = previousLook.take(reuse && lookBudget() ? digest : null);
+    const gltf = cached ?? await (__ACS_ASSET_PROBE__ && deferClips ? deferAnimationLoader() : loader).parseAsync(bytes, '');
     const parsedAt = reportLoad && performance.now();
     // Ignore stale imports when the user selects another model mid-load.
     if (request !== requestId) {
@@ -216,8 +238,21 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = n
     }
     const preserveFraming = model && bodyKey !== null && bodyKey === framedBody;
     const nextEffects = bindMaterialEffects(gltf, effects);
-    disposePreview();
+    const budget = reuse ? lookBudget() : 0;
+    disposePreview(budget);
     model = gltf.scene;
+    // Keep only resources needed by the next mixer. Retaining the parser also
+    // retains the decoded document, dependency cache and original buffers.
+    let decodedCost = cached?.cost ?? 0;
+    if (budget) {
+      const {images = [],buffers = []} = gltf.parser?.json ?? {};
+      const embedded = resource => !resource.uri || resource.uri.startsWith('data:');
+      if (cached) activeLook = cached;
+      else if (images.every(embedded) && buffers.every(embedded)) {
+        decodedCost = decodedBytes(model,gltf.animations);
+        if (decodedCost <= budget) activeLook = {scene:model,animations:gltf.animations,digest,cost:decodedCost};
+      }
+    }
     // GLTFLoader can allocate materials in a different order as textures finish.
     // Keep opaque depth ties stable across reloads while retaining transparent depth sorting.
     let opaqueOrder = 0;
@@ -257,7 +292,8 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = n
     status(name + ' · ' + clips.length + ' animations');
     onReady?.();
     if (activeWorkspace !== 'npc') equipment.setCharacter(model, bodyKey);
-    reportLoad?.({startedAt, bytesAt, parsedAt, readyAt:performance.now(), deferredAnimations:deferClips});
+    reportLoad?.({startedAt, bytesAt, parsedAt, readyAt:performance.now(), deferredAnimations:deferClips,
+      reused:!!cached,decodedCost,budget,idleCost:previousLook.entry?.cost ?? 0});
     return true;
   } catch (error) {
     if (request !== requestId) return;
@@ -597,7 +633,8 @@ function loadPlayable(race, body, appearance, onReady, request) {
         appearanceId:appearance.id, customization:nativeChoices(body, appearance)};
       if (offlineEquipmentBody && framedBody !== offlineEquipmentBody) useLookEquipment(null);
       onReady?.();
-    }, request, request === undefined && __ACS_ASSET_PROBE__ && storedOnly && globalThis.deferOfflineAnimations === true);
+    }, request, request === undefined && __ACS_ASSET_PROBE__ && storedOnly && globalThis.deferOfflineAnimations === true,
+    request === undefined ? null : appearance.sha256);
 }
 
 $('race').onchange = () => selectRace();
