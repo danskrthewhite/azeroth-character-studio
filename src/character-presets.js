@@ -25,7 +25,18 @@ function validatePose(pose) {
       !Number.isFinite(pose.effectTime) || pose.effectTime < 0) throw new Error('Invalid saved pose');
   return {clip:pose.clip,time:pose.time,effectTime:pose.effectTime};
 }
+// Camera data is optional. A damaged view must never hide an otherwise valid look.
+function validateCamera(camera) {
+  const vector = v => Array.isArray(v) && v.length === 3 &&
+    [...v].every(n => Number.isFinite(n) && Math.abs(n) <= 1e5);
+  const {position,target,fit} = camera ?? {};
+  if (!vector(position) || !vector(target) || !Number.isFinite(fit) || fit < 0.01 || fit > 1e5) return;
+  const distance = Math.hypot(...position.map((n,i) => n-target[i]));
+  if (distance < Math.max(0.0001,fit*0.001)-1e-9 || distance > fit*8+1e-9) return;
+  return {position:[...position],target:[...target],fit};
+}
 export function validatePreset(preset) {
+  const camera = validateCamera(preset?.camera);
   if (!preset || !Array.isArray(preset.customization)) throw new Error('Invalid character preset');
   const seen = new Set();
   const customization = preset.customization.map(choice => {
@@ -37,6 +48,7 @@ export function validatePreset(preset) {
   return {id:text(preset.id,'preset ID'),name:text(preset.name,'name'),source:text(preset.source,'source'),
     ...identity(preset),customization,
     ...(preset.pose === undefined ? {} : {pose:validatePose(preset.pose)}),
+    ...(camera ? {camera} : {}),
     outfit:validateOutfit(preset.outfit)};
 }
 export function readPresets(storage=localStorage) {

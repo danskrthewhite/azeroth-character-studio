@@ -1,6 +1,7 @@
 const { verifyOfflineAppearance, downloadStudioPng, decodePhotoPixels, verifyHostedSavedLook } = require('../appearance-offline.cjs');
 const { chromium } = require('playwright');
 const fs = require('node:fs/promises');
+const { createHash } = require('node:crypto');
 const assert = require('node:assert/strict');
 
 async function customizationFrameState(page) {
@@ -100,11 +101,10 @@ async function verifySavedSwitches(browser, race, result, profile, baseline = fa
       await settle();
       camera = await page.evaluateHandle(() => window.readCustomizationProbe().view.camera.clone());
     }
-    // Same-body changes preserve framing, while body changes refit the camera.
-    // Compare the actual restored scene under the same camera for each appearance.
+    // Only the native-default control comparison uses a fixed camera.
     const png = await page.evaluate(camera => {
       const {view} = window.readCustomizationProbe();
-      view.renderer.render(view.scene,camera);
+      view.renderer.render(view.scene,camera === 'live' ? view.camera : camera);
       return view.renderer.domElement.toDataURL('image/png').split(',')[1];
     },camera);
     return {camera,pixels:Buffer.from(png,'base64'),state:await customizationFrameState(page)};
@@ -166,7 +166,17 @@ async function verifySavedSwitches(browser, race, result, profile, baseline = fa
         input.dispatchEvent(new Event('input',{bubbles:true}));
         return window.readCustomizationProbe().player.time;
       });
-      const alternateFrame = await capture();
+      await page.locator('#view-reset').evaluate(button => button.click());
+      await page.evaluate(direction => {
+        const {view} = window.readCustomizationProbe();
+        const {camera,controls} = view;
+        camera.position.sub(controls.target).applyAxisAngle(camera.up,direction*0.32).add(controls.target);
+        controls.update();
+        view.zoomBy(direction > 0 ? 0.58 : 0.67);
+        view.panBy(direction,2);
+      },saved.length ? -1 : 1);
+      await settle();
+      const alternateFrame = await capture('live');
       const name = race.name+' '+body.name+' probe';
       await page.locator('#name').fill(name);
       await page.locator('#character-save').click();
@@ -180,7 +190,9 @@ async function verifySavedSwitches(browser, race, result, profile, baseline = fa
     const timings = result.timings = [];
     result.sourceBuild = saved[0].body.customization.sourceBuild;
     result.race = saved[0].body.customization.race;
-    result.comparison = 'fixed camera per appearance';
+    result.comparison = 'live close-up and fixed native default';
+    result.frames = saved.map(({alternateFrame}) => createHash('sha256').update(alternateFrame.pixels).digest('hex'));
+    assert.notEqual(result.frames[0],result.frames[1],'Close-ups must have distinct pixels');
     const distance = (a,b) => Math.hypot(...a.map((value,index) => value-b[index]));
     const cycles = profile ? 4 : 2;
     result.retained = [];
@@ -208,7 +220,9 @@ async function verifySavedSwitches(browser, race, result, profile, baseline = fa
           positionDelta:distance(before.position,restored.position),
           targetDelta:distance(before.target,restored.target)},exactAlternate:false};
       timings.push(evidence);
-      await requireMatch(alternateFrame,await capture(alternateFrame.camera),body,'saved alternate');
+      assert.ok(Math.max(evidence.camera.positionError,evidence.camera.targetError,evidence.camera.distanceError,
+        Math.abs(savedView.aspect-restored.aspect),Math.abs(savedView.fov-restored.fov)) < 1e-6,'Live camera error');
+      await requireMatch(alternateFrame,await capture('live'),body,'live saved alternate');
       evidence.exactAlternate = true;
       if (profile && index%2 === 1) result.retained.push(await retainedResources(page,cdp));
     }
@@ -249,6 +263,18 @@ async function verifySavedSwitches(browser, race, result, profile, baseline = fa
       await waitForAppearance(current.body,current.alternate);
       await requireMatch(current.alternateFrame,await capture(current.alternateFrame.camera),current.body,'late cancelled switch');
       result.failedAndCancelled = true;
+      await page.setViewportSize({width:960,height:750});
+      await settle();
+      await restore.evaluate(button => button.onclick());
+      await settle();
+      const resized = await editorCamera();
+      assert.notEqual(resized.aspect,current.savedView.aspect);
+      assert.ok(distance(resized.position,current.savedView.position)<1e-6 &&
+        distance(resized.target,current.savedView.target)<1e-6,'Resize moved the saved focus or zoom');
+      result.resizedAspect = resized.aspect;
+      await page.setViewportSize({width:1200,height:800});
+      await settle();
+      await requireMatch(current.alternateFrame,await capture('live'),current.body,'viewport round trip');
     }
     // Reset each body outside the timed sequence so loading defaults cannot
     // displace one of the two alternates before the last measured switch.
@@ -263,6 +289,11 @@ async function verifySavedSwitches(browser, race, result, profile, baseline = fa
       await waitForAppearance(body,original);
       await clipInput.selectOption({label:clip});
       await requireMatch(defaultFrame,await capture(defaultFrame.camera),body,'native default');
+      if (profile) {
+        await page.locator('#view-reset').evaluate(button => button.click());
+        await settle();
+        await requireMatch(defaultFrame,await capture('live'),body,'live full-body reset');
+      }
       result.resets ??= [];
       result.resets.push(body.id);
     }
@@ -962,6 +993,7 @@ async function verifySkyborneWeapon(page, evidence, clips, seek, settle) {
       }
       await verifySavedSwitches(browser,race,result,profile);
       if (profile) {
+        assert.deepEqual(result.frames,result.baseline.frames,'Eager and candidate saved frames differ');
         result.improvement = 1-result.repeated.medianMs/result.baseline.repeated.medianMs;
         assert.ok(result.timings.slice(2).every(t => t.reused),'Expected repeated decoded look hits');
       }

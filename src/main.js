@@ -211,7 +211,7 @@ function applySettings() {
 }
 
 // Keep the current character visible if a replacement fails to load.
-async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = null, onReady = null, request = ++requestId, deferAnimations = false, digest = null) {
+async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = null, onReady = null, request = ++requestId, deferAnimations = false, restore = null) {
   const reportLoad = __ACS_ASSET_PROBE__ ? globalThis.reportModelLoad : null;
   const startedAt = reportLoad && performance.now();
   pendingDownload?.abort();
@@ -226,6 +226,7 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = n
     if (request !== requestId || controller.signal.aborted) return;
     // Only explicit restores of self-contained, digest-verified models participate.
     // Always read and hash the bytes first, including on an offline cache hit.
+    const digest = restore?.digest;
     const reuse = digest && !effects && bytes.byteLength <= 128 * 1024 * 1024 &&
       !(__ACS_ASSET_PROBE__ && globalThis.disableLookReuse);
     const cached = previousLook.take(reuse && lookBudget() ? digest : null);
@@ -286,9 +287,11 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = n
     ));
     if (!clips.length) $('clip').add(new Option('No animations', '-1'));
     $('empty').hidden = true;
-    selectClip();
+    // A saved composition already has its fit and pose. Avoid binding a
+    // throwaway animation and measuring skinned bounds just to overwrite both.
+    if (!restore?.camera || !restore.pose) selectClip();
     framedBody = bodyKey;
-    if (!preserveFraming) view.frame(model);
+    if (!preserveFraming && !restore?.camera) view.frame(model);
     status(name + ' · ' + clips.length + ' animations');
     onReady?.();
     if (activeWorkspace !== 'npc') equipment.setCharacter(model, bodyKey);
@@ -618,7 +621,7 @@ function nativeChoices(body, appearance) {
     ? serializeCustomization(restoreCustomization(body.customization, appearance.customization))
     : [];
 }
-function loadPlayable(race, body, appearance, onReady, request) {
+function loadPlayable(race, body, appearance, onReady, request, preset) {
   const storedOnly = matchesOfflineCharacter(installedCharacter, race, body);
   return loadModel(race.name + ' · ' + body.name + ' · ' + appearance.name,
     async signal => {
@@ -634,7 +637,7 @@ function loadPlayable(race, body, appearance, onReady, request) {
       if (offlineEquipmentBody && framedBody !== offlineEquipmentBody) useLookEquipment(null);
       onReady?.();
     }, request, request === undefined && __ACS_ASSET_PROBE__ && storedOnly && globalThis.deferOfflineAnimations === true,
-    request === undefined ? null : appearance.sha256);
+    preset ? {digest:appearance.sha256,camera:preset.camera,pose:preset.pose} : null);
 }
 
 $('race').onchange = () => selectRace();
@@ -855,7 +858,7 @@ $('character-save').onclick = () => {
     const existing = readPresets().find(p => p.name === name);
     if (existing && !confirm('Replace the saved character "'+name+'"?')) return;
     const id = existing?.id ?? crypto.randomUUID();
-    savePreset({...displayedPlayable, id, name, outfit:outfits.readDraft(),
+    savePreset({...displayedPlayable, id, name, outfit:outfits.readDraft(),camera:view.saveComposition(),
       pose:{clip:player?.action ? $('clip').selectedOptions[0].textContent : null,
         time:player?.time ?? 0,effectTime:effectClock.time}});
     refreshCharacters(id);
@@ -918,9 +921,13 @@ async function restoreCharacter(entry, look) {
       outfits.showDraft(entry.outfit);
       $('name').value = entry.name;
       const poseReady = applySavedPose(entry.pose);
+      if (entry.camera) {
+        $('spin').value = '0';
+        view.restoreComposition(entry.camera);
+      }
       characterStatus(!poseReady ? 'Character restored. Saved animation pose unavailable.'
         : look ? 'Installed look restored offline.' : 'Character restored.');
-    }, request);
+    }, request, entry);
     if (request === requestId && loaded === false) characterStatus('Saved model unavailable. '+$('status').textContent);
   } catch (error) {
     if (request === requestId) characterStatus(error.message);

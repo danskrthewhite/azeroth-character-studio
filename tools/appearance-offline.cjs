@@ -539,7 +539,7 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
     await page.locator('#capture-aspect').selectOption('16:9');
     await page.locator('#res').selectOption('1920');
     await page.locator('#studio-controls').click();
-    await page.locator('#view-reset').evaluate(button=>button.click());
+    // Never reset the live camera before comparing the saved framing.
   };
   const stop = async () => {
     if (!provider?.listening) return;
@@ -584,7 +584,7 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
     });
     await new Promise((resolve,reject)=>provider.once('error',reject).listen(0,'127.0.0.1',resolve));
     const host='https://127.0.0.1:'+provider.address().port;
-    let expected, shown, hidden;
+    let expected, shown, hidden, onlinePng;
     const equippedPhoto={
       async install(page,capture) {
         assert.ok(await page.locator('#saved-look-restore').isDisabled(),'A body-only install has no saved look');
@@ -621,6 +621,10 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
           input.dispatchEvent(new Event('input',{bubbles:true}));
         });
         await page.locator('#freeze-motion').click();
+        await page.evaluate(() => {
+          document.querySelector('#zoom-in').click();
+          document.querySelector('#move-right').click();
+        });
         await saveCharacter(page,label);
         await page.locator('#saved-look-install').click();
         await expectSaved(page);
@@ -685,6 +689,8 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         if (exerciseRepair) assert.equal(expected.outfit.weaponPositions.offHand,'sheathed');
         assert.deepEqual(expected.outfit.hiddenSlots,exerciseRepair?[]:['mainHand']);
         assert.ok(expected.pose.time>0);
+        const {position,target,fit} = expected.camera;
+        assert.ok(Math.abs(Math.hypot(...position.map((v,i)=>v-target[i]))/fit-0.8)<1e-6);
         await hideOverlays(page);
         await prepareStudio(page);
         if (exerciseRepair) await toggle(page);
@@ -692,6 +698,7 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         await toggle(page);
         shown=await capture();
         assert.notDeepEqual(shown,hidden,'Expected visible sword pixels before restart');
+        if (!launchApp) onlinePng = await downloadStudioPng(page,page.locator('#studio-shot'));
         // The installed look remains hidden while this live draft is visible.
         return bytes.byteLength+(offhandBytes?.byteLength ?? 0);
       },
@@ -713,7 +720,11 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         assert.equal(await page.locator('#appearance').inputValue(),expected.appearanceId);
         assert.equal(await visibility(page).getAttribute('aria-pressed'),String(!exerciseRepair));
         await saveCharacter(page,'Restored look verification');
-        assert.deepEqual(await readPreset(page,'Restored look verification'),expected,'Appearance, exact equipment and frozen pose must survive restart');
+        const restored=await readPreset(page,'Restored look verification');
+        const coordinates = c => [...c.position,...c.target,c.fit];
+        const cameraError = Math.max(...coordinates(expected.camera).map((v,i)=>Math.abs(v-coordinates(restored.camera)[i])));
+        assert.ok(cameraError<1e-6,'Saved composition changed after restart');
+        assert.deepEqual({...restored,camera:expected.camera},expected,'Appearance, exact equipment and frozen pose must survive restart');
         await prepareStudio(page);
         if (exerciseRepair) {
           assert.deepEqual(await capture(),shown,'Both stored slots must render after restart');
@@ -728,6 +739,7 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         const visible=await capture();
         assert.deepEqual(visible,shown,'The cached hosted sword must restore its exact shown pixels');
         const shownPng=await capturePhoto(button,[1920,1080]);
+        if (onlinePng) assert.ok(onlinePng.equals(shownPng),'Saved framing changed the full-resolution PNG after restart');
         const [a,b]=await Promise.all([decodePhotoPixels(page,hiddenPng,128),decodePhotoPixels(page,shownPng,128)]);
         assert.deepEqual(a.size,[1920,1080]);
         assert.deepEqual(b.size,a.size);
@@ -738,7 +750,7 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         if (exerciseRepair) await toggle(page);
         return {size:a.size,item:expected.outfit.items.mainHand,appearance:expected.appearanceId,
           choices:expected.customization,weaponPose:expected.outfit.weaponPositions.mainHand,hiddenSlots:expected.outfit.hiddenSlots,
-          pose:expected.pose,equippedFrameMs,weaponChannelDifferences:weaponPixels,exactHidden:true,exactShown:true,
+          pose:expected.pose,cameraError,exactOnlinePng:!!onlinePng,equippedFrameMs,weaponChannelDifferences:weaponPixels,exactHidden:true,exactShown:true,
           frameMethod:Buffer.isBuffer(before)?'screenshot':'webgl-digest',
           onlineEquipmentRequests:onlineRequests.length,...(exerciseRepair ? {unchangedLookRepaired:true,failedReinstallPreserved:true,preservedMainHand:true,repairedOffHand:true} : {})};
       }

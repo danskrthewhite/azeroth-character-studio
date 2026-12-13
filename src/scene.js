@@ -62,6 +62,28 @@ export function createScene(stage) {
     controls.update();
     controls.enableDamping = damping;
   }
+  function setFit(distance) {
+    defaultDistance = distance;
+    controls.minDistance = Math.max(0.0001, distance * 0.001);
+    controls.maxDistance = distance * 8;
+    fullViewNear = Math.max(0.001, distance / 1000);
+    camera.far = Math.max(100, distance * 100);
+    camera.updateProjectionMatrix();
+    controls.update();
+    updateProjection();
+  }
+  function saveComposition() {
+    // OrbitControls zooms by moving the eye relative to its focus point.
+    return {position:camera.position.toArray(),target:controls.target.toArray(),fit:defaultDistance};
+  }
+  function restoreComposition({position,target,fit}) {
+    controls.autoRotate = false;
+    settleControls();
+    controls.target.fromArray(target);
+    camera.position.fromArray(position);
+    // Retain vertical framing and focus. Resize owns the current horizontal field.
+    setFit(fit);
+  }
   function frame(model) {
     settleControls();
     if (!model) {
@@ -78,15 +100,8 @@ export function createScene(stage) {
         / (2 * tangent) * 1.25 + size.z / 2;
       controls.target.copy(center);
       camera.position.copy(center).add(new THREE.Vector3(0, 0, distance));
-      fullViewNear = Math.max(0.001, distance / 1000);
-      camera.far = Math.max(100, distance * 100);
-      camera.updateProjectionMatrix();
     }
-    defaultDistance = camera.position.distanceTo(controls.target);
-    controls.minDistance = Math.max(0.0001, defaultDistance * 0.001);
-    controls.maxDistance = defaultDistance * 8;
-    controls.update();
-    updateProjection();
+    setFit(camera.position.distanceTo(controls.target));
   }
 
   function zoomBy(factor) {
@@ -134,6 +149,7 @@ export function createScene(stage) {
   frame();
   return {
     scene, camera, renderer, controls, limits, frame, zoomBy, panBy, focus, updateProjection,
+    saveComposition, restoreComposition,
     setCompositionAspect(aspect) { compositionAspect = aspect; resize(); },
     setDragMode(mode) {
       controls.mouseButtons.LEFT = mode === 'pan' ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;

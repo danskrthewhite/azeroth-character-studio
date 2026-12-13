@@ -41,3 +41,20 @@ test('manual planning IDs and exact references survive character storage togethe
     assert.throws(()=>validatePreset({...fixture, outfit:{...fixture.outfit, items:{head:invalid}}}));
   }
 });
+
+test('saved orbit, focus and zoom round-trip without requiring a camera on legacy or damaged looks', () => {
+  const camera = {position:[1,2,3],target:[0.5,1,-1],fit:5};
+  let raw = JSON.stringify({version:1,presets:[fixture]});
+  const storage = {getItem:()=>raw,setItem:(_,value)=>{ raw=value; }};
+  const saved = savePreset({...fixture,id:'b',camera},storage);
+  assert.deepEqual(readPresets(storage),saved);
+  assert.equal(saved[0].camera,undefined);
+  assert.deepEqual(saved[1].camera,camera);
+  camera.position[0] = 4;
+  assert.equal(saved[1].camera.position[0],1);
+  for (const bad of [null,{},'view',{fit:0},{fit:Infinity},{position:camera.target},
+      {position:[0,1]},{position:[NaN,1,2]},{target:[1,2,'3']},{target:[1e9,0,0]},{fit:0.1}]) {
+    const view = bad && typeof bad === 'object' && Object.keys(bad).length ? {...camera,...bad} : bad;
+    assert.deepEqual(validatePreset({...fixture,camera:view}),validatePreset(fixture));
+  }
+});
