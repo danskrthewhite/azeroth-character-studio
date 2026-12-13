@@ -50,18 +50,26 @@ async function verifyBloodElfSavedSwitches(browser, race, result) {
   page.on('request', request => {
     if (new URL(request.url()).pathname.endsWith('.glb')) modelRequests.push(request.url());
   });
-  const canvas = page.locator('#stage canvas');
   const bodyInput = page.locator('#body');
   const appearanceInput = page.locator('#appearance');
   const clipInput = page.locator('#clip');
   const choiceInput = optionId => page.locator('#native-options select[data-option-id="'+optionId+'"]');
   const settle = () => page.evaluate(() => new Promise(resolve =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve(performance.now())))));
-  const capture = async () => {
-    await page.locator('#view-reset').evaluate(button => button.click());
-    await settle();
-    const pixels = await canvas.screenshot();
-    return {pixels,state:await customizationFrameState(page)};
+  const capture = async camera => {
+    if (!camera) {
+      await page.locator('#view-reset').evaluate(button => button.click());
+      await settle();
+      camera = await page.evaluateHandle(() => window.readCustomizationProbe().view.camera.clone());
+    }
+    // Same-body changes preserve framing, while body changes refit the camera.
+    // Compare the actual restored scene under the same camera for each appearance.
+    const png = await page.evaluate(camera => {
+      const {view} = window.readCustomizationProbe();
+      view.renderer.render(view.scene,camera);
+      return view.renderer.domElement.toDataURL('image/png').split(',')[1];
+    },camera);
+    return {camera,pixels:Buffer.from(png,'base64'),state:await customizationFrameState(page)};
   };
   const requireMatch = async (before, after, body, stage) => {
     if (before.pixels.equals(after.pixels)) return;
@@ -133,6 +141,7 @@ async function verifyBloodElfSavedSwitches(browser, race, result) {
     const timings = result.timings = [];
     result.sourceBuild = saved[0].body.customization.sourceBuild;
     result.race = saved[0].body.customization.race;
+    result.comparison = 'fixed camera per appearance';
     for (const {body,original,alternate,name,clip,time,defaultFrame,alternateFrame,target} of [...saved,...saved]) {
       await page.locator('#character-library').selectOption({label:name});
       await restore.evaluate(button => button.addEventListener('click',() => {
@@ -147,11 +156,11 @@ async function verifyBloodElfSavedSwitches(browser, race, result) {
       await waitForAppearance(body,alternate);
       assert.equal(await clipInput.locator('option:checked').textContent(),clip);
       assert.equal(await page.evaluate(() => window.readCustomizationProbe().player.time),time);
-      await requireMatch(alternateFrame,await capture(),body,'saved alternate');
+      await requireMatch(alternateFrame,await capture(alternateFrame.camera),body,'saved alternate');
       await page.locator('#native-reset').evaluate(button => button.click());
       await waitForAppearance(body,original);
       await clipInput.selectOption({label:clip});
-      await requireMatch(defaultFrame,await capture(),body,'native default');
+      await requireMatch(defaultFrame,await capture(defaultFrame.camera),body,'native default');
       timings.push({body:body.id,nativeBody:body.customization.body,option:target.optionID,
         choice:target.alternate,clip,time,displayMs:Math.round(displayedAt-startedAt),exactAlternate:true,exactReset:true});
     }
