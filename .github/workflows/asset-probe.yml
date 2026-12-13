@@ -23,12 +23,32 @@ jobs:
   taunka:
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 4
       matrix:
         include: >-
           ${{ fromJSON(
             inputs.skyborne_weapon && '[{"batch":"skyborne-weapon","races":"95","body":"Type 1","product":"wowf","option":"Hair Style","weapon":true}]'
             || github.ref_name == 'feature/character-content-packs' && '[
+              {"batch":"draenei","races":"11","body":"all","product":"wow","option":"Hair Style",
+               "pack":{"id":"retail:draenei","source":"retail","name":"Draenei","bodies":[
+                 {"label":"Type 1","nativeBody":21,"bodyId":"male","bodyName":"Male","requireAlternate":true,"nativeOptionId":130},
+                 {"label":"Type 2","nativeBody":22,"bodyId":"female","bodyName":"Female","requireAlternate":true,"nativeOptionId":135}
+               ]}},
+              {"batch":"lightforged-draenei","races":"30","body":"all","product":"wow","option":"Hair Style",
+               "pack":{"id":"retail:lightforged-draenei","source":"retail","name":"Lightforged Draenei","bodies":[
+                 {"label":"Type 1","nativeBody":59,"bodyId":"male","bodyName":"Male","requireAlternate":true,"nativeOptionId":271},
+                 {"label":"Type 2","nativeBody":60,"bodyId":"female","bodyName":"Female","requireAlternate":true,"nativeOptionId":278}
+               ]}},
+              {"batch":"night-elf","races":"4","body":"all","product":"wow","option":"Hair Style",
+               "pack":{"id":"retail:night-elf","source":"retail","name":"Night Elf","bodies":[
+                 {"label":"Type 1","nativeBody":7,"bodyId":"male","bodyName":"Male","requireAlternate":true,"nativeOptionId":42},
+                 {"label":"Type 2","nativeBody":8,"bodyId":"female","bodyName":"Female","requireAlternate":true,"nativeOptionId":51}
+               ]}},
+              {"batch":"nightborne","races":"27","body":"all","product":"wow","option":"Hair Style",
+               "pack":{"id":"retail:nightborne","source":"retail","name":"Nightborne","bodies":[
+                 {"label":"Type 1","nativeBody":53,"bodyId":"male","bodyName":"Male","requireAlternate":true,"nativeOptionId":235},
+                 {"label":"Type 2","nativeBody":54,"bodyId":"female","bodyName":"Female","requireAlternate":true,"nativeOptionId":241}
+               ]}},
               {"batch":"blood-elf","races":"10","body":"all","product":"wow","option":"Hair Style",
                "pack":{"id":"retail:blood-elf","source":"retail","name":"Blood Elf","bodies":[
                  {"label":"Type 1","nativeBody":19,"bodyId":"male","bodyName":"Male","requireAlternate":true},
@@ -343,6 +363,9 @@ jobs:
                       raise SystemExit('Fixed appearance conflicts with native options')
               elif not targets or targets[0]['label'] != os.environ['ACS_VARIANT_OPTION']:
                   raise SystemExit('Unexpected native customization metadata')
+              expected_option = identity.get('nativeOptionId')
+              if expected_option is not None and (len(targets) != 1 or targets[0]['optionID'] != expected_option):
+                  raise SystemExit(f"Native option identity changed for {label}: {targets}")
               exports = native['exports']
               ids = {record['id'] for record in exports}
               if identity.get('requireAlternate') and (fixed or 'variant-1' not in ids):
@@ -449,6 +472,7 @@ jobs:
         if: success()
         shell: bash
         env:
+          ACS_SAVED_SWITCH_RACE: ${{ matrix.pack.bodies && matrix.pack.id || '' }}
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
         run: |
           set -euo pipefail
