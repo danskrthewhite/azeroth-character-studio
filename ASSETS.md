@@ -233,6 +233,77 @@ The hosted runs used Ubuntu 24.04, headless Chromium and SwiftShader at a 1200 �
 | Night Elf | Walk (ID 4 variation 0) at 0.250 s | HandsClosed (ID 15 variation 0) at 0.009 s |
 | Nightborne | Walk (ID 4 variation 0) at 0.250 s | HandsClosed (ID 15 variation 0) at 0.009 s |
 
+### Saved look performance and camera recall
+
+An explicit restore reads and verifies the GLB even on a decoded hit. Missing or corrupt data still follows the installed-only or normal fetch policy. One detached scene and its clips can move back into the editor on a matching SHA-256. The old mixer is stopped and uncached, gear is removed and the replacement gets a new mixer and outfit bindings. The parser is discarded. External dependencies, animated material timelines, unsigned appearances and GLBs above 128 MiB use ordinary decoding. A third digest evicts the idle entry. Backgrounding or clearing the preview also releases it.
+
+The idle admission estimate counts typed array storage, geometry uploads, track and node allowances and 10 bytes per texture pixel. Its ceiling is 192 MiB, halved for reported device memory between 2 and 4 GiB. At 2 GiB or below, or above 70% of a reported JS heap limit, new admissions stop. Unsupported memory APIs leave the static ceiling in force. This bounds the number and estimated size of idle scenes. It cannot cap process RSS, transient parse allocations or actual driver memory.
+
+New presets store camera position, orbit target and full-body fit distance. Their separation gives zoom. Explicit recall stops spin, clears inertia and restores the current viewport's vertical framing. Changing aspect can crop the sides. Missing or invalid camera data falls back to the existing body framing rules. Reset still fits the current model.
+
+#### Paired benchmark
+
+Both modes ran in separate fresh Chromium contexts within each race's Ubuntu 24.04 job at 1200 × 800, using identical exports, selected clips and two panned, orbited close-ups. The probe disables decoded reuse for the eager control. Both use the same camera code. The first display starts at model load. Restore times start at the click and end after two animation frames. The first pair populates decoded state. Medians and maxima use the next three alternating Male/Female pairs. Each mode also checks the live editor against the saved frame, then checks native defaults separately. The five packs are unequipped. Gear timings below use separate dressed runs.
+
+Initial profiling on [43bdeae](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49100098809) identified parsing as the largest phase. Median parse / total was 1,653 / 3,444.5 ms on Draenei and 1,648.5 / 3,146.5 ms on Blood Elf. Maximum saved-view position / focus error was 0.430 / 0.369 and 0.737 / 0.407 scene units respectively. Reusing the last decoded scene avoids re-parsing without the earlier deferred parser's retained document and buffers (+95.1 MiB on Skyborne).
+
+| Race | Eager median ms | Reuse median ms | Reduction | Eager worst ms | Reuse worst ms | Extra heap + backing MiB |
+| --- | --- | --- | --- | --- | --- | --- |
+| Draenei | 2270 | 584 | 74.3% | 2417 | 668 | 61.62 |
+| Blood Elf | 3741 | 948.5 | 74.6% | 3790 | 991 | 79.81 |
+
+| Race and mode | First ms | First cached M / F ms | Repeated M / F × 3 ms | Median ms | Worst ms | Setup / warm GLB requests |
+| --- | --- | --- | --- | --- | --- | --- |
+| Draenei Eager | 3177 | 2279 / 2377 | 2168 / 2333 / 2207 / 2417 / 2189 / 2338 | 2270 | 2417 | 6 / 0 |
+| Draenei Reuse | 3143 | 2265 / 2333 | 580 / 665 / 584 / 668 / 584 / 539 | 584 | 668 | 6 / 0 |
+| Blood Elf Eager | 5098 | 3787 / 3797 | 3744 / 3738 / 3744 / 3537 / 3790 / 3735 | 3741 | 3790 | 6 / 0 |
+| Blood Elf Reuse | 5165 | 3906 / 3772 | 910 / 958 / 971 / 939 / 843 / 991 | 948.5 | 991 | 6 / 0 |
+
+| Median ms | Input | Cache + SHA | Parse or take | Scene + pose | Presentation |
+| --- | --- | --- | --- | --- | --- |
+| Draenei Eager | 0 | 543.5 | 1284.5 | 11.5 | 418 |
+| Draenei Reuse | 0 | 563.5 | 0 | 9.5 | 12 |
+| Blood Elf Eager | 0 | 920.5 | 2240 | 11.5 | 567 |
+| Blood Elf Reuse | 0 | 913.5 | 0 | 12.5 | 14.5 |
+
+Phase medians are independent and rounded to the resolution of the probe. A zero parse median means a sub-millisecond transfer. Reading and hashing now dominate repeats. First displays and the first cached pair still decode. The [earlier paired run](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101470215) measured 3,759.5 → 838.5 ms Draenei and 3,258.5 → 708 ms Blood Elf before camera recall. Compare modes within a job because hosted CPU and software rendering vary.
+
+| After each pair | Heap MiB | Backing MiB | Geometries / textures / programs | Peak idle estimate MiB |
+| --- | --- | --- | --- | --- |
+| Draenei Eager | 27.07 / 27.24 / 27.37 / 27.39 | 36.77 / 36.77 / 36.77 / 36.77 | 18/6/1 | 0 |
+| Draenei Reuse | 50.04 / 50.13 / 50.16 / 50.2 | 75.58 / 75.58 / 75.58 / 75.58 | 35/13/1 | 107.98 |
+| Blood Elf Eager | 35.11 / 35.18 / 35.23 / 35.28 | 48.7 / 48.7 / 48.7 / 48.7 | 17/5/1 | 0 |
+| Blood Elf Reuse | 64.39 / 64.37 / 64.39 / 64.5 | 99.29 / 99.29 / 99.29 / 99.29 | 34/10/1 | 125.71 |
+
+Chromium CDP collected garbage after every pair. Extra retained storage compares final heap plus backing storage between modes. Renderer counts and backing storage stayed stable across the four pairs. These short runs do not establish long-session or physical-device limits.
+
+#### Live camera checks on Retail 12.1.7.71423
+
+| Race | Native body · option→choice M / F | Exact restores | Max eye / target / distance error | Repeat hits | Warm GLBs |
+| --- | --- | --- | --- | --- | --- |
+| Draenei | 21 · 130→1911 / 22 · 135→1984 | 8 | 0 / 0 / 0 | 6 | 0 |
+| Blood Elf | 19 · 112→1650 / 20 · 121→1782 | 8 | 0 / 0 / 0 | 6 | 0 |
+| Lightforged Draenei | 59 · 271→2926 / 60 · 278→2971 | 4 | 0 / 0 / 0 | 2 | 0 |
+| Night Elf | 7 · 42→738 / 8 · 51→844 | 4 | 0 / 0 / 0 | 2 | 0 |
+| Nightborne | 53 · 235→2700 / 54 · 241→2735 | 4 | 0 / 0 / 0 | 2 | 0 |
+
+The probe compares each live frame to its own saved pixels before any fixed-camera checks. All 28 candidate restores matched exact choices, clip, time and framing. Both native defaults matched on every race. The two reference packs also matched between eager and reuse modes, recovered full-body pixels on reset, and retained focus and distance at 960 × 750 with identical pixels after returning to 1200 × 800. Both passed delayed cancellation and failed-load tests.
+
+#### Offline restart and photo checks
+
+Each row measures a fresh restart with both providers stopped, a switch to the saved appearance in the restarted session, then a separate saved restore through gear readiness and two animation frames. These are single samples. The browser fixture repaired two visible slots. Packaged tests restored a hidden main hand and checked it shown as well. Every row had zero offline character, equipment and GLB requests and matched the pre-restart shown and hidden frames without resetting the camera. All decoded both 1920 × 1080 PNGs and verified a visible difference. Browser runs additionally compared the shown PNG byte for byte with the online export. Native tests used WebGL frame digests and decoded exports.
+
+| Runtime and fixture | Restart ms | Switch ms | Saved + gear ms | Max camera component error |
+| --- | --- | --- | --- | --- |
+| Chromium Linux synthetic repair | 375 | 161 | 126 | 0 |
+| Packaged Windows Electron 39.8.10 synthetic | 1,120 | 330 | 143 | 0 |
+| Android API 34 x86_64 emulator WebView 113 synthetic | 6,044 | 1,087 | 686 | 0 |
+| Chromium Linux authentic Skyborne Swept | 3,414 | 3,087 | 3,219 | 0 |
+
+Skyborne restored Walk ID 4 at 0.4 s, item 190093 appearance 69614, drawn with main hand hidden. The alternate shown export differed in 3,272 sampled color channels. The two-slot repair case remains synthetic. No physical device or authentic packaged performance measurement was made.
+
+[Authentic matrix](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674) 8/8 on `fa46ee0e79ce785954b311e731568433d07d75a1` including [Draenei](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663521), [Blood Elf](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663188), [Lightforged Draenei](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663410), [Night Elf](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663414), [Nightborne](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663405), [Human](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663452), [Skyborne hair](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663385), [Skyborne gear](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663447). [Independent checks](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884584) 5/5, [Studio](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884621) 4/4, [browser appearance and repair](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884638/job/151041662908) 1/1, [Windows EXE](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884688/job/151041683292) and [Android APK](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884688/job/151043877181) 2/2. Android passed on attempt 3 after a WebView closure during capture and a Maven HTTP 429 on retry.
+
 ## Authentic Skyborne weapon probe
 
 The asset probe inventories the High Order Skyborne Type 1 skeleton and
