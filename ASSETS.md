@@ -169,8 +169,11 @@ runner. Only diagnostic metadata and test results are uploaded.
 
 ### Retail Blood Elf verified coverage
 
-Retail `wow` build `12.1.7.71423` verified native race 10 under
-`retail:blood-elf` in [asset probe run 49023805511](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49023805511).
+Retail `wow` build `12.1.7.71423` verified native race 10. The asset probe's
+`blood-elf` job exports both bodies in one runner session and assembles one
+`retail:blood-elf` entry with separate Male and Female body records. It verifies
+one source build and the digest and source-relative path of all four GLBs.
+[Combined pack assembly](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49073942578/job/150953573556)
 
 | Body | Native body | Hair Style option | Default | Verified alternate |
 | --- | ---: | ---: | --- | --- |
@@ -178,11 +181,25 @@ Retail `wow` build `12.1.7.71423` verified native race 10 under
 | Female / Type 2 | 20 | 121 | Ponytail 1781 | Parted Long 1782 |
 
 Both bodies produced distinct GLB digests and visibly distinct frames. Each
-restored exact default pixels in two editor passes. Male listed 21 Hair Style
-choices and Female listed 25. Verified coverage is the two listed styles per
-body. Other choices and combinations, Blood Elf equipment, and physical-device
-performance remain open. The probe packs and rendered images stay on the
-isolated runner. The shipped manifests require an authorized content provider.
+restored exact default pixels in two fresh editor loads. The other 19 Male
+and 23 Female Hair Style choices are listed by the client and remain
+unexported in this pack. Other native combinations, Blood Elf equipment, and
+physical-device performance remain open. The probe packs and rendered images
+stay on the isolated runner. Shipped manifests require an authorized content
+provider, and offline installation still covers one selected body at a time.
+
+On the hosted Ubuntu 24.04 Chromium runner with SwiftShader and a 1200 × 800
+viewport, the same page restored the two alternate looks in the order below.
+Times run from the Restore character click to the settled displayed frame
+after restore. All four restores matched the saved pose and alternate pixels
+at the same camera framing, restored exact default pixels after a native reset,
+and issued zero warm GLB requests.
+[Authentic same-session check](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49075673827/job/150959023616)
+
+| Restore order | 1 | 2 | 3 | 4 |
+| --- | ---: | ---: | ---: | ---: |
+| Body | Male | Female | Male | Female |
+| Warm elapsed | 5,041 ms | 4,721 ms | 5,143 ms | 4,707 ms |
 
 ## Authentic Skyborne weapon probe
 
