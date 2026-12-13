@@ -2,7 +2,7 @@
 
 Product acceptance follows the dressing-room flow in PROJECT.md, from live customization and gear changes through saved looks and image export.
 
-Current product priority: preserve equipped slots during repairs and verify both Retail Blood Elf bodies through the existing content pipeline. PROJECT.md records the dressing and photo acceptance flow.
+Current product priority: deliver both tested Blood Elf bodies through one race entry and verify switching between saved characters. PROJECT.md records the dressing and photo acceptance flow.
 
 ## Completed features on the audited PR branch
 
@@ -14,7 +14,13 @@ Current product priority: preserve equipped slots during repairs and verify both
 - [x] Automated component and browser checks. Project records prior Android and Windows prototype builds.
 - [x] Single-slot repair after catalog refresh and offline dressed restart with PNG export on packaged Windows and emulated Android (synthetic).
 
-## Active Sprint — protect multi-slot looks and verify Retail Blood Elves
+## Active Sprint — one Retail Blood Elf pack with both bodies
+
+1. [ ] In tools/asset-probe/playable-runner.js and test/playable-probe.test.js support a single race request with an explicit list of bodies. Reuse the current per-body export loop. Check Retail race 10 Type 1 / 19 and Type 2 / 20 independently, preserve single-body requests, require an alternate for each and reject missing, duplicate or mismatched identities. Run `node --test test/playable-probe.test.js` and `npm run check`.
+2. [ ] In .github/workflows/asset-probe.yml replace the two separate Blood Elf cases with one runner-local export and assembly. Keep the case data readable and reuse validation per body. Require one source build, one retail:blood-elf entry, male and female, distinct default/alternate hashes per body and correct source-relative paths. Preserve the assembler's duplicate race guard and the Human and Skyborne checks. Run `npm run catalog:assemble -- "$RUNNER_TEMP/combined" "$RUNNER_TEMP/playable-output/playable-pack.json"` with the generated pack or equivalent workflow paths. Verify Asset extraction compatibility.
+3. [ ] In tools/asset-probe/render-smoke.cjs add a same-page switch test alongside the existing fresh-page checks. Save each Blood Elf alternate in the editor, alternate between the two saves and verify body, native choice, matching rendered frame and exact reset per body. Record warm switching times and any unavailable choices in ASSETS.md. Run `npm run check && npm run build` and `node tools/asset-probe/render-smoke.cjs` in the prepared probe preview. Keep exports and images on the runner.
+
+## Previous sprint — protect multi-slot looks and verify Retail Blood Elves
 
 1. [x] In src/main.js and src/equipment-assets.js make unchanged-preset repair preserve each already stored exact mapping and pose when another slot becomes available. Resolve only the saved slots, avoiding a full catalog copy on each UI sync. In test/equipment-renderer.test.js reproduce a stored sheathed main hand, refreshed drawn-only main hand and newly available sheathed off hand. Assert both survive repair. Verify failed retry and offline restore with `npm run check && npm run build` and the prepared `ACS_LOOK_FIXTURE=1 node tools/appearance-smoke.cjs` workflow step.
 2. [x] In .github/workflows/asset-probe.yml add a Retail Blood Elf Male case using the existing playable pack and tools/asset-probe/playable-runner.js. Revalidate wow race 10 Type 1 (prior body 19), retail:blood-elf / male and a native Hair Style alternate. Record current build, verified choice IDs, distinct rendered frames and exact reset. Run `node --test test/playable-probe.test.js` and the asset-probe workflow's `node tools/asset-probe/render-smoke.cjs` against the generated catalog.
@@ -436,6 +442,6 @@ The [second Android retry](https://github.com/danskrthewhite/azeroth-character-s
 
 ## Astra QA Verdict
 
-PASS for the three scoped tasks on eec7ddd, handoff 6ba336a. Browser run 49021653350 verified unchanged-preset repair and recovery after HTTP 404. Package run 49021653468 verified new processes, frozen Walk at 0.8 s, exact shown/hidden WebGL frames, two decoded 1920×1080 PNGs per platform and zero observed provider/GLB requests. Both handoff runs 49021944116 and 49022562476 passed all five jobs each. ASTRA reran 50 Node tests, eight Python tests, smoke syntax and production build. Native tests used synthetic assets. Windows logged startup URLs. Android monitored both host ports before launch and WebView requests after attachment.
+PASS on implementation 5f6a007, handoff d7b6203. Reviewed 6806023..d7b6203. Repair now checks only selected slots and retains supported installed mappings. Browser run 49023673829 verified both sheathed slots, failed-retry recovery, cached main hand and zero offline provider/GLB requests. All five authentic jobs in 49023805511 passed, including the final Skyborne hair run. Blood Elf coverage on Retail 12.1.7.71423 is two tested hairstyles per body (2/21 Male, 2/25 Female). Windows and Android passed in 49023805361 after two Android retries. All five checks in 49025812688 passed, including integration-build. ASTRA reran 51 Node tests, eight Python tests, changed script syntax and production build.
 
-Follow-up defect reproduced with the editor eligibility and snapshot functions: a refreshed drawn-only mapping replaces the installed sheathed main hand when the off hand becomes available. Repair is enabled but the main hand changes from stored to unsupported pose. Fix this before expanding coverage. Reuse the shared frame reader and playable pack workflow. Current bundled manifests contain zero characters, equipment entries and item sources.
+The two jobs each produce an isolated single-body pack under the same race ID. Catalog assembly rejects duplicate race owners. Combine bodies before assembly and verify both in one session. The long inline matrix and repeated single-body assumptions will be harder to maintain as races grow. Reuse the exporter and renderer.
