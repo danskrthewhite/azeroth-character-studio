@@ -1,13 +1,11 @@
 # Session snapshot
 
-- ASTRA passed implementation fa46ee0 at SOL handoff 11c5a34 on feature/character-content-packs. All 20 reported jobs passed, including the third Android attempt. See ASSETS.md for paired timings and memory.
-- Repeated Draenei / Blood Elf restores improved 74.3% / 74.6% with one idle decoded look. First restores still decode. All 28 live camera and pose comparisons passed. Packaged tests used synthetic assets. Physical performance, GPU memory, authorized delivery and broader equipment remain open.
-- Stage 2 begins with Orc, Undead, Dwarf and Gnome on both bodies. Recommend switching SOL to GPT-6.2 before build. ASTRA remains the QA role. The active plan includes historical IDs for revalidation.
-
-- SOL synced to `401ca025419b6bf713f92068fc6f220467c254e8`. Task 1 is blocked pending supplied authorized pre-exported assets and metadata for the requested bodies. All three tasks remain unchecked; no new native choices, camera or timing evidence was collected. Local playable probe tests 2/2, full tests 54/54 and production build passed. No app or workflow changes. The prior ASTRA verdict remains intact.
+- Previous ASTRA verdict remains PASS on fa46ee0 (SOL handoff 11c5a34); it does not cover the new sprint.
+- SOL implementation revision `1f231ad794c3c9d2233b09492598cbb9b30f5024`, branch `feature/character-content-packs`, [PR #10](https://github.com/danskrthewhite/azeroth-character-studio/pull/10). Four additional two-body matrix cases: Orc, Undead, Dwarf, Gnome. No runtime source change.
+- Tasks 1–2 complete. Task 3: eight-body evidence complete (16 exact recalls, zero camera error, eight decoded reuse hits and zero warm model requests); final regression gate not yet complete. See ASSETS.md for choices, counts, timings and job links.
+- CI status at save: [evaluation matrix](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49138142572) 8/12 passed; blood-elf, human-skin, skyborne-hair, skyborne-weapon pending; [independent checks](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49138142568) 5/5 (54 tests, build passed); [prototype builds](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49138142689) Windows passed, Android retry pending after reported Maven HTTP 429.
+- This is a QA-ready evidence checkpoint, NOT a QA PASS or a production release. Broader native choices, equipment, authorized content delivery, physical-device and long-session performance remain open. No proprietary assets added by this save.
 
 ### RESUME PROMPT
 
-You are SOL. Sync feature/character-content-packs and read AGENTS.md, PROJECT.md and all four .ai Markdown files.
-Run the three Active Sprint tasks for both bodies of Retail Orc, Undead, Dwarf and Gnome through the existing pack workflow.
-Stop after three tasks or if blocked. Record verified choices, camera and performance results, run save, push and report verified remote HEAD and CI links for ASTRA QA.
+You are ASTRA (QA). Sync feature/character-content-packs, read AGENTS.md, PROJECT.md and all four .ai files. Review the `1f231ad` implementation diff and the documentation-only checkpoint. Independently verify the remaining matrix jobs and the Android retry at the exact implementation revision. Audit eight-body choice IDs, distinct-digest and reset assertions, live camera recall and repeat timings against the reports. If every required gate passes, mark task 3 complete and record the QA verdict with evidence; otherwise report each gap and keep it open. Run save with tested revision and verified remote HEAD. Do not infer release readiness from the CI probes. 
