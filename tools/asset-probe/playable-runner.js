@@ -23,6 +23,38 @@ function selectRequestedPlayableChoices(native, request) {
   });
 }
 
+function resolvePlayableBodies(available, requestedLabel, pack) {
+  const requests = pack?.bodies;
+  if (requests !== undefined) {
+    if (!Array.isArray(requests) || !requests.length || requestedLabel !== 'all') {
+      throw new Error('An explicit body list requires at least one body and ACS_BODY=all');
+    }
+    const unique = key => new Set(requests.map(body => body[key])).size === requests.length;
+    if (requests.some(body => !body?.label || !body.bodyId || !body.bodyName ||
+        !Number.isSafeInteger(body.nativeBody) || body.nativeBody <= 0 ||
+        body.discoverNativeBody || body.requireAlternate !== true)) {
+      throw new Error('Each listed body requires a native identity, catalog identity and alternate');
+    }
+    if (!['label', 'nativeBody', 'bodyId'].every(unique)) throw new Error('Duplicate requested body identity');
+    return requests.map(request => {
+      const matches = available.filter(body => body.label === request.label);
+      if (matches.length !== 1 || matches[0].id !== request.nativeBody ||
+          available.filter(body => body.id === request.nativeBody).length !== 1) {
+        throw new Error('Missing, duplicate or mismatched native body: ' + request.label + ' / ' + request.nativeBody);
+      }
+      return {body:matches[0], request};
+    });
+  }
+
+  const bodies = available.filter(body => requestedLabel === 'all' || body.label === requestedLabel);
+  if (!bodies.length) throw new Error('Requested body unavailable: ' + requestedLabel);
+  if (pack && (bodies.length !== 1 || !Number.isSafeInteger(bodies[0].id) || bodies[0].id <= 0 ||
+      (!pack.discoverNativeBody && bodies[0].id !== pack.nativeBody))) {
+    throw new Error('Export body does not match requested native body ' + pack.nativeBody);
+  }
+  return bodies.map(body => ({body, request:pack}));
+}
+
 function inventoryNativeAnimations(renderer) {
   if ((renderer.m2.skeletonFileID > 0 && !renderer.skelLoader) ||
       renderer.skelLoader?.parent_skel_file_id > 0) {
@@ -100,18 +132,10 @@ const export_playable = async (job, result) => {
   // Dracthyr dragon bodies share the same native model ID. Export it once.
   const uniqueBodies = race.id === 52 ? allBodies.filter((b, i, a) => a.findIndex(x => x.id === b.id) === i) : allBodies;
   const requestedBody = process.env.ACS_BODY || 'all';
-  const bodies = uniqueBodies.filter(b => requestedBody === 'all' || b.label === requestedBody);
-  if (!bodies.length) throw new Error('Requested body unavailable: ' + requestedBody);
-  log(targetRace.name + ' bodies:', JSON.stringify(bodies));
-  if (pack) {
-    const bodyId = bodies[0].id;
-    if (bodies.length !== 1 || !Number.isSafeInteger(bodyId) || bodyId <= 0 ||
-        (!pack.discoverNativeBody && bodyId !== pack.nativeBody)) {
-      throw new Error('Export body does not match requested native body '+pack.nativeBody);
-    }
-  }
+  const bodies = resolvePlayableBodies(uniqueBodies, requestedBody, pack);
+  log(targetRace.name + ' bodies:', JSON.stringify(bodies.map(({body}) => body)));
   const ctx = make_ctx(modules.tab_characters);
-  for (const body of bodies) {
+  for (const {body, request} of bodies) {
     state.chrEquippedItems = {};
     state.chrEquippedItemSkins = {};
     state.chrCustModelSelection = [body];
@@ -156,7 +180,7 @@ const export_playable = async (job, result) => {
     if (process.env.ACS_ANIMATION_PROBE === '1') {
       customization.animationSources = inventoryNativeAnimations(state.chrModelViewerContext.getActiveRenderer());
     }
-    const configured = pack?.nativeChoices;
+    const configured = request?.nativeChoices;
     if (configured) {
       const option = customization.options.find(option => option.id === configured.optionId);
       log('Requested native option evidence:', JSON.stringify({
@@ -217,8 +241,12 @@ const export_playable = async (job, result) => {
       log('Exported playable body:', targetRace.name, sexLabel, body.id, path.basename(target));
     };
     await exportVariant('default', 'Default', customization.defaults);
-    if (!requested.length) continue;
+    if (!requested.length) {
+      if (request?.requireAlternate) throw new Error('Missing native alternate request for ' + body.label);
+      continue;
+    }
     if (pack && customization.options.length && customization.options.every(option => option.choices.length <= 1)) {
+      if (request.requireAlternate) throw new Error('Required native alternate unavailable for ' + body.label);
       customization.fixedReason = 'The active client lists no native option with multiple choices';
       saveMetadata();
       log('Fixed appearance evidence:', JSON.stringify(customization));
@@ -278,6 +306,9 @@ const export_playable = async (job, result) => {
         continue;
       }
       await exportVariant(id, name, choices);
+    }
+    if (request?.requireAlternate && !customization.exports.some(record => record.id === 'variant-1')) {
+      throw new Error('Required native alternate could not be exported for ' + body.label);
     }
   }
   }

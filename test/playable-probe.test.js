@@ -22,3 +22,26 @@ test('playable probe picks explicit native IDs and rejects invalid requests',()=
   assert.throws(()=>select(fixture,{...request,defaultChoice:60818}),/Native default changed/);
   assert.throws(()=>select(fixture,{...request,labels:{...request.labels,60819:'Renamed'}}),/Native label changed/);
 });
+
+const resolve = runInNewContext(script+'\nresolvePlayableBodies');
+const male = {label:'Type 1', id:19};
+const female = {label:'Type 2', id:20};
+const bodies = [
+  {label:'Type 1', nativeBody:19, bodyId:'male', bodyName:'Male', requireAlternate:true},
+  {label:'Type 2', nativeBody:20, bodyId:'female', bodyName:'Female', requireAlternate:true},
+];
+
+test('playable probe independently resolves both requested Blood Elf bodies',()=>{
+  assert.equal(Array.from(resolve([female,male], 'all', {bodies}), entry=>entry.body.id).join(','),'19,20');
+  assert.equal(resolve([male,female], 'Type 1', {nativeBody:19})[0].body,male);
+  assert.equal(resolve([male,female], 'Type 2', {discoverNativeBody:true})[0].body,female);
+  assert.equal(resolve([male,female], 'all', null).length,2);
+  assert.throws(()=>resolve([male,female], 'Type 1', {bodies}),/ACS_BODY=all/);
+  assert.throws(()=>resolve([male], 'all', {bodies}),/native body: Type 2/);
+  assert.throws(()=>resolve([male,female,{...female}], 'all', {bodies}),/native body: Type 2/);
+  assert.throws(()=>resolve([male,{...female,id:19}], 'all', {bodies}),/native body: Type 1/);
+  assert.throws(()=>resolve([male,{...female,id:21}], 'all', {bodies}),/native body: Type 2/);
+  assert.throws(()=>resolve([male,female], 'all', {bodies:[bodies[0],bodies[0]]}),/Duplicate requested/);
+  assert.throws(()=>resolve([male,female], 'all', {bodies:[bodies[0],{...bodies[1],bodyId:'male'}]}),/Duplicate requested/);
+  assert.throws(()=>resolve([male,female], 'all', {bodies:[{...bodies[0],requireAlternate:false}]}),/requires a native identity/);
+});
