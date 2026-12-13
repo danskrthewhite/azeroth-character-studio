@@ -22,6 +22,8 @@ Stage 2, SOL GPT-6.2. Historical Retail 12.1.7.71319 IDs from run 47505263222 jo
 2. [ ] In .github/workflows/asset-probe.yml add Hair Style for retail:worgen (22, 43/44, 205/210) and retail:pandaren (24, 47/48, 385/230). Verify Worgen forms separately from Gilnean. Preserve the previous twelve jobs and use one combined run for tasks 1 and 2. Run `npm run check` and `npm run build`.
 3. [ ] Verify all eight bodies via `node tools/asset-probe/render-smoke.cjs` in the workflow preview. Check visible customization, animation, exact resets, saved poses, live camera, reuse and zero warm GLB requests. Record build, choices, unexported counts, first and repeated timings and job links in ASSETS.md and the execution log. Verify all 16 matrix jobs, independent checks and both packages. Record transient failures and final results separately.
 
+> SOL checkpoint: blocked at task 1 pending authorized pre-exported appearance packs and verified source metadata. All three acceptance tasks remain unchecked. See execution log.
+
 ## Previous sprint — Retail Orc, Undead, Dwarf and Gnome
 
 Stage 2, recommended SOL model GPT-6.2. Historical Retail 12.1.7.71319 records from run 47505263222 job 145627990764 give race, Type 1/2 body and Hair Style option IDs below. Verify against the active build. Keep all exports and images runner-local.
@@ -627,6 +629,15 @@ Supersedes the previous blocked execution snapshot with observed evidence from i
 - Task 3: all eight bodies' reported source identities, distinct digest assembly, visible alternates, playback, exact resets and live camera recall passed through the prepared `node tools/asset-probe/render-smoke.cjs` workflow. ASSETS.md contains choices/counts and raw first/repeated timing pairs, job links and device limitations. Repeat medians: Orc 505.5 ms, Undead 547 ms, Dwarf 783.5 ms, Gnome 607 ms; 16 exact restores, eight reuse hits, no warm GLB requests or camera errors.
 - At SOL handoff eight matrix jobs had passed and Android was pending. ASTRA verified the remaining jobs below.
 - Evidence: [matrix](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49138142572), [independent checks](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49138142568), [prototype builds](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49138142689), [PR #10](https://github.com/danskrthewhite/azeroth-character-studio/pull/10). Prior ASTRA verdict remains scoped to its tested revision.
+
+### Retail Tauren, Goblin, Worgen and Pandaren — blocked — 2026-12-13
+
+SOL synced the clean working tree to ASTRA handoff `9bce1230e2aa5491e1e4555fddf5cc11615f48e3` via `git fetch` and fast-forward merge; reviewed root AGENTS.md, PROJECT.md, all four .ai files, ASSETS.md and CONTENT-RELEASES.md.
+
+- Task 1 blocked: the requested existing extraction workflow generates proprietary game-model exports. No authorized pre-exported appearance packs and current verified source metadata for Tauren/Goblin/Worgen/Pandaren were provided. Do not initiate extraction or add a CI trigger that would generate these assets. No implementation changes.
+- Baseline local tests at the exact handoff: `node --test test/playable-probe.test.js` 2/2; `npm run check` 54/54; `npm run build` passed with the existing Vite >500 kB chunk warning. npm emitted a non-blocking unknown http-proxy config warning. These checks establish shared application health only, not native appearance coverage.
+- Tasks 2 and 3 remain pending in order. No new native choice, digest, rendering, camera accuracy, switch timing or 16-job regression evidence exists for this sprint. Historical IDs remain unverified for the active build. No new extraction CI triggered. Prior ASTRA QA remains scoped to the earlier implementation.
+- Unblock using authorized pre-exported default and alternate GLBs and verified native metadata for each requested body, with distinct Worgen/Gilnean identities, or have ASTRA approve original/synthetic fixture coverage as a separately scoped acceptance target. Use the existing pack interface to test supplied content, not recreate the game's assets. Save documentation only.
 
 ## Astra QA Verdict
 
