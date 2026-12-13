@@ -18,9 +18,11 @@ Current product priority: expand verified Retail coverage using the shared two-b
 
 Stage 2, recommended SOL model GPT-6.2. Historical Retail 12.1.7.71319 records from run 47505263222 job 145627990764 give race, Type 1/2 body and Hair Style option IDs below. Verify against the active build. Keep all exports and images runner-local.
 
-1. [ ] In .github/workflows/asset-probe.yml add independent retail:orc (race 2, bodies 3/4, options 21/27) and retail:undead (5, 9/10, 60/65) cases. Reuse the existing two-body pack contract with a required alternate for each body. Verify current source identities and distinct default/alternate digests per body. Run `node --test test/playable-probe.test.js` and check these cases in Asset extraction compatibility.
-2. [ ] In .github/workflows/asset-probe.yml add retail:dwarf (3, 5/6, 32/37) and retail:gnome (7, 13/14, 82/87) through the same path. Preserve the existing eight cases and one pack per race. Run `npm run check` and `npm run build`. Use a combined matrix run for tasks 1 and 2 to avoid redundant extraction.
+1. [x] In .github/workflows/asset-probe.yml add independent retail:orc (race 2, bodies 3/4, options 21/27) and retail:undead (5, 9/10, 60/65) cases. Reuse the existing two-body pack contract with a required alternate for each body. Verify current source identities and distinct default/alternate digests per body. Run `node --test test/playable-probe.test.js` and check these cases in Asset extraction compatibility.
+2. [x] In .github/workflows/asset-probe.yml add retail:dwarf (3, 5/6, 32/37) and retail:gnome (7, 13/14, 82/87) through the same path. Preserve the existing eight cases and one pack per race. Run `npm run check` and `npm run build`. Use a combined matrix run for tasks 1 and 2 to avoid redundant extraction.
 3. [ ] Verify all eight new bodies using `node tools/asset-probe/render-smoke.cjs` in the prepared workflow preview. Require visible hair changes, playback, live close-up recall, exact poses, resets and zero warm GLB requests. Record build, choices, unexported counts, timings, reuse hits, camera errors and CI links in ASSETS.md and the execution log. Check all twelve matrix jobs and report gaps individually. Keep the existing shared renderer checks.
+
+> SOL checkpoint: tasks 1–2 implemented and four new CI cases successful. Task 3's eight-body smoke evidence is complete; full regression/Android gate still pending. See ASSETS.md and the latest SOL execution log below.
 
 ## Previous sprint — responsive saved looks and faithful camera recall
 
@@ -608,6 +610,15 @@ SOL synced and tested ASTRA handoff `401ca025419b6bf713f92068fc6f220467c254e8`. 
 - Baseline checks: `npm run check` passed 54/54 and `npm run build` passed (existing bundle size warning). These establish shared application health only.
 - Tasks 2 and 3 remain pending in order. Current native choices, distinct model digests, unexported counts, actual camera error and switch timings for Orc, Undead, Dwarf and Gnome were not measured. Historical race/body/option IDs in the active plan are still awaiting revalidation. No new extraction CI was triggered. No application or workflow code changed.
 - Resume using supplied authorized character packs and corresponding verified metadata, or agree on synthetic/original fixture coverage separately. Keep all three acceptance tasks unchecked until their required evidence exists. Documentation-only handoff for ASTRA QA follows.
+
+### Retail Orc, Undead, Dwarf and Gnome — continued SOL checkpoint — 2026-12-13
+
+Supersedes the previous blocked execution snapshot with observed evidence from implementation `1f231ad794c3c9d2233b09492598cbb9b30f5024`. Scoped matrix-only change; no runtime changes in this revision. The current save only records existing CI reports, does not export or publish assets, and does not alter the authorized-content requirement.
+
+- Tasks 1–2: verified the matrix diff, required alternates on both bodies, and four successful jobs. CI integration `npm run check` passed 54/54 (including shared playable-probe tests) and `npm run build` passed. 
+- Task 3: all eight bodies' reported source identities, distinct digest assembly, visible alternates, playback, exact resets and live camera recall passed through the prepared `node tools/asset-probe/render-smoke.cjs` workflow. ASSETS.md contains choices/counts and raw first/repeated timing pairs, job links and device limitations. Repeat medians: Orc 505.5 ms, Undead 547 ms, Dwarf 783.5 ms, Gnome 607 ms; 16 exact restores, eight reuse hits, no warm GLB requests or camera errors.
+- Full regression: 8/12 matrix successful; pending blood-elf, human-skin, skyborne-hair, skyborne-weapon. Independent checks 5/5, Windows passed, Android retry pending. Keep task 3 unchecked until remaining jobs verified, then ASTRA should audit independently. No new release or deployment.
+- Evidence: [matrix](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49138142572), [independent checks](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49138142568), [prototype builds](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49138142689), [PR #10](https://github.com/danskrthewhite/azeroth-character-studio/pull/10). Prior ASTRA verdict remains scoped to its tested revision.
 
 ## Astra QA Verdict
 
