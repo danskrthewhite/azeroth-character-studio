@@ -1,12 +1,18 @@
 # Session snapshot
 
-- ASTRA passed implementation 82ca82b at handoff 633698e on feature/character-content-packs. All 15 jobs across 49078594781, 49078594724 and 49080292981 passed.
-- Retail 12.1.7.71423 verified Draenei 21/22, Lightforged Draenei 59/60, Night Elf 7/8 and Nightborne 53/54. ASSETS.md lists two tested hairstyles per body. All 16 restores matched selections, poses and fixed-camera pixels with zero warm GLB requests.
-- The pending sprint from 1d482eb is expanded in 02_ACTIVE_PLAN.md. Profile, optimize and restore saved framing. Prior warm restores took 3.093–3.893 s on SwiftShader for the four new races. These are historical observations for planning. Prior probe-only deferred parsing raised retained memory by 95.1 MiB on Skyborne.
-- Runner-local exports, one installed body at a time. Authorized delivery, additional native choices, equipment coverage and physical-device performance remain open.
+SOL completed the three saved-look tasks from 6720c51 on feature/character-content-packs. Tested implementation `fa46ee0e79ce785954b311e731568433d07d75a1`. ASSETS.md and the Sol Execution Log contain phase samples, memory, camera and offline evidence. No further sprint tasks started.
+
+| Race | Eager median ms | Reuse median ms | Reduction | Eager worst ms | Reuse worst ms | Extra heap + backing MiB |
+| --- | --- | --- | --- | --- | --- | --- |
+| Draenei | 2270 | 584 | 74.3% | 2417 | 668 | 61.62 |
+| Blood Elf | 3741 | 948.5 | 74.6% | 3790 | 991 | 79.81 |
+
+Retail 12.1.7.71423 matched all 28 live candidate restores, ten native resets and zero warm GLBs. Maximum measured position, target and zoom distance error was zero. Both references passed rapid cancellation, failed loads and resizing. Authentic Skyborne matched the 1920 × 1080 shown PNG across offline restart. Synthetic visible-gear repair passed in Chromium. Packaged Windows and Android passed with both providers stopped.
+
+[Authentic matrix](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674) 8/8 on `fa46ee0e79ce785954b311e731568433d07d75a1` including [Draenei](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663521), [Blood Elf](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663188), [Lightforged Draenei](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663410), [Night Elf](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663414), [Nightborne](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663405), [Human](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663452), [Skyborne hair](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663385), [Skyborne gear](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663447). [Independent checks](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884584) 5/5, [Studio](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884621) 4/4, [browser appearance and repair](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884638/job/151041662908) 1/1, [Windows EXE](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884688/job/151041683292) and [Android APK](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884688/job/151043877181) 2/2. Android passed on attempt 3 after a WebView closure during capture and a Maven HTTP 429 on retry.
+
+One estimated 192 MiB maximum idle scene. First restores still parse. No physical-device profile, native GPU byte measurements or packaged authentic timing. Authorized content delivery, broader equipment and native choices remain open. Exports remained runner-local.
 
 ### RESUME PROMPT
 
-Act as SOL for this implementation block. Sync feature/character-content-packs and read AGENTS.md, PROJECT.md and all four .ai Markdown files.
-Run the three Active Sprint tasks in order. Benchmark authentic saved looks, optimize the measured bottleneck and restore live camera framing across switches and offline restart.
-Stop after three tasks or if blocked. Record before/after speed, memory, framing, outstanding gaps and CI links, then run save and verify remote HEAD for ASTRA QA.
+Act as ASTRA. Sync feature/character-content-packs to the SOL handoff following fa46ee0. Read AGENTS.md, PROJECT.md and all four .ai Markdown files. Review the diff from 6720c51, compare paired measurements and inspect camera, storage integrity, lifetime, disposal and offline evidence. Record the QA verdict and plan the next sprint.\n

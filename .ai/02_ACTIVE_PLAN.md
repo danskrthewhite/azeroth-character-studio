@@ -16,11 +16,11 @@ Current product priority: reduce the wait when reopening cached looks and measur
 
 ## Active Sprint — responsive saved looks and faithful camera recall
 
-Planning revision of 1d482eb. SOL has not started this sprint. User goal: reopen a cached dressed character quickly, with the selected pose and composition ready for a photo. Execute these three tasks in order. Keep diagnostics in the existing probe path.
+SOL completed the three tasks on fa46ee0. ASTRA QA pending. User goal: reopen a cached dressed character quickly, with the selected pose and composition ready for a photo. Execute these three tasks in order. Keep diagnostics in the existing probe path.
 
-1. [ ] **Establish a repeatable baseline.** In tools/asset-probe/render-smoke.cjs reuse src/main.js reportModelLoad and tools/appearance-offline.cjs measurements. Use authentic Draenei and Blood Elf on the same runner, assets, viewport and poses for baseline and candidate. Separate first load, first cached restore and at least three repeated Male/Female cycles. Measure click → cache/integrity → parse → scene/pose → settled frame. Include visible-gear readiness when equipped. Record raw samples, median, worst, request counts, retained heap/backing storage and renderer resource counts after equivalent cycles. Record live position, target and framing versus each look at save time before camera substitution. Run `node --check tools/asset-probe/render-smoke.cjs` and the prepared `node tools/asset-probe/render-smoke.cjs` in Asset extraction compatibility. Identify the dominant measured cost.
-2. [ ] **Remove the measured bottleneck.** In src/main.js, src/assets.js or the measured owner, compare the simplest viable change with the baseline. Repeated restores currently call parseAsync even on verified hits. If parsing dominates, evaluate bounded reuse of verified decoded data. Key by exact revision, isolate mutable scene, animation, gear and effect state, bound retained bytes, dispose on eviction and fall back under pressure. Reuse the existing integrity and offline paths. Test rapid A → B → A, late completions, replacement digest, failed load, cancellation and repeated switching in tools/appearance-offline.cjs or focused test/asset-integrity.test.js cases. Aim for ≥50% lower warm median on both reference races, report actual gains. Require repeatable improvement and stable bounded memory for adoption. Prior deferred parser cost +95.1 MiB retained on Skyborne. If a candidate fails, try a materially different approach and keep regressions out of production. Run `npm run check` and `npm run build`.
-3. [ ] **Restore the actual saved composition.** In src/character-presets.js, src/main.js and src/scene.js persist optional validated camera data for new looks using existing controls. Restore zoom, camera position and orbit target on explicit preset restore. Keep legacy saves, ordinary body auto-fit, same-body edits and full-body reset working. Handle changed viewport sizes and invalid camera data gracefully. Use test/character-presets.test.js and tools/asset-probe/render-smoke.cjs to verify two distinct panned, orbited close-ups in the live editor before any fixed-camera comparison. Verify offline restart and PNG framing with the dressed fixture. Run `npm run check`, `npm run build`, browser offline repair, Windows and Android packaging and all eight authentic jobs. Check five two-body packs for exact choices, pose, reset pixels and zero warm GLB requests. Record timings, memory, camera errors, device limits and CI links in ASSETS.md and the execution log.
+1. [x] **Establish a repeatable baseline.** In tools/asset-probe/render-smoke.cjs reuse src/main.js reportModelLoad and tools/appearance-offline.cjs measurements. Use authentic Draenei and Blood Elf on the same runner, assets, viewport and poses for baseline and candidate. Separate first load, first cached restore and at least three repeated Male/Female cycles. Measure click → cache/integrity → parse → scene/pose → settled frame. Include visible-gear readiness when equipped. Record raw samples, median, worst, request counts, retained heap/backing storage and renderer resource counts after equivalent cycles. Record live position, target and framing versus each look at save time before camera substitution. Run `node --check tools/asset-probe/render-smoke.cjs` and the prepared `node tools/asset-probe/render-smoke.cjs` in Asset extraction compatibility. Identify the dominant measured cost.
+2. [x] **Remove the measured bottleneck.** In src/main.js, src/assets.js or the measured owner, compare the simplest viable change with the baseline. Repeated restores currently call parseAsync even on verified hits. If parsing dominates, evaluate bounded reuse of verified decoded data. Key by exact revision, isolate mutable scene, animation, gear and effect state, bound retained bytes, dispose on eviction and fall back under pressure. Reuse the existing integrity and offline paths. Test rapid A → B → A, late completions, replacement digest, failed load, cancellation and repeated switching in tools/appearance-offline.cjs or focused test/asset-integrity.test.js cases. Aim for ≥50% lower warm median on both reference races, report actual gains. Require repeatable improvement and stable bounded memory for adoption. Prior deferred parser cost +95.1 MiB retained on Skyborne. If a candidate fails, try a materially different approach and keep regressions out of production. Run `npm run check` and `npm run build`.
+3. [x] **Restore the actual saved composition.** In src/character-presets.js, src/main.js and src/scene.js persist optional validated camera data for new looks using existing controls. Restore zoom, camera position and orbit target on explicit preset restore. Keep legacy saves, ordinary body auto-fit, same-body edits and full-body reset working. Handle changed viewport sizes and invalid camera data gracefully. Use test/character-presets.test.js and tools/asset-probe/render-smoke.cjs to verify two distinct panned, orbited close-ups in the live editor before any fixed-camera comparison. Verify offline restart and PNG framing with the dressed fixture. Run `npm run check`, `npm run build`, browser offline repair, Windows and Android packaging and all eight authentic jobs. Check five two-body packs for exact choices, pose, reset pixels and zero warm GLB requests. Record timings, memory, camera errors, device limits and CI links in ASSETS.md and the execution log.
 
 Keep authentic exports runner-local. Use scoped implementation commits and save evidence separately. Report partial outcomes explicitly if a target is missed.
 
@@ -530,6 +530,69 @@ The hosted runs used Ubuntu 24.04, headless Chromium and SwiftShader at a 1200 �
 [Blood Elf regression](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49078594781/job/150968235556) passed through the generic race-keyed test. It matched alternate and reset pixels on all four switches, with zero warm GLB requests and measured restores of 4,493 / 4,060 / 4,393 / 4,122 ms.
 
 All eight jobs in [Asset extraction compatibility](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49078594781) passed on `82ca82ba7912c5781336433b21aeb35dc7b7ef1d`, including [Human](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49078594781/job/150968235497), [Skyborne Hair Style](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49078594781/job/150968235515) and [Skyborne weapons](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49078594781/job/150968235576). All five [independent feature checks](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49078594763) and both [packaging jobs](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49078594724) passed. Authentic GLBs and images stayed on the isolated runners.
+
+### Responsive saved looks and camera recall — 2026-12-13
+
+SOL worked from 6720c51. Implementation `fa46ee0e79ce785954b311e731568433d07d75a1`. No content or runner exports committed.
+
+1. Added load and settled-frame timings plus post-GC resource snapshots in 43bdeae and equipped-frame timing in f4d28c2. The [diagnostic matrix](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49100098809) passed 8/8. Parsing dominated both references (median 1,653 ms Draenei, 1,648.5 ms Blood Elf). Warm medians were 3,444.5 and 3,146.5 ms. Live camera position drift peaked at 0.430 and 0.737 scene units even though fixed-camera comparisons passed. ASSETS.md records the paired control on the same runner as each candidate.
+2. In 33ba22c and f513a73, retained one digest-verified detached look with exclusive ownership, budget and eviction. Kept the storage read and SHA check on hits. Rebuilt mixers and gear, excluded animated material timelines. Earlier deferred parsing cost +95.1 MiB on Skyborne and identical accessor matching yielded no redirects. Both references passed an unavailable read despite a parked match and a delayed SHA completion after a newer restore. Unit tests cover digest replacement, over-budget fallback and 30 releases. In a disposable Chromium test a reported 2 GiB disabled admission and pagehide reduced geometries/textures/programs from 2/2/1 to 1/1/1. Synthetic 115,200-channel stress median 1,638 → 289.5 ms. The tiny local fixture gained only 8%.
+3. In fa46ee0 restored optional validated position, focus and fit on explicit recall. Preserved v1 and v2 saves and ignored invalid camera fields. Both reference races passed viewport round trips, full-body reset, close-up equality between modes and restored live pixels. All five packs matched selections, pose and native default pixels. Retail build 12.1.7.71423. Each reference used one runner for eager and reuse at 1200 × 800. The [first paired run](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101470215) improved both by over 77%. Final results follow.
+
+| Race | Eager median ms | Reuse median ms | Reduction | Eager worst ms | Reuse worst ms | Extra heap + backing MiB |
+| --- | --- | --- | --- | --- | --- | --- |
+| Draenei | 2270 | 584 | 74.3% | 2417 | 668 | 61.62 |
+| Blood Elf | 3741 | 948.5 | 74.6% | 3790 | 991 | 79.81 |
+
+| Race and mode | First ms | First cached M / F ms | Repeated M / F × 3 ms | Median ms | Worst ms | Setup / warm GLB requests |
+| --- | --- | --- | --- | --- | --- | --- |
+| Draenei Eager | 3177 | 2279 / 2377 | 2168 / 2333 / 2207 / 2417 / 2189 / 2338 | 2270 | 2417 | 6 / 0 |
+| Draenei Reuse | 3143 | 2265 / 2333 | 580 / 665 / 584 / 668 / 584 / 539 | 584 | 668 | 6 / 0 |
+| Blood Elf Eager | 5098 | 3787 / 3797 | 3744 / 3738 / 3744 / 3537 / 3790 / 3735 | 3741 | 3790 | 6 / 0 |
+| Blood Elf Reuse | 5165 | 3906 / 3772 | 910 / 958 / 971 / 939 / 843 / 991 | 948.5 | 991 | 6 / 0 |
+
+| Median ms | Input | Cache + SHA | Parse or take | Scene + pose | Presentation |
+| --- | --- | --- | --- | --- | --- |
+| Draenei Eager | 0 | 543.5 | 1284.5 | 11.5 | 418 |
+| Draenei Reuse | 0 | 563.5 | 0 | 9.5 | 12 |
+| Blood Elf Eager | 0 | 920.5 | 2240 | 11.5 | 567 |
+| Blood Elf Reuse | 0 | 913.5 | 0 | 12.5 | 14.5 |
+
+| After each pair | Heap MiB | Backing MiB | Geometries / textures / programs | Peak idle estimate MiB |
+| --- | --- | --- | --- | --- |
+| Draenei Eager | 27.07 / 27.24 / 27.37 / 27.39 | 36.77 / 36.77 / 36.77 / 36.77 | 18/6/1 | 0 |
+| Draenei Reuse | 50.04 / 50.13 / 50.16 / 50.2 | 75.58 / 75.58 / 75.58 / 75.58 | 35/13/1 | 107.98 |
+| Blood Elf Eager | 35.11 / 35.18 / 35.23 / 35.28 | 48.7 / 48.7 / 48.7 / 48.7 | 17/5/1 | 0 |
+| Blood Elf Reuse | 64.39 / 64.37 / 64.39 / 64.5 | 99.29 / 99.29 / 99.29 / 99.29 | 34/10/1 | 125.71 |
+
+| Race | Native body · option→choice M / F | Exact restores | Max eye / target / distance error | Repeat hits | Warm GLBs |
+| --- | --- | --- | --- | --- | --- |
+| Draenei | 21 · 130→1911 / 22 · 135→1984 | 8 | 0 / 0 / 0 | 6 | 0 |
+| Blood Elf | 19 · 112→1650 / 20 · 121→1782 | 8 | 0 / 0 / 0 | 6 | 0 |
+| Lightforged Draenei | 59 · 271→2926 / 60 · 278→2971 | 4 | 0 / 0 / 0 | 2 | 0 |
+| Night Elf | 7 · 42→738 / 8 · 51→844 | 4 | 0 / 0 / 0 | 2 | 0 |
+| Nightborne | 53 · 235→2700 / 54 · 241→2735 | 4 | 0 / 0 / 0 | 2 | 0 |
+
+The first pair still parses. Cache reads and SHA dominate repeats. Idle limit is one look with a 192 MiB estimate at most. Renderer counts and post-GC backing storage stayed level. Native GPU bytes and RSS were not measured. See ASSETS.md for method, limits and setup.
+
+#### Offline restart and photo checks
+
+Each row measures a fresh restart with both providers stopped, a switch to the saved appearance in the restarted session, then a separate saved restore through gear readiness and two animation frames. These are single samples. The browser fixture repaired two visible slots. Packaged tests restored a hidden main hand and checked it shown as well. Every row had zero offline character, equipment and GLB requests and matched the pre-restart shown and hidden frames without resetting the camera. All decoded both 1920 × 1080 PNGs and verified a visible difference. Browser runs additionally compared the shown PNG byte for byte with the online export. Native tests used WebGL frame digests and decoded exports.
+
+| Runtime and fixture | Restart ms | Switch ms | Saved + gear ms | Max camera component error |
+| --- | --- | --- | --- | --- |
+| Chromium Linux synthetic repair | 375 | 161 | 126 | 0 |
+| Packaged Windows Electron 39.8.10 synthetic | 1,120 | 330 | 143 | 0 |
+| Android API 34 x86_64 emulator WebView 113 synthetic | 6,044 | 1,087 | 686 | 0 |
+| Chromium Linux authentic Skyborne Swept | 3,414 | 3,087 | 3,219 | 0 |
+
+Skyborne restored Walk ID 4 at 0.4 s, item 190093 appearance 69614, drawn with main hand hidden. The alternate shown export differed in 3,272 sampled color channels. The two-slot repair case remains synthetic. No physical device or authentic packaged performance measurement was made.
+
+Local `npm run check` passed 54/54. `npm run build` passed with a chunk-size warning. Both smoke scripts passed `node --check`. Ran the prepared render smoke locally on synthetic two-body fixtures and in CI on authentic exports. The local browser repair fixture passed exact 1920 × 1080 PNG equality and zero provider traffic. Standard bundle search found no probe toggles.
+
+[Authentic matrix](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674) 8/8 on `fa46ee0e79ce785954b311e731568433d07d75a1` including [Draenei](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663521), [Blood Elf](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663188), [Lightforged Draenei](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663410), [Night Elf](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663414), [Nightborne](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663405), [Human](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663452), [Skyborne hair](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663385), [Skyborne gear](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884674/job/151041663447). [Independent checks](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884584) 5/5, [Studio](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884621) 4/4, [browser appearance and repair](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884638/job/151041662908) 1/1, [Windows EXE](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884688/job/151041683292) and [Android APK](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49101884688/job/151043877181) 2/2. Android passed on attempt 3 after a WebView closure during capture and a Maven HTTP 429 on retry.
+
+Android API 34 installed APK SHA-256 `2ee1a93e6a2985a4fe67d37c1d88e27023868f53f466fb212dd36b06190cb18a`. Three tasks complete. ASTRA QA pending.
 
 ## Astra QA Verdict
 
