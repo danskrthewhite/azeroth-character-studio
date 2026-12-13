@@ -2,7 +2,7 @@
 
 Product acceptance follows the dressing-room flow in PROJECT.md, from live customization and gear changes through saved looks and image export.
 
-Current product priority: test both bodies of Draenei, Lightforged Draenei, Night Elf and Nightborne through the shared Retail pack workflow. PROJECT.md records the dressing and photo acceptance flow.
+Current product priority: reduce the wait when reopening cached looks and measure framing against each saved look. PROJECT.md records the dressing and photo acceptance flow.
 
 ## Completed features on the audited PR branch
 
@@ -14,7 +14,13 @@ Current product priority: test both bodies of Draenei, Lightforged Draenei, Nigh
 - [x] Automated component and browser checks. Project records prior Android and Windows prototype builds.
 - [x] Single-slot repair after catalog refresh and offline dressed restart with PNG export on packaged Windows and emulated Android (synthetic).
 
-## Active Sprint — four requested Retail races, eight bodies
+## Active Sprint — faster cached saved-look switching
+
+1. [ ] In tools/asset-probe/render-smoke.cjs reuse src/main.js reportModelLoad and the timing approach in tools/appearance-offline.cjs. For repeated alternating authentic saves measure click to load start, cache read with integrity, parse, scene/pose setup and settled frame, plus retained heap and backing storage. Compare live camera and orbit target to the same look at save time before any probe adjustment. Retain the existing cross-body and fixed-camera checks. Run `node --check tools/asset-probe/render-smoke.cjs` and the prepared `node tools/asset-probe/render-smoke.cjs` in Asset extraction compatibility. Establish Draenei and Blood Elf baselines.
+2. [ ] Optimize the largest measured cost in src/main.js or src/assets.js. Reuse existing loaders and cache. Compare baseline and candidate on the same runner, assets and pose sequence. Require repeatable faster restores, bounded memory, intact digest checks and correct cancellation on rapid switches. Check for retained resources across repeated cycles. The previous deferred parser retained 95.1 MiB extra on Skyborne. Keep an unsuccessful experiment out of production and record the evidence. Run `npm run check` and `npm run build`.
+3. [ ] In tools/asset-probe/render-smoke.cjs and ASSETS.md verify and record before/after timings, memory, camera return errors and limitations. Exercise all five two-body packs with zero warm GLB requests, exact selections, poses, fixed-camera frames and resets. Verify Human and both Skyborne regressions, offline browser repair, Windows and Android package runs. Run `node --test test/playable-probe.test.js`, `npm run check` and `npm run build`. Report device and runner evidence separately.
+
+## Previous sprint — four requested Retail races, eight bodies
 
 1. [x] Generalize the Blood Elf saved-switch check in tools/asset-probe/render-smoke.cjs for any declared two-body playable pack. Derive preset names and report keys from race identity. Preserve Blood Elf coverage. Record actual editor camera position and target before fixed-camera comparisons, elapsed restore times and warm GLB requests. Reuse tools/asset-probe/playable-runner.js and test/playable-probe.test.js. Run `node --check tools/asset-probe/render-smoke.cjs` and `node --test test/playable-probe.test.js`.
 2. [x] In .github/workflows/asset-probe.yml add four independent Retail wow cases using one pack per race, each with Male Type 1 and Female Type 2. Use the existing matrix and assembler, keep fail-fast off. Revalidate the IDs below against the active client, export a default and a verified native Hair Style alternate per body and check distinct digests. Record any unavailable choice explicitly. Run `npm run check && npm run build` and the Asset extraction compatibility workflow. Keep all models and images runner-local.
@@ -523,6 +529,6 @@ All eight jobs in [Asset extraction compatibility](https://github.com/danskrthew
 
 ## Astra QA Verdict
 
-PASS for the combined Blood Elf probe on c0b0f77, handoff 21a7ec9. Reviewed 891c1fa..21a7ec9. One Retail 12.1.7.71423 race entry, two bodies and four verified GLBs. Four saved-pose restores matched alternate and reset pixels under baseline cameras. This isolates appearance fidelity. Actual camera framing shifted across bodies. Warm restores took 5,041 / 4,721 / 5,143 / 4,707 ms in Chromium SwiftShader despite zero GLB requests. Profile cache read, decode and render separately before choosing an optimization.
+PASS on 82ca82b, handoff 633698e. Reviewed ee01c2f..633698e. Retail 12.1.7.71423 verified four race packs, eight bodies and two Hair Style choices per body. Checked the eight native option and alternate IDs and all 16 restores against the job logs. Selections, poses, matched-camera pixels and resets passed with zero warm GLB requests. All eight authentic jobs (49078594781), both packages (49078594724) and five handoff jobs (49080292981) passed. Local rerun passed 52 Node tests, eight Python tests, smoke syntax and production build.
 
-All four authentic jobs (49075673827), both package jobs (49075673902) and five handoff jobs (49076607124) passed. Local rerun passed 52 Node tests, eight Python tests, script syntax and production build. ASTRA checked the four new race IDs against the Retail client log and catalog. The current resolver accepted all four historical body pairs in reversed input order and rejected missing bodies. Fresh renders require adding these cases to the workflow. Replace the Blood Elf-specific test gate once for all four races.
+Warm restores took 3,093–3,893 ms on SwiftShader. Recomputed live camera movement of 0.592–0.745 and target movement of 0.178–0.478 scene units. These compare different bodies. Measure each restored view against its own saved baseline before diagnosing drift. The shared harness avoids race-specific test copies. Its male/female ordering assumption applies to these packs and needs review for special forms.
