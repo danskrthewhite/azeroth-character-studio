@@ -28,7 +28,13 @@ jobs:
         include: >-
           ${{ fromJSON(
             inputs.skyborne_weapon && '[{"batch":"skyborne-weapon","races":"95","body":"Type 1","product":"wowf","option":"Hair Style","weapon":true}]'
-            || github.ref_name == 'feature/character-content-packs' && '[{"batch":"blood-elf-male","races":"10","body":"Type 1","product":"wow","option":"Hair Style","pack":{"id":"retail:blood-elf","source":"retail","name":"Blood Elf","nativeBody":19,"bodyId":"male","bodyName":"Male","requireAlternate":true}},{"batch":"blood-elf-female","races":"10","body":"Type 2","product":"wow","option":"Hair Style","pack":{"id":"retail:blood-elf","source":"retail","name":"Blood Elf","discoverNativeBody":true,"bodyId":"female","bodyName":"Female","requireAlternate":true}},{"batch":"skyborne-weapon","races":"95","body":"Type 1","product":"wowf","option":"Hair Style","weapon":true},{"batch":"human-skin","races":"1","body":"Type 1","product":"wow","option":"Skin Color","secondOption":"Hair Style","pack":{"id":"retail:human","source":"retail","name":"Human","nativeBody":1,"bodyId":"male","bodyName":"Male"}},{"batch":"skyborne-hair","races":"95","body":"Type 1","product":"wowf","option":"Hair Style","pack":{"id":"forever:skyborne","source":"forever","name":"High Order Skyborne","nativeBody":218,"bodyId":"male","bodyName":"Male","nativeChoices":{"build":"1.60.1.71346","optionId":9022,"defaultChoice":60817,"primary":60818,"additional":[60819],"labels":{"60817":"Flipped","60818":"Swept","60819":"Falcon"}}}}]'
+            || github.ref_name == 'feature/character-content-packs' && '[
+              {"batch":"blood-elf","races":"10","body":"all","product":"wow","option":"Hair Style",
+               "pack":{"id":"retail:blood-elf","source":"retail","name":"Blood Elf","bodies":[
+                 {"label":"Type 1","nativeBody":19,"bodyId":"male","bodyName":"Male","requireAlternate":true},
+                 {"label":"Type 2","nativeBody":20,"bodyId":"female","bodyName":"Female","requireAlternate":true}
+               ]}},
+              {"batch":"skyborne-weapon","races":"95","body":"Type 1","product":"wowf","option":"Hair Style","weapon":true},{"batch":"human-skin","races":"1","body":"Type 1","product":"wow","option":"Skin Color","secondOption":"Hair Style","pack":{"id":"retail:human","source":"retail","name":"Human","nativeBody":1,"bodyId":"male","bodyName":"Male"}},{"batch":"skyborne-hair","races":"95","body":"Type 1","product":"wowf","option":"Hair Style","pack":{"id":"forever:skyborne","source":"forever","name":"High Order Skyborne","nativeBody":218,"bodyId":"male","bodyName":"Male","nativeChoices":{"build":"1.60.1.71346","optionId":9022,"defaultChoice":60817,"primary":60818,"additional":[60819],"labels":{"60817":"Flipped","60818":"Swept","60819":"Falcon"}}}}]'
             || '[{"batch":"mechagnome-female","races":"37","body":"Type 2","product":"wow"},{"batch":"skyborne-windshaper","races":"96","body":"all","product":"wowf"}]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 110
@@ -310,7 +316,7 @@ jobs:
           ACS_PLAYABLE_PACK: ${{ matrix.pack && toJSON(matrix.pack) || '' }}
         run: |
           python3 - <<'PY'
-          import json, os, pathlib, shutil, re, subprocess
+          import hashlib, json, os, pathlib, shutil, re, subprocess
           assets = pathlib.Path('public/assets')
           manifest = {"version":1,"races":[]}
           playable = pathlib.Path(os.environ['RUNNER_TEMP']) / 'playable-output'
@@ -320,20 +326,15 @@ jobs:
           report = json.loads(report_path.read_text())
           verified = {m['file']: m for m in report['models'] if m['within_app_size_limit'] and m['skin_count'] and m['image_count'] and m['animation_count']}
           requested_pack = os.environ.get('ACS_PLAYABLE_PACK')
-          if requested_pack:
-              identity = json.loads(requested_pack)
-              metadata = json.loads((playable / 'customization-metadata.json').read_text())
-              if len(metadata) != 1:
-                  raise SystemExit('Expected one native body')
-              native = metadata[0]
+          def validate_body(native, identity, label, source):
               product = os.environ['ACS_PRODUCT']
               native_body = native['body'] if identity.get('discoverNativeBody') else identity['nativeBody']
               if type(native_body) is not int or native_body <= 0:
                   raise SystemExit('Missing native body ID')
               if (native['product'], native['race'], native['body'], native['label']) != (
-                    product, int(os.environ['ACS_RACE_BATCH']), native_body, os.environ['ACS_BODY']):
+                    product, int(os.environ['ACS_RACE_BATCH']), native_body, label):
                   raise SystemExit('Export does not match the requested product, race and body')
-              if not native['sourceBuild'] or identity['source'] != {'wow':'retail','wowf':'forever'}[product]:
+              if not native['sourceBuild'] or source != {'wow':'retail','wowf':'forever'}[product]:
                   raise SystemExit('Missing build or mismatched catalog source')
               targets = native.get('targets', [])
               fixed = native.get('fixedReason')
@@ -388,16 +389,40 @@ jobs:
                       del appearance['customization']
               else:
                   body['customization'] = native
-              manifest['races'].append({key:identity[key] for key in ('id','name','source')})
-              manifest['races'][0]['bodies'] = [body]
+              return body
+
+          if requested_pack:
+              identity = json.loads(requested_pack)
+              metadata = json.loads((playable / 'customization-metadata.json').read_text())
+              requests = identity.get('bodies', [dict(identity, label=os.environ['ACS_BODY'])])
+              if len(metadata) != len(requests) or len({b['sourceBuild'] for b in metadata}) != 1:
+                  raise SystemExit('Expected exactly the requested native bodies from one build')
+              if len({b['bodyId'] for b in requests}) != len(requests):
+                  raise SystemExit('Duplicate catalog body ID')
+              bodies = [validate_body(native, request, request['label'], identity['source'])
+                        for native, request in zip(metadata, requests)]
+              race = {key:identity[key] for key in ('id','name','source')}
+              manifest['races'].append(dict(race, bodies=bodies))
               pack = playable / 'playable-pack.json'
               pack.write_text(json.dumps(manifest))
-              subprocess.run(['node', 'tools/assemble-character-catalog.mjs', str(assets), str(pack)], check=True)
-              assembled = json.loads((assets / 'manifest.json').read_text())
-              digests = {a['id']:a['sha256'] for a in assembled['races'][0]['bodies'][0]['appearances']}
-              if len(set(digests.values())) != len(appearances):
-                  raise SystemExit('Native appearances must have distinct GLB digests')
-              print('Verified pack and asset digests:', identity['id'], identity['bodyId'], native['sourceBuild'], json.dumps(digests))
+              subprocess.run(['npm', 'run', 'catalog:assemble', '--', str(assets), str(pack)], check=True)
+              assembled = json.loads((assets / 'manifest.json').read_text())['races']
+              if len(assembled) != 1 or any(assembled[0][key] != value for key, value in race.items()):
+                  raise SystemExit('Assembled race identity changed')
+              if [b['id'] for b in assembled[0]['bodies']] != [b['id'] for b in bodies]:
+                  raise SystemExit('Assembled body identities changed')
+              for body, baked in zip(bodies, assembled[0]['bodies']):
+                  expected = {}
+                  for appearance in body['appearances']:
+                      with (playable / appearance['url']).open('rb') as model:
+                          expected[appearance['id']] = hashlib.file_digest(model, 'sha256').hexdigest()
+                  digests = {a['id']:a['sha256'] for a in baked['appearances']}
+                  if digests != expected or len(set(digests.values())) != len(expected):
+                      raise SystemExit('Native appearances must match distinct source GLBs')
+                  if any(a['url'] != 'models/' + a['sha256'] + '.glb' for a in baked['appearances']):
+                      raise SystemExit('Assembled model path does not match the source digest')
+                  print('Verified pack and asset digests:', identity['id'], body['id'],
+                        metadata[0]['sourceBuild'], json.dumps(digests))
               raise SystemExit(0)
           names = {1:'Human',10:'Blood Elf',4:'Night Elf',86:'Haranir',2:'Orc',5:'Undead',11:'Draenei',3:'Dwarf',7:'Gnome',8:'Troll',6:'Tauren',9:'Goblin',22:'Worgen',24:'Pandaren',27:'Nightborne',28:'Highmountain Tauren',29:'Void Elf',30:'Lightforged Draenei',31:'Zandalari Troll',32:'Kul Tiran',34:'Dark Iron Dwarf',35:'Vulpera',36:"Mag'har Orc",37:'Mechagnome',84:'Earthen',52:'Dracthyr',75:'Visage',23:'Gilnean',95:'High Order Skyborne',96:'Windshaper Skyborne'}
           for race_id in map(int, os.environ['ACS_RACE_BATCH'].split(',')):
