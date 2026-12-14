@@ -2,7 +2,7 @@
 
 Product acceptance follows the dressing-room flow in PROJECT.md, from live customization and gear changes through saved looks and image export.
 
-Current priority: test cumulative multi-race catalogs and saved looks with original fixtures while authentic content is pending. PROJECT.md records the dressing and photo acceptance flow.
+Synthetic cumulative catalog QA complete. Authentic coverage remains pending. PROJECT.md records the dressing and photo acceptance flow.
 
 ## Completed features on the audited PR branch
 
@@ -16,7 +16,7 @@ Current priority: test cumulative multi-race catalogs and saved looks with origi
 
 ## Active Sprint — cumulative catalog and saved-look regression
 
-ASTRA approves original synthetic models for these three editor tests. SOL GPT-6.2 can start immediately. Use a disposable checkout for fixture generation. Keep the existing authentic coverage record separate.
+Complete. ASTRA passed the three original-fixture tasks on 78927c1. Use a disposable checkout for fixture generation.
 
 1. [x] Extend tools/appearance-fixture.cjs with an opt-in mode using its original animated geometry. Generate four clearly labeled fixture families, two bodies each and two visibly distinct choices per body, using fixture-only IDs and source. Exercise color and geometry changes, including reused local choice IDs across families. Preserve existing modes. Run `node --check tools/appearance-fixture.cjs` and `ACS_MULTI_FIXTURE=1 node tools/appearance-fixture.cjs`.
 2. [x] In tools/appearance-smoke.cjs use the existing assembler and editor to load a two-family catalog and refresh the same URL with all four. Confirm old saves still resolve, both new families appear without rebuilding the app and each of the eight bodies displays its own alternate and resets correctly. Verify failed refresh keeps the working catalog. Run `node --check tools/appearance-smoke.cjs`, `npm run check` and `npm run build`.
@@ -664,6 +664,16 @@ SOL synced the clean working tree to ASTRA handoff `9bce1230e2aa5491e1e4555fddf5
 - Unblock using authorized pre-exported default and alternate GLBs and verified native metadata for each requested body, with distinct Worgen/Gilnean identities, or have ASTRA approve original/synthetic fixture coverage as a separately scoped acceptance target. Use the existing pack interface to test supplied content, not recreate the game's assets. Save documentation only.
 
 ## Astra QA Verdict
+
+PASS — synthetic tasks 1–3, 2026-12-14. Reviewed ab2bb61..5dde577. Implementation 78927c1 changed the fixture generator, browser test and appearance workflow. The two handoff commits only updated .ai Markdown.
+
+- Generated in an isolated 78927c1 checkout. Verified 16 distinct SHA-256 digests, colors and vertex sets, animated originals, and the same two initial families retained in the four-family catalog.
+- Replayed the browser test in Chromium 141 at 1200×900. Same-URL refresh restored four old saves. HTTP 503 retained the latest catalog and restored a newly added family. All eight bodies changed and reset exactly.
+- All 17 warm recalls including the cross-family return matched live pixels, choices and frozen poses. Maximum measured camera error and warm GLB requests were zero. ASTRA median 50 ms (31–58), hosted median 190 ms (139–240). These synthetic timings include editor and browser automation overhead.
+- Local syntax checks, 54 Node tests and production build passed with the existing bundle warning. Verified all eight implementation jobs (49236293854, 49236293856, 49236293773) and all ten documentation jobs (49237093700, 49237181252). Windows and Android verified their existing offline restart flows and uploads. The cumulative test ran in Chromium.
+- Authentic Tauren, Goblin, Worgen and Pandaren remain pending. No new sprint started.
+
+### Earlier checkpoint
 
 Reviewed 1250f57. Documentation-only checkpoint. Five checks passed in 49151167979 and both local playable-probe tests passed. Rechecked the eight historical identities against job 145627990705. Current native coverage is pending. The active fixture sprint supersedes the pause in the SOL log. Keep existing extraction workflow and game exports outside this sprint.
 
