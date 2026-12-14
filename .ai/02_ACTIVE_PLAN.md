@@ -2,7 +2,7 @@
 
 Product acceptance follows the dressing-room flow in PROJECT.md, from live customization and gear changes through saved looks and image export.
 
-Paired rigid gear sprint implemented. Awaiting ASTRA QA; see the SOL execution log for CI exceptions. Authentic coverage remains pending.
+Paired rigid gear passed synthetic QA. Next, support asymmetric rigid pieces, help users find mapped appearances and verify packaged three-slot outfits.
 
 ## Completed features on the audited PR branch
 
@@ -13,8 +13,19 @@ Paired rigid gear sprint implemented. Awaiting ASTRA QA; see the SOL execution l
 - [x] Local character preset validation and storage helpers. NPC Studio browsing, animation and PNG capture are present on PR #10.
 - [x] Automated component and browser checks. Project records prior Android and Windows prototype builds.
 - [x] Single-slot repair after catalog refresh and offline dressed restart with PNG export on packaged Windows and emulated Android (synthetic).
+- [x] One rigid asset on two animated mounts, simultaneous hands, named outfit recall and offline repair in Chromium with synthetic fixtures.
 
-## Active Sprint — paired rigid gear in a three-slot saved look
+## Active Sprint — asymmetric armor and transmog browsing
+
+ASTRA approved the previous scope on 2026-12-15. Reuse existing item IDs, index, slots and offline install path. Original synthetic fixtures in a disposable checkout only. Preserve single transforms, repeated-mesh pairs, manual plans, cumulative catalog checks and existing offline cases. No guesses based on race, mirrored offsets or gameplay restrictions.
+
+1. [ ] **Different left and right pieces in one slot.** In src/equipment-assets.js and src/equipment-renderer.js allow each paired default transform to select a distinct named rigid part in the same GLB. Document the optional pair in ASSETS.md. Require both selectors or neither, unique nonoverlapping parts and both body nodes. Preserve authored local transforms. Fail the slot atomically on invalid input. Keep one owned source, one digest and one disposal per shared resource, including unused parts and cancelled loads. In test/equipment-renderer.test.js and test/asset-integrity.test.js cover asymmetric geometry, animated parents, malformed selectors, late replacement, exact/inherited mappings, old records and snapshot repair. Run `node --test test/equipment-renderer.test.js test/asset-integrity.test.js`.
+2. [ ] **Find gear mapped to this body.** In index.html, src/main.js, src/item-browser.js and src/item-catalog.js add an optional “Mapped to this body” filter plus per-appearance status. Use the active equipment index, body, slot and exact source-scoped reference. Distinguish declared mapping from successful rendering. No model downloads to filter. Preserve unrestricted browsing by default. Intersect acquisition and mapping filters on the same variant before pagination. Refresh on body or catalog change. Cover ambiguity, mixed variants, exact selection, counts and empty states in test/item-catalog.test.js and tools/item-browser-smoke.cjs. Run `node --test test/item-catalog.test.js` and `node tools/item-browser-smoke.cjs` with the prepared item preview in .github/workflows/appearance-runtime.yml.
+3. [ ] **Prove the outfit on desktop and Android.** In tools/appearance-fixture.cjs and tools/appearance-offline.cjs add visibly different left/right parts with both hands equipped. Reuse the shared hosted-look test from tools/desktop-offline-smoke.cjs and tools/android-offline-smoke.cjs. Preserve earlier regressions. Restart with both hosts stopped, verify each side at the correct mount, independent slot toggles, frozen camera/pose and a decoded 1920×1080 PNG on each platform. Require zero provider or GLB attempts. Use platform frame digests or decoded pixels as appropriate. For intermittent Android bounds failures, retry only the WebView lookup with a bounded wait and diagnostics. Never skip the capture. Run the hosted preview below and both .github/workflows/build.yml packaged smoke commands on their runners.
+
+Run `npm run check && npm run build` and syntax-check changed tools. Monitor applicable CI through completion. Record exact revisions, reproduction commands, timings and platform limits. Stop after three tasks or when blocked. Never commit generated assets.
+
+## Previous sprint — paired rigid gear in a three-slot saved look
 
 ASTRA audit at 1a7c310. Reuse the 14 slots, source-scoped item references, compatibleBodies, named outfits, character presets and installed-look repair. One rigid GLB currently has one transform per pose and one parent at a time. Two-hand repair already runs in Chromium. Packaged tests use one weapon. The bundled equipment index is empty.
 
@@ -24,7 +35,7 @@ Use original synthetic geometry and explicitly authored nodes only. No race bran
 2. [x] **Live three-slot dressing.** In tools/appearance-fixture.cjs and tools/appearance-offline.cjs extend the hosted browser repair case with animated shoulder nodes, two distinct shoulder options and the existing main/off hands. Use the actual browser and slot controls. Verify both sides move, swap, hide, show, remove and re-equip together without Load. Change one weapon placement independently. At matched frozen pose assert changed regions on both sides, unchanged other gear and camera, and exact reset. Keep the missing off-hand repair and failed retry checks. Run `node --check tools/appearance-fixture.cjs && node --check tools/appearance-offline.cjs` and the hosted preview below.
 3. [x] **Offline outfit round trip.** Exercise named outfit save, edit and reapply, then save and install the dressed character through the existing UI. In test/asset-integrity.test.js verify both transforms survive snapshot, repair and readback with one cached shoulder asset. In tools/appearance-offline.cjs restart with both providers stopped, restore the frozen look, compare online/offline frames, verify independent visibility and placements, and decode a 1920×1080 PNG. Require zero provider or GLB attempts after restart. Preserve older single-mount installs and the prior copy on failed reinstall. Fix only demonstrated gaps in src/assets.js, src/main.js or src/outfit-library.js. Run `node --test test/asset-integrity.test.js && npm run check && npm run build`, repeat the hosted preview and verify CI.
 
-Hosted preview in a disposable checkout with Playwright and Chromium, following .github/workflows/appearance-runtime.yml. Run `export ACS_LOOK_FIXTURE=1 ACS_PREVIEW_URL=http://127.0.0.1:4174/`, then `node tools/appearance-fixture.cjs && npm run build && ./node_modules/.bin/vite preview --host 127.0.0.1 --port 4174 --strictPort`. In another shell run `ACS_LOOK_FIXTURE=1 ACS_PREVIEW_URL=http://127.0.0.1:4174/ node tools/appearance-smoke.cjs`. Preserve cumulative coverage and existing Windows/Android regressions. Record exact revisions, commands, CI links, observed failures and platform scope. Keep generated files out of Git.
+Hosted preview (also applies to the active sprint) in a disposable checkout with Playwright and Chromium, following .github/workflows/appearance-runtime.yml. Run `export ACS_LOOK_FIXTURE=1 ACS_PREVIEW_URL=http://127.0.0.1:4174/`, then `node tools/appearance-fixture.cjs && npm run build && ./node_modules/.bin/vite preview --host 127.0.0.1 --port 4174 --strictPort`. In another shell run `ACS_LOOK_FIXTURE=1 ACS_PREVIEW_URL=http://127.0.0.1:4174/ node tools/appearance-smoke.cjs`. Preserve cumulative coverage and existing Windows/Android regressions. Record exact revisions, commands, CI links, observed failures and platform scope. Keep generated files out of Git.
 
 ## Previous sprint — cumulative catalog and saved-look regression
 
@@ -693,7 +704,13 @@ SOL synced the clean working tree to ASTRA handoff `9bce1230e2aa5491e1e4555fddf5
 
 ## Astra QA Verdict
 
-Planning audit at 1a7c310 on 2026-12-14. Baseline npm run check passed 54/54. Paired equipment implementation and QA pending.
+### 2026-12-15 — reviewed 2d3a468..99cf1e0
+
+- **PASS, synthetic paired equipment** at 76e5132. Single transforms remain readable. Paired non-weapon defaults validate both parents before display. The twin shares geometry and materials, detaches before disposal and cannot attach after cancellation. Independent ASTRA stress check with production disposeModel over 100 cycles released all 300 tracked textures, geometries and materials once. No GPU memory measurement.
+- At 24a0114 (same app as 76e5132, only Markdown followed), ASTRA reran 13 renderer and 6 integrity tests, 58/58 total and production build with existing Vite chunk warning. Chromium 141 hosted-look replay restored in 59 ms locally versus SOL 62 ms and [hosted 178 ms](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49403106913). Five matching variants, exact frozen Walk at 0.8 s, camera error 0, byte-identical 1920×1080 PNG, one shoulder download, successful repair, prior copy after failed reinstall and zero post-restart provider or GLB requests. Fixture timings only.
+- **PASS, packaged single-weapon regressions** on 99cf1e0. [Windows and Android](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49416855911) passed with exact shown/hidden frames and zero provider/GLB requests. Android API 34 failed WebView bounds lookup in 152106624072 and passed unchanged on retry 152110223615. This supersedes cancelled Android CI on 76e5132. [Independent checks](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49416855704) 5/5.
+- **PASS, native Forever compatibility** at 24a0114 tested on 99cf1e0. [Matrix](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49416855976) 12/12. The build pin changed from 1.60.1.71346 to 1.60.1.71427 without relaxing identity checks. [Skyborne Hair](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49416855976/job/152106581492) verified three digests and exact resets on both viewports for race 95, body 218, option 9022, Flipped 60817, Swept 60818 and Falcon 60819. Separate Skyborne weapon regression passed.
+- Authentic paired armor, skinned layers, clipping, physical devices and the four pending races remain unverified. Older readers require single-transform catalogs. No release sign-off.
 
 ### Previous synthetic catalog verdict
 
