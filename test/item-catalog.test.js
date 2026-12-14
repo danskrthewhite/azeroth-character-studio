@@ -60,3 +60,29 @@ test('acquisition filters variants before item pagination and composes with slot
  assert.deepEqual(queryItems(catalog,{acquisition:'unknown'}).items.map(i=>i.id),[1]);
  assert.equal(queryItems(catalog,{search:'Origin sword'}).items[0].appearances.length,2);
 });
+
+test('mapping intersects acquisition on one exact appearance before paging',async()=>{
+ const {parseEquipmentAssets}=await import('../src/equipment-assets.js');
+ const variants=[{appearanceId:2,displayId:3,modifierId:0,acquisition:['bazaar']},
+  {appearanceId:4,displayId:5,modifierId:1,acquisition:['trading-post']}];
+ const catalog=parseItemCatalog({version:1,source:'fixture',items:[1,2,3].map(id=>({...item,id,appearances:variants}))});
+ const entry=(id,body='donor')=>({body,compatibleBodies:body==='target'?[]:['target'],slot:'mainHand',
+  item:itemReference(catalog,catalog.byId.get(id),catalog.byId.get(id).appearances[1]),
+  url:'test.glb',poses:{drawn:{node:'palm'}}});
+ const parse=entries=>parseEquipmentAssets({version:1,entries},'https://example.test/');
+ const entries=[entry(1),entry(1,'other'),entry(2),entry(3,'target')];
+ const filters={index:parse(entries),body:'target',slot:'mainHand',mappedOnly:true};
+ const page=queryItems(catalog,filters,1,1);
+ assert.equal(page.total,2);assert.equal(page.items[0].id,3);
+ assert.deepEqual(page.items[0].appearances.map(a=>a.appearanceId),[4]);
+ assert.equal(queryItems(catalog,{...filters,acquisition:'bazaar'}).total,0);
+ assert.equal(queryItems(catalog,{...filters,acquisition:'trading-post'}).total,2);
+ assert.equal(queryItems(catalog,{...filters,index:parse([...entries,entry(1,'target')])}).total,3);
+ for(const mismatched of [{source:'other'},{displayId:7},{modifierId:0},{appearanceId:99}]){
+  const one=entry(1); Object.assign(one.item,mismatched);
+  assert.equal(queryItems(catalog,{...filters,index:parse([one])}).total,0);
+ }
+ assert.equal(queryItems(catalog,{...filters,body:null}).total,0);
+ assert.equal(queryItems(catalog,{...filters,mappedOnly:false}).total,3);
+ assert.equal(catalog.items[0].appearances.length,2);
+});

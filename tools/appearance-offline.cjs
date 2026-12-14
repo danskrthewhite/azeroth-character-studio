@@ -594,6 +594,23 @@ async function liveDressing(page,capture,equipped) {
   return {added,swapped,motion,weapon};
 }
 
+// Decode the actual exported image. Independent colors catch swapped mounts;
+// the smaller inverted cyan part must not be a copy of the large magenta one.
+function verifyPadPixels({pixels}) {
+  const side=Math.sqrt(pixels.length/4);
+  const counts={left:0,right:0,reversed:0};
+  for(let y=0;y<side*.35;y++)for(let x=0;x<side;x++){
+    const i=4*(y*side+x);
+    const [r,g,b]=pixels.slice(i,i+3);
+    const magenta=r>150 && g<80 && b>150;
+    const cyan=r<80 && g>150 && b>150;
+    if(magenta || cyan)counts[(x<side/2)===magenta?(magenta?'left':'right'):'reversed']++;
+  }
+  assert.ok(counts.left>counts.right*1.3 && counts.right>=8 && !counts.reversed,
+    'Asymmetric shoulder colors, sizes or sides differ: '+JSON.stringify(counts));
+  return counts;
+}
+
 async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/assets',exerciseRepair=false,launchApp,afterProviderStop,viewport={width:1200,height:800}}) {
   const temp=await fs.mkdtemp(path.join(os.tmpdir(),'acs-gear-'));
   let provider;
@@ -618,11 +635,11 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         await action();
         const frame=await capture();
         const key=slot+':'+pose;
-        assert.ok(!baseline.equals(frame),'Expected a visible change for '+key);
-        if(offline)assert.ok(variations.get(key).equals(frame),'Offline mismatch: '+key);
+        assert.notDeepEqual(baseline,frame,'Expected a visible change for '+key);
+        if(offline)assert.deepEqual(variations.get(key),frame,'Offline mismatch: '+key);
         else variations.set(key,frame);
         await reset();
-        assert.ok(baseline.equals(await capture()),'Reset mismatch: '+key);
+        assert.deepEqual(baseline,await capture(),'Reset mismatch: '+key);
       };
       const toggle=()=>slotEye(page,slot);
       await change('hidden',toggle,toggle);
@@ -708,7 +725,9 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         const variant={appearanceId:710+i,displayId:810+i,modifierId:i};
         shoulders.appearances.push(variant);
         pads.push({body:asset.body,slot:'shoulders',item:{source:source.source,itemId:100,...variant},
-          url,sha256:digest(data),poses:{default:['fixture-left','fixture-right'].map(node=>({node,scale:[.105,.105,.105]}))}});
+          url,sha256:digest(data),poses:{default:['fixture-left','fixture-right'].map((node,side)=>({
+            node,scale:[.105,.105,.105],...(i===0?{part:side?'RightCap':'LeftCap'}:{})
+          }))}});
         resources.set(url,data);
         if(!i)storedPadBytes=data.length;
       }
@@ -774,7 +793,12 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
             return saved.camera;
           };
           const before=await camera('Before dressing');
-          live=await liveDressing(page,capture,equipped);
+          if(launchApp){
+            // Packaged tests use WebGL digests rather than desktop overlay screenshots.
+            await page.locator('.gear-slot[data-label="Shoulders"]').click();
+            await page.locator('.item-result button').click();
+            await equipped(page);
+          }else live=await liveDressing(page,capture,equipped);
           assert.deepEqual(await camera('After dressing'),before,'Live dressing changed camera');
           // The original off-hand choice is deliberately absent until repair.
           await selectWeapon('offHand');
@@ -842,7 +866,8 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
             return (await meta.json()).look.attachments.entries;
           });
           assert.equal(onlineRequests.filter(url=>url===pads[0].url).length,1,'One shoulder download including repair');
-          assert.deepEqual(mappings.find(m=>m.slot==='shoulders').poses.default.map(t=>t.node),['fixture-left','fixture-right']);
+          assert.deepEqual(mappings.find(m=>m.slot==='shoulders').poses.default.map(t=>[t.node,t.part]),
+            [['fixture-left','LeftCap'],['fixture-right','RightCap']]);
           assert.deepEqual(mappings.filter(m=>m.slot!=='shoulders').map(({slot,sha256,poses})=>[slot,sha256,poses.sheathed.node]),[
             ['mainHand',sha256,attachment.poses.sheathed.node],['offHand',offhand.sha256,offhand.poses.sheathed.node],
           ]);
@@ -909,7 +934,7 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         assert.deepEqual({...restored,camera:expected.camera},expected,'Appearance, exact equipment and frozen pose must survive restart');
         if(exerciseRepair){
           await prepareStudio(page);
-          assert.ok(shown.equals(await capture()),'Installed character alone must restore the full frame');
+          assert.deepEqual(shown,await capture(),'Installed character alone must restore the full frame');
           await page.locator('#mode-editor').click();
           await slotEye(page,'shoulders');
           await switchPose(page,'offHand','drawn');
@@ -938,12 +963,13 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         const [a,b]=await Promise.all([decodePhotoPixels(page,hiddenPng,128),decodePhotoPixels(page,shownPng,128)]);
         assert.deepEqual(a.size,[1920,1080]);
         assert.deepEqual(b.size,a.size);
+        const sidePixels=exerciseRepair ? verifyPadPixels(b) : undefined;
         const weaponPixels=b.pixels.filter((value,index)=>index%4!==3 && Math.abs(value-a.pixels[index])>16).length;
         assert.ok(weaponPixels>30,'Decoded shown/hidden PNGs must contain visibly different sword pixels');
         await toggle(page);
         assert.deepEqual(await capture(),before,'Shown/hidden export changed the saved pose or camera');
         if (exerciseRepair) await toggle(page);
-        return {size:a.size,item:expected.outfit.items.mainHand,appearance:expected.appearanceId,
+        return {size:a.size,sidePixels,item:expected.outfit.items.mainHand,appearance:expected.appearanceId,
           choices:expected.customization,weaponPose:expected.outfit.weaponPositions.mainHand,hiddenSlots:expected.outfit.hiddenSlots,
           pose:expected.pose,cameraError,exactOnlinePng:!!onlinePng,equippedFrameMs,weaponChannelDifferences:weaponPixels,exactHidden:true,exactShown:true,
           frameMethod:Buffer.isBuffer(before)?'screenshot':'webgl-digest',

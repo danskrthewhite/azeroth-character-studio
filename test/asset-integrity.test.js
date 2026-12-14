@@ -161,8 +161,8 @@ test('offline install deduplicates, survives interrupted and quota-limited revis
  const {equipmentForOutfit,snapshotEquipment}=await import('../src/equipment-assets.js');
  const key='test:race:next';
  const pair={...itemAsset,slot:'shoulders',url:pad.url,sha256:pad.sha256,poses:{default:[
-  {node:'left',translation:[-1,2,3],rotation:[0,0,0,1],scale:[1,2,1]},
-  {node:'right',translation:[1,2,3],rotation:[0,0,1,0],scale:[2,1,1]},
+  {node:'left',part:'LeftCap',translation:[-1,2,3],rotation:[0,0,0,1],scale:[1,2,1]},
+  {node:'right',part:'RightCap',translation:[1,2,3],rotation:[0,0,1,0],scale:[2,1,1]},
  ]}};
  const paired={...look,outfit:{...emptyOutfit(),items:{...emptyOutfit().items,shoulders:item,mainHand:item,offHand:item}}};
  const parse=entries=>parseEquipmentAssets({version:1,entries},base);
@@ -181,7 +181,7 @@ test('offline install deduplicates, survives interrupted and quota-limited revis
  const stored=(await readOfflineCharacter(options)).look;
  checkPair(stored.index);
  assert.equal(stored.slots.find(s=>s.slot==='offHand').status,'unavailable');
- const refreshed=parse([{...pair,poses:{default:pair.poses.default[0]}},{...itemAsset,slot:'offHand'}]);
+ const refreshed=parse([{...pair,poses:{default:{node:'left'}}},{...itemAsset,slot:'offHand'}]);
  const repaired=equipmentForOutfit(key,paired.outfit,refreshed,stored.index,{repair:true});
  checkPair(repaired);
  const repairOptions={...options,look:paired,equipmentIndex:repaired};

@@ -251,3 +251,58 @@ test('body or index replacement drops pending pairs without attaching either ins
   assert.equal(hand.children.length+back.children.length,0);assert.equal(disposed,1);r.clear();
  }
 });
+
+const selectedPair=mounts.map((t,i)=>({...t,part:i?'RightCap':'LeftCap'}));
+const asymmetric={...armor,poses:{default:selectedPair}};
+function pieces(){
+ const source=new THREE.Group(), material=new THREE.MeshBasicMaterial();
+ for(const [i,name] of ['LeftCap','RightCap','Unused'].entries()){
+  const mesh=new THREE.Mesh(i===0?new THREE.BoxGeometry():new THREE.ConeGeometry(),material);
+  mesh.name=name;mesh.position.x=i+.25;mesh.rotation.z=.4;source.add(mesh);
+ }
+ return source;
+}
+test('distinct rigid parts retain authored local transforms and one owner on direct and inherited bodies',async()=>{
+ const {disposeModel}=await import('../src/scene.js');
+ for(const body of [bloodElf,skyborne]){
+  const source=pieces(),{root,hand,back}=model();
+  const resources=[source.children[0].material,...source.children.map(m=>m.geometry)];
+  const counts=resources.map(()=>0);
+  resources.forEach((v,i)=>v.addEventListener('dispose',()=>counts[i]++));
+  const r=new EquipmentRenderer({index:pads(asymmetric),load:async()=>source,dispose:disposeModel});
+  r.setCharacter(root,body);r.setOutfit(wearing());await Promise.resolve();
+  const left=hand.children[0].children[0],right=back.children[0].children[0];
+  assert.equal(left.geometry.type,'BoxGeometry');assert.equal(right.geometry.type,'ConeGeometry');
+  assert.equal(left.position.x,.25);assert.equal(right.position.x,1.25);
+  assert.ok(right.quaternion.equals(source.children[1].quaternion));
+  hand.position.x=2;back.position.y=3;root.updateMatrixWorld(true);
+  assert.equal(left.getWorldPosition(new THREE.Vector3()).x,1.25);
+  assert.equal(right.getWorldPosition(new THREE.Vector3()).y,3);
+  r.setSuppressed(true);assert.ok(!left.parent.visible&&!right.parent.visible);
+  r.setIndex(pads());r.clear();assert.deepEqual(counts,[1,1,1,1]);
+  assert.equal(hand.children.length+back.children.length,0);
+ }
+});
+test('incomplete, overlapping, ambiguous or missing part pairs never render a half',async()=>{
+ for(const part of [null,1,'',' RightCap','LeftCap',undefined]){
+  assert.throws(()=>pads({...armor,poses:{default:[selectedPair[0],{...mounts[1],part}]}}));
+ }
+ assert.throws(()=>pads({...armor,poses:{default:[selectedPair[0],mounts[1]]}}));
+ assert.throws(()=>pads({...armor,poses:{default:selectedPair[0]}}));
+ for(const mutate of [s=>s.children[1].name='absent',s=>s.children[2].name='RightCap',
+  s=>s.children[2].userData.name='RightCap',s=>s.children[0].add(s.children[1]),s=>s.children[1].isSkinnedMesh=true]){
+  const source=pieces(),{root,hand,back}=model();mutate(source);
+  let status,disposed=0;
+  const r=new EquipmentRenderer({index:pads(asymmetric),load:async()=>source,dispose:()=>disposed++,onStatus:s=>status=s});
+  r.setCharacter(root,bloodElf);r.setOutfit(wearing());await Promise.resolve();r.setSuppressed(false);
+  assert.equal(status.errors,1);assert.equal(status.visibleReady,0);
+  assert.equal(hand.children.length+back.children.length,0);r.clear();assert.equal(disposed,1);
+ }
+});
+test('late asymmetric load releases the entire source after replacement',async()=>{
+ const source=pieces(),{root,hand,back}=model();let resolve;const released=[];
+ const r=new EquipmentRenderer({index:pads(asymmetric),load:()=>new Promise(done=>resolve=done),dispose:o=>released.push(o)});
+ r.setCharacter(root,skyborne);r.setOutfit(wearing());r.setIndex(pads());
+ resolve(source);await Promise.resolve();r.clear();
+ assert.deepEqual(released,[source]);assert.equal(hand.children.length+back.children.length,0);
+});

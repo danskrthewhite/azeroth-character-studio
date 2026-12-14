@@ -101,6 +101,9 @@ async function run() {
       const savedLook=await verifyHostedSavedLook(dressedRace,dressedRace.bodies[0],{...hosted,assetsDir,launchApp,
         viewport:{width:1280,height:850}});
       console.log(JSON.stringify({fixture:'synthetic-hosted-saved-look',...savedLook}));
+      const paired=await verifyHostedSavedLook(dressedRace,dressedRace.bodies[0],{
+        ...hosted,assetsDir,launchApp,exerciseRepair:true,viewport:{width:1280,height:850}});
+      console.log(JSON.stringify({fixture:'synthetic-asymmetric-three-slot',...paired}));
     }
   } finally {
     await fs.rm(fixture,{recursive:true,force:true,maxRetries:5});

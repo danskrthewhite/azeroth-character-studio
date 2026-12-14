@@ -1,11 +1,14 @@
 import {EQUIPMENT_SLOTS,WEAPON_SLOTS,WEAPON_POSITIONS,validateItemReference} from './equipment.js';
 export function equipmentKey(ref){const r=validateItemReference(ref);return JSON.stringify([r.source,r.itemId,r.appearanceId,r.displayId??null,r.modifierId??null]);}
 function vector(value,n,defaults){if(value==null)return defaults;if(!Array.isArray(value)||value.length!==n||!value.every(Number.isFinite))throw Error('Invalid attachment transform');return [...value];}
-function transform(t) {
+function transform(t,paired=false) {
  if (typeof t?.node!=='string' || !t.node.trim() || Array.isArray(t)) throw Error('Invalid attachment pose');
  const rotation=vector(t.rotation,4,[0,0,0,1]),scale=vector(t.scale,3,[1,1,1]);
  if(Math.abs(Math.hypot(...rotation)-1)>0.001||scale.some(v=>v<=0))throw Error('Invalid attachment rotation or scale');
- return {node:t.node,translation:vector(t.translation,3,[0,0,0]),rotation,scale};
+ const part=t.part;
+ if ('part' in t && (!paired || typeof part!=='string' || !part || part!==part.trim()))
+  throw Error('Invalid rigid part selector');
+ return {node:t.node,...(part?{part}:{}),translation:vector(t.translation,3,[0,0,0]),rotation,scale};
 }
 export function parseEquipmentAssets(data,base){
  if(data?.version!==1||!Array.isArray(data.entries))throw Error('Invalid equipment manifest');
@@ -29,7 +32,9 @@ export function parseEquipmentAssets(data,base){
    else {
     if (pose!=='default' || WEAPON_SLOTS.includes(entry.slot) || t.length!==2)
      throw Error('Expected two default armor mounts');
-    const pair=Array.from(t,transform);
+    const pair=Array.from(t,mount=>transform(mount,true));
+    const [left,right]=pair.map(mount=>mount.part);
+    if(Boolean(left)!==Boolean(right) || (left && left===right))throw Error('Expected two distinct rigid parts');
     if(pair[0].node===pair[1].node)throw Error('Duplicate armor mount');
     poses[pose]=pair;
    }

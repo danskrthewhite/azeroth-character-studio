@@ -1,4 +1,4 @@
-import { ACQUISITION_LABELS,queryItems,itemReference } from './item-catalog.js';
+import { ACQUISITION_LABELS,queryItems,itemReference,mappedAppearance } from './item-catalog.js';
 import { itemSources,loadItemSource } from './item-provider.js';
 const PAGE=24;
 const KEYS=['expansionId','expansion','patch','year','material','weaponType','handedness','quality'];
@@ -6,6 +6,14 @@ const labels={expansionId:'Expansion ID',expansion:'Expansion',patch:'Patch',yea
 export function initItemBrowser($,onPick){
   const panel=$('item-browser'),source=$('item-source'),results=$('item-results'),status=$('item-browser-status');
   const catalogs=new Map();let entries=[],catalog=null,slot=null,offset=0,request=0,controller=null;
+  let index=null,body=null;
+  const mapped=$('item-mapped');
+  function setMapping(nextIndex,nextBody) {
+    if(index===nextIndex && body===nextBody)return;
+    index=nextIndex;body=nextBody;
+    if(!panel.hidden && catalog){offset=0;render();}
+  }
+  mapped.onchange=()=>{offset=0;render();};
   let revision = new AbortController();
   const controls=new Map();
   for(const key of KEYS){const label=document.createElement('label');label.textContent=labels[key];const select=document.createElement('select');select.dataset.filter=key;label.append(select);$('item-filters').append(label);controls.set(key,select);select.onchange=()=>{offset=0;render();};}
@@ -36,7 +44,7 @@ export function initItemBrowser($,onPick){
     }
   }
   function filters(){
-    const f={slot,search:$('item-search').value,sort:$('item-sort').value};
+    const f={slot,index,body,mappedOnly:mapped.checked,search:$('item-search').value,sort:$('item-sort').value};
     if (acquisition.value) f.acquisition = acquisition.value;
     for(const [key,select] of controls)if(select.value)f[key]=JSON.parse(select.value);
     for(const key of ['minItemLevel','maxItemLevel','minRequiredLevel','maxRequiredLevel']){const field=$(key);if(field.value!==''&&Number.isFinite(field.valueAsNumber))f[key]=field.valueAsNumber;}
@@ -46,7 +54,7 @@ export function initItemBrowser($,onPick){
     results.replaceChildren();if(!catalog)return;
     const {total,items}=queryItems(catalog,filters(),offset,PAGE);
     results.classList.toggle('item-gallery',$('item-view').value==='gallery');
-    status.textContent=total?((offset+1)+'–'+(offset+items.length)+' of '+total+' items'):'No matching items.';
+    status.textContent=total?((offset+1)+'–'+(offset+items.length)+' of '+total+' items'):mapped.checked?'No mapped appearances match these filters.':'No matching items.';
     $('item-prev').disabled=offset===0;$('item-next').disabled=offset+PAGE>=total;
     for(const item of items){
       const card=document.createElement('article');card.className='item-result';
@@ -55,8 +63,17 @@ export function initItemBrowser($,onPick){
       const meta=document.createElement('small');meta.textContent=['#'+item.id,item.material,item.weaponType,item.itemLevel==null?null:'ilvl '+item.itemLevel,item.requiredLevel==null?null:'Requires '+item.requiredLevel,item.expansion|| (item.expansionId==null?null:'Expansion '+item.expansionId)].filter(Boolean).join(' · ');
       const variant=document.createElement('select');variant.setAttribute('aria-label',item.name+' appearance');
       item.appearances.forEach((a,i)=>variant.add(new Option('Appearance '+a.appearanceId+(a.modifierId==null?'':' · modifier '+a.modifierId)+' · display '+a.displayId,String(i))));
+      const mapping=document.createElement('small');
+      mapping.className='mapping-status';
+      mapping.setAttribute('role','status');
+      variant.onchange=()=>{
+        const selected=item.appearances[Number(variant.value)];
+        mapping.textContent=!body?'No active body':mappedAppearance(catalog,item,selected,{index,body,slot})
+          ?'Mapped · rendering not verified':'Not mapped to this body';
+      };
+      variant.onchange();
       const choose=document.createElement('button');choose.type='button';choose.textContent='Select';choose.onclick=()=>{onPick(slot,itemReference(catalog,catalog.byId.get(item.id),item.appearances[Number(variant.value)]),item.name);close();};
-      card.append(title,meta,variant,choose);results.append(card);
+      card.append(title,meta,variant,mapping,choose);results.append(card);
     }
   }
   function close(){request++;controller?.abort();panel.hidden=true;catalog=null;results.replaceChildren();}
@@ -107,5 +124,5 @@ export function initItemBrowser($,onPick){
       if (!item?.slots.includes(slot) || variants.length !== 1) throw new Error('Saved equipment unavailable: '+slot);
     }
   }
-  return {verifyItems,setSources,get available(){return entries.length>0;},open(nextSlot,label){slot=nextSlot;panel.hidden=false;$('item-browser-title').textContent='Choose '+label;$('item-search').value='';for(const id of ['minItemLevel','maxItemLevel','minRequiredLevel','maxRequiredLevel'])$(id).value='';load();panel.scrollIntoView({block:'start'});},close};
+  return {verifyItems,setSources,setMapping,get available(){return entries.length>0;},open(nextSlot,label){slot=nextSlot;panel.hidden=false;$('item-browser-title').textContent='Choose '+label;$('item-search').value='';for(const id of ['minItemLevel','maxItemLevel','minRequiredLevel','maxRequiredLevel'])$(id).value='';load();panel.scrollIntoView({block:'start'});},close};
 }

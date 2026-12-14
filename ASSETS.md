@@ -107,8 +107,19 @@ These example IDs are synthetic. Each distinct node must resolve exactly once
 on the selected body or neither instance renders. Both use the same verified
 bytes and count as one slot for visibility, repair and installation. The same
 exact-body and inheritance rules apply. Single transforms remain valid;
-weapon poses remain single. This is not support for skinned or asymmetric
-meshes. Older readers require single-transform catalogs.
+weapon poses remain single. For asymmetric rigid pieces, add an exact, case-sensitive `part` selector to
+**both** transforms in the same GLB, for example:
+
+```json
+{"default":[{"node":"pad-left","part":"LeftCap"},{"node":"pad-right","part":"RightCap"}]}
+```
+
+Each name must resolve once to a disjoint, mesh-bearing rigid subtree. The
+selected root's local transform and its descendants are preserved under the
+mount; author each root relative to that mount, not a shared ancestor. Missing,
+nested, ambiguous or skinned parts fail the entire slot. Omit both selectors
+to repeat the whole rigid GLB. Use separate compatible catalogs for older
+readers that do not understand selectors or pairs.
 
 ## Equipment acquisition
 

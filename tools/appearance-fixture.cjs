@@ -44,6 +44,16 @@ function model(name,color,attachment=false,animated=false, shape=null) {
    json.materials[0].emissiveTexture = {index:0};
   }
  }
+ if(name==='fixture-pads-0.glb'){
+  // Two independent rigid subtrees. Color and silhouette identify each side
+  // even when a platform uses a different drawing-buffer size.
+  const material=emissiveFactor=>({doubleSided:true,emissiveFactor,
+   pbrMetallicRoughness:{baseColorFactor:[0,0,0,1],metallicFactor:0,roughnessFactor:1}});
+  json.materials=[material([1,0,1]),material([0,1,1])];
+  json.nodes=[{name:'LeftCap',mesh:0},{name:'RightCap',mesh:1,scale:[.60,.78,1],rotation:[0,0,1,0]}];
+  json.meshes.push({primitives:[{attributes:{POSITION:0},material:1}]});
+  json.scenes[0].nodes=[0,1];
+ }
  const raw=Buffer.from(JSON.stringify(json));
  const padded=Buffer.concat([raw,Buffer.alloc((4-raw.length%4)%4,32)]);
  const header=Buffer.alloc(20);header.writeUInt32LE(0x46546c67,0);header.writeUInt32LE(2,4);header.writeUInt32LE(20+padded.length+8+binary.length,8);header.writeUInt32LE(padded.length,12);header.writeUInt32LE(0x4e4f534a,16);

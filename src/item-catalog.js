@@ -1,3 +1,4 @@
+import {resolveEquipmentAsset} from './equipment-assets.js';
 import { EQUIPMENT_SLOTS, filterItems } from './equipment.js';
 
 export const ACQUISITION_LABELS = Object.freeze({bazaar:'Bazaar', 'trading-post':'Trading Post'});
@@ -31,15 +32,22 @@ export function parseItemCatalog(data) {
   });
   return {source:data.source, items, byId:new Map(items.map(item=>[item.id,item]))};
 }
+export function mappedAppearance(catalog,item,appearance,{index,body,slot}) {
+  if(!index || !body || !slot)return false;
+  const ref=itemReference(catalog,catalog.byId.get(item.id),appearance);
+  return !!resolveEquipmentAsset(index,body,slot,ref);
+}
 export function queryItems(catalog, filters={}, offset=0, limit=100) {
   if (!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>500) throw new Error('Invalid page');
   const candidates = filters.patch == null ? catalog.items : catalog.items.filter(item=>item.patch===filters.patch);
   let matches = filterItems(candidates,filters);
-  if (filters.acquisition != null) {
+  if (filters.acquisition != null || filters.mappedOnly) {
     matches = matches.flatMap(item => {
-      const appearances = item.appearances.filter(appearance => filters.acquisition === 'unknown'
-        ? appearance.acquisition === null
-        : appearance.acquisition?.includes(filters.acquisition));
+      const appearances = item.appearances.filter(appearance => {
+        const acquired=filters.acquisition==null || (filters.acquisition==='unknown'
+          ? appearance.acquisition===null : appearance.acquisition?.includes(filters.acquisition));
+        return acquired && (!filters.mappedOnly || mappedAppearance(catalog,item,appearance,filters));
+      });
       return appearances.length ? [{...item, appearances}] : [];
     });
   }

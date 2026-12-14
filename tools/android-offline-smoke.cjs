@@ -73,14 +73,22 @@ async function run(apk) {
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       if (!viewOrigin) {
         const dump = '/data/local/tmp/acs-offline-window.xml';
-        await adb('shell','uiautomator','dump',dump);
-        try {
-          const hierarchy = await adb('shell','cat',dump);
-          const webView = hierarchy.match(/<node [^>]*class="android\.webkit\.WebView"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
-          assert.ok(webView,'Expected native WebView bounds in the Android hierarchy');
-          viewOrigin = {x:Number(webView[1]),y:Number(webView[2])};
-        } finally {
-          await adb('shell','rm','-f',dump);
+        // Only retry discovery. Never retry a failed screenshot or pixel assertion.
+        for(let attempt=1;attempt<=4 && !viewOrigin;attempt++){
+          try {
+            await adb('shell','uiautomator','dump',dump);
+            const hierarchy=await adb('shell','cat',dump);
+            const match=hierarchy.match(/<node [^>]*class="android\.webkit\.WebView"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+            if(!match || Number(match[3])<=Number(match[1]) || Number(match[4])<=Number(match[2]))
+              throw Error('Missing or empty WebView bounds; hierarchy bytes='+hierarchy.length);
+            viewOrigin={x:Number(match[1]),y:Number(match[2])};
+          } catch(error) {
+            console.warn('WebView bounds lookup',phase,attempt,'of 4:',error.message);
+            if(attempt===4)throw error;
+            await new Promise(resolve=>setTimeout(resolve,500));
+          } finally {
+            await adb('shell','rm','-f',dump);
+          }
         }
       }
       const rect = await canvas.evaluate(element => {
@@ -185,6 +193,12 @@ async function run(apk) {
       ...hosted,assetsDir,launchApp,afterProviderStop,
     });
     printResult('synthetic-hosted-saved-look',savedLook);
+    await cleanProviders();
+    assert.equal(await adb('shell','pm','clear',appId),'Success');
+    const paired=await verifyHostedSavedLook(dressedRace,dressedRace.bodies[0],{
+      ...hosted,assetsDir,launchApp,afterProviderStop,exerciseRepair:true,
+    });
+    printResult('synthetic-asymmetric-three-slot',paired);
   } catch (error) {
     const logs = await adb('logcat','-d','-t','300','AndroidRuntime:E','chromium:E','DEBUG:E','libc:F','*:S').catch(()=>null);
     if (logs) console.error(logs);

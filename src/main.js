@@ -149,6 +149,7 @@ function clearPreview(title) {
   pendingDownload?.abort();
   previousLook.clear();
   disposePreview();
+  outfits.setMapping(equipment.index,null);
   $('empty-title').textContent = title;
   $('empty').hidden = false;
   $('clip').replaceChildren();
@@ -295,6 +296,7 @@ async function loadModel(name, getBytes, index = -1, bodyKey = null, effects = n
     status(name + ' · ' + clips.length + ' animations');
     onReady?.();
     if (activeWorkspace !== 'npc') equipment.setCharacter(model, bodyKey);
+    outfits.setMapping(equipment.index,framedBody);
     reportLoad?.({startedAt, bytesAt, parsedAt, readyAt:performance.now(), deferredAnimations:deferClips,
       reused:!!cached,decodedCost,budget,idleCost:previousLook.entry?.cost ?? 0});
     return true;
@@ -887,6 +889,7 @@ function useLookEquipment(look) {
   offlineEquipmentBody = look ? framedBody : null;
   const index = look?.index ?? onlineEquipmentIndex;
   if (equipment.index !== index) equipment.setIndex(index);
+  outfits.setMapping(index,framedBody);
 }
 function applySavedPose(pose) {
   if (!pose) return true;
