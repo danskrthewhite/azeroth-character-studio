@@ -2,7 +2,7 @@
 
 Product acceptance follows the dressing-room flow in PROJECT.md, from live customization and gear changes through saved looks and image export.
 
-Synthetic cumulative catalog QA complete. Authentic coverage remains pending. PROJECT.md records the dressing and photo acceptance flow.
+Current priority is paired rigid gear in live and installed outfits. Authentic coverage remains pending.
 
 ## Completed features on the audited PR branch
 
@@ -14,7 +14,19 @@ Synthetic cumulative catalog QA complete. Authentic coverage remains pending. PR
 - [x] Automated component and browser checks. Project records prior Android and Windows prototype builds.
 - [x] Single-slot repair after catalog refresh and offline dressed restart with PNG export on packaged Windows and emulated Android (synthetic).
 
-## Active Sprint — cumulative catalog and saved-look regression
+## Active Sprint — paired rigid gear in a three-slot saved look
+
+ASTRA audit at 1a7c310. Reuse the 14 slots, source-scoped item references, compatibleBodies, named outfits, character presets and installed-look repair. One rigid GLB currently has one transform per pose and one parent at a time. Two-hand repair already runs in Chromium. Packaged tests use one weapon. The bundled equipment index is empty.
+
+Use original synthetic geometry and explicitly authored nodes only. No race branches, inferred offsets, new outfit format or parallel installer. Paired instances of one rigid mesh are the first target. Different left/right meshes, skinned armor, texture layers, clipping rules and authentic gear coverage remain open.
+
+1. [ ] **One item, two mounts.** In src/equipment-assets.js and src/equipment-renderer.js support a non-weapon default pose with exactly two transforms on distinct nodes alongside existing single-transform records. Document the provider example and compatibility in ASSETS.md. Reuse transform validation, item identity, exact-body precedence and ambiguity handling. Load one GLB, attach both instances atomically and count one slot. Missing or ambiguous nodes must leave neither half visible and report the failure. In test/equipment-renderer.test.js cover independent animated parents, direct and inherited mappings, malformed pairs, visibility, stale loads after body/index replacement and disposal of shared resources once. Run `node --test test/equipment-renderer.test.js && npm run check && npm run build`.
+2. [ ] **Live three-slot dressing.** In tools/appearance-fixture.cjs and tools/appearance-offline.cjs extend the hosted browser repair case with animated shoulder nodes, two distinct shoulder options and the existing main/off hands. Use the actual browser and slot controls. Verify both sides move, swap, hide, show, remove and re-equip together without Load. Change one weapon placement independently. At matched frozen pose assert changed regions on both sides, unchanged other gear and camera, and exact reset. Keep the missing off-hand repair and failed retry checks. Run `node --check tools/appearance-fixture.cjs && node --check tools/appearance-offline.cjs` and the hosted preview below.
+3. [ ] **Offline outfit round trip.** Exercise named outfit save, edit and reapply, then save and install the dressed character through the existing UI. In test/asset-integrity.test.js verify both transforms survive snapshot, repair and readback with one cached shoulder asset. In tools/appearance-offline.cjs restart with both providers stopped, restore the frozen look, compare online/offline frames, verify independent visibility and placements, and decode a 1920×1080 PNG. Require zero provider or GLB attempts after restart. Preserve older single-mount installs and the prior copy on failed reinstall. Fix only demonstrated gaps in src/assets.js, src/main.js or src/outfit-library.js. Run `node --test test/asset-integrity.test.js && npm run check && npm run build`, repeat the hosted preview and verify CI.
+
+Hosted preview in a disposable checkout with Playwright and Chromium, following .github/workflows/appearance-runtime.yml. Run `export ACS_LOOK_FIXTURE=1 ACS_PREVIEW_URL=http://127.0.0.1:4174/`, then `node tools/appearance-fixture.cjs && npm run build && ./node_modules/.bin/vite preview --host 127.0.0.1 --port 4174 --strictPort`. In another shell run `ACS_LOOK_FIXTURE=1 ACS_PREVIEW_URL=http://127.0.0.1:4174/ node tools/appearance-smoke.cjs`. Preserve cumulative coverage and existing Windows/Android regressions. Record exact revisions, commands, CI links, observed failures and platform scope. Keep generated files out of Git.
+
+## Previous sprint — cumulative catalog and saved-look regression
 
 Complete. ASTRA passed the three original-fixture tasks on 78927c1. Use a disposable checkout for fixture generation.
 
@@ -664,6 +676,10 @@ SOL synced the clean working tree to ASTRA handoff `9bce1230e2aa5491e1e4555fddf5
 - Unblock using authorized pre-exported default and alternate GLBs and verified native metadata for each requested body, with distinct Worgen/Gilnean identities, or have ASTRA approve original/synthetic fixture coverage as a separately scoped acceptance target. Use the existing pack interface to test supplied content, not recreate the game's assets. Save documentation only.
 
 ## Astra QA Verdict
+
+Planning audit at 1a7c310 on 2026-12-14. Baseline npm run check passed 54/54. Paired equipment implementation and QA pending.
+
+### Previous synthetic catalog verdict
 
 PASS — synthetic tasks 1–3, 2026-12-14. Reviewed ab2bb61..5dde577. Implementation 78927c1 changed the fixture generator, browser test and appearance workflow. The two handoff commits only updated .ai Markdown.
 
