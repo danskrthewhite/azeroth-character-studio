@@ -18,8 +18,8 @@ Current priority: test cumulative multi-race catalogs and saved looks with origi
 
 ASTRA approves original synthetic models for these three editor tests. SOL GPT-6.2 can start immediately. Use a disposable checkout for fixture generation. Keep the existing authentic coverage record separate.
 
-1. [ ] Extend tools/appearance-fixture.cjs with an opt-in mode using its original animated geometry. Generate four clearly labeled fixture families, two bodies each and two visibly distinct choices per body, using fixture-only IDs and source. Exercise color and geometry changes, including reused local choice IDs across families. Preserve existing modes. Run `node --check tools/appearance-fixture.cjs` and `ACS_MULTI_FIXTURE=1 node tools/appearance-fixture.cjs`.
-2. [ ] In tools/appearance-smoke.cjs use the existing assembler and editor to load a two-family catalog and refresh the same URL with all four. Confirm old saves still resolve, both new families appear without rebuilding the app and each of the eight bodies displays its own alternate and resets correctly. Verify failed refresh keeps the working catalog. Run `node --check tools/appearance-smoke.cjs`, `npm run check` and `npm run build`.
+1. [x] Extend tools/appearance-fixture.cjs with an opt-in mode using its original animated geometry. Generate four clearly labeled fixture families, two bodies each and two visibly distinct choices per body, using fixture-only IDs and source. Exercise color and geometry changes, including reused local choice IDs across families. Preserve existing modes. Run `node --check tools/appearance-fixture.cjs` and `ACS_MULTI_FIXTURE=1 node tools/appearance-fixture.cjs`.
+2. [x] In tools/appearance-smoke.cjs use the existing assembler and editor to load a two-family catalog and refresh the same URL with all four. Confirm old saves still resolve, both new families appear without rebuilding the app and each of the eight bodies displays its own alternate and resets correctly. Verify failed refresh keeps the working catalog. Run `node --check tools/appearance-smoke.cjs`, `npm run check` and `npm run build`.
 3. [ ] In tools/appearance-smoke.cjs and .github/workflows/appearance-runtime.yml exercise two alternating saved looks twice per family. Assert source, body, choice, frozen pose, camera and rendered frames. Check warm model requests, record timings and test a cross-family return. Run `ACS_MULTI_FIXTURE=1 node tools/appearance-smoke.cjs` against the prepared preview. Verify browser and independent checks plus applicable packaging. Label all results synthetic in the execution log.
 
 ## Pending authentic coverage — Tauren, Goblin, Worgen and Pandaren
@@ -204,6 +204,27 @@ Browser verification in a disposable checkout: run `node tools/appearance-fixtur
 - [ ] Authentic animated eyes and particles, dressed-character fidelity, Android/desktop performance and physical-device validation.
 
 ## Sol Execution Log
+
+### Cumulative original-fixture sprint — 2026-12-14
+
+Implementation `78927c1c69641f4c71615586f5787ae7a97238fe`; exact tree `e7c7d43a6a8b3e888caa933e70a0a54087fcb3f3` matches locally tested commit `7061cb1`. Synced from ASTRA `ab2bb61`. No authentic game assets used or added.
+
+1. `node --check tools/appearance-fixture.cjs` and `ACS_MULTI_FIXTURE=1 node tools/appearance-fixture.cjs` passed in a disposable copy. Existing assembler produced two fixture families / 8 hashed GLBs, then four / 16 distinct hashed GLBs. Amber, Beryl, Coral, Dusk; bodies a/b; source fixture, option 10, choice 20 default and 21 alternate reused per body; original animated triangles differ by geometry and color.
+2. `node --check tools/appearance-smoke.cjs`, `npm run check` (54/54), `npm run build` passed. Real editor same-URL refresh loaded both additional families without rebuild, restored four prior saves, showed alternate pixels and exact default resets for all eight bodies. HTTP 503 refresh used last saved catalog and restored a new family. Three manifest requests. Production build retains the existing chunk-size warning.
+3. Local Chromium 1200×900 SwiftShader, disposable Vite preview on port 4175: `ACS_MULTI_PREVIEW_URL=http://127.0.0.1:4175/ ACS_MULTI_FIXTURE=1 ACS_CHROMIUM=.../headless_shell node tools/appearance-smoke.cjs` passed. Four alternating saved restores per family plus cross-family return; exact source/race/body/appearance/choice, frozen Walk pose and elapsed time, exact live rendered frame, camera position/target/fit errors all zero, zero warm GLB requests and zero page errors. Timings are click to restored status and two animation frames, excluding verification screenshots/readback; milliseconds:
+- Amber A/B/A/B: [52, 56, 36, 53].
+- Beryl A/B/A/B: [39, 63, 46, 31].
+- Coral A/B/A/B: [44, 53, 59, 30].
+- Dusk A/B/A/B: [52, 51, 56, 47].
+- Cross-family return: 52 ms. All 17: median 52 ms, range 30–63 ms.
+
+Limitations: synthetic triangle models only; no authentic Retail Tauren, Goblin, Worgen or Pandaren, no native selections or authentic performance claims, no new physical device coverage. Existing packaged regression is separate from the new cumulative browser test.
+
+Hosted CI on implementation 78927c1:
+- [Appearance runtime verification 49236293854](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49236293854): passed all existing browser modes plus the new cumulative fixture step (job 151471856017). Hosted synthetic timings A/B/A/B: Amber 200/143/218/145, Beryl 139/170/235/172, Coral 194/147/233/146, Dusk 190/232/240/217 ms. Cross-family return 179 ms; median 190 ms, range 139–240 ms over all 17. Same exact frames and camera errors zero, zero warm GLB requests.
+- [Independent feature checks 49236293856](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49236293856): all five jobs passed.
+- [Prototype builds 49236293773](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49236293773): Windows job 151471856721 passed; Android job 151471856291 in progress (offline APK restart smoke). Final Android outcome pending; do not claim completion of task 3 packaging gate.
+
 
 2026-12-06 — SOL completed all three tasks. Verified implementation: 29d118ccec4786a70c63976fcada3b189e5c0fe9 (identical tree to local browser-tested c23196f).
 1. `node --test test/character-presets.test.js` passed 3/3, including a fixed appearance and a v1 record in the same library.
