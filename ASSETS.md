@@ -177,7 +177,7 @@ For another verified alternative of the same option and build, append its native
 choice ID to the Skyborne matrix pack's `nativeChoices.additional` array:
 
 ```json
-{"build":"1.60.1.71346","optionId":9022,"defaultChoice":60817,"primary":60818,"additional":[60819],"labels":{"60817":"Flipped","60818":"Swept","60819":"Falcon"}}
+{"build":"1.60.1.71427","optionId":9022,"defaultChoice":60817,"primary":60818,"additional":[60819],"labels":{"60817":"Flipped","60818":"Swept","60819":"Falcon"}}
 ```
 
 The first alternate keeps `variant-1`. Additional IDs use
