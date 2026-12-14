@@ -2,13 +2,14 @@ const fs=require('node:fs');
 const path=require('node:path');
 const { execFileSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
+const multiFixture = process.env.ACS_MULTI_FIXTURE === '1';
 const lookFixture = process.env.ACS_LOOK_FIXTURE === '1';
 const dir=path.join(process.cwd(),'public/assets');
 fs.mkdirSync(dir,{recursive:true});
-function model(name,color,attachment=false,animated=false) {
- const vertices=new Float32Array([-0.8,-0.8,0,0.8,-0.8,0,0,0.8,0]);
+function model(name,color,attachment=false,animated=false, shape=null) {
+ const vertices=new Float32Array(shape ?? [-0.8,-0.8,0,0.8,-0.8,0,0,0.8,0]);
  let binary=Buffer.from(vertices.buffer);
- const json={asset:{version:'2.0'},scene:0,scenes:[{nodes:[0]}],nodes:[{mesh:0}],meshes:[{primitives:[{attributes:{POSITION:0},material:0}]}],materials:[{doubleSided:true,pbrMetallicRoughness:{baseColorFactor:color,metallicFactor:0,roughnessFactor:1}}],accessors:[{bufferView:0,componentType:5126,count:3,type:'VEC3',min:[-0.8,-0.8,0],max:[0.8,0.8,0]}],bufferViews:[{buffer:0,byteOffset:0,byteLength:binary.length,target:34962}],buffers:[{byteLength:binary.length}]};
+ const json={asset:{version:'2.0'},scene:0,scenes:[{nodes:[0]}],nodes:[{mesh:0}],meshes:[{primitives:[{attributes:{POSITION:0},material:0}]}],materials:[{doubleSided:true,pbrMetallicRoughness:{baseColorFactor:color,metallicFactor:0,roughnessFactor:1}}],accessors:[{bufferView:0,componentType:5126,count:3,type:'VEC3',min:[0,1,2].map(axis=>Math.min(vertices[axis],vertices[axis+3],vertices[axis+6])),max:[0,1,2].map(axis=>Math.max(vertices[axis],vertices[axis+3],vertices[axis+6]))}],bufferViews:[{buffer:0,byteOffset:0,byteLength:binary.length,target:34962}],buffers:[{byteLength:binary.length}]};
  if(!attachment){json.nodes.push({name:'fixture-hand',translation:[.65,.2,.1]},{name:'fixture-back',translation:[-.65,.2,.1]});json.scenes[0].nodes.push(1,2);}
  if (animated) {
   function accessor(values, type, count, bounds = {}) {
@@ -20,13 +21,13 @@ function model(name,color,attachment=false,animated=false) {
   json.meshes[0].primitives[0].attributes.TEXCOORD_0 = accessor([.5,.5,.5,.5,.5,.5], 'VEC2', 3);
   const input = accessor([0,2], 'SCALAR', 2, {min:[0],max:[2]});
   const output = accessor([0,0,0,.4,0,0], 'VEC3', 2);
-  json.animations = [{name:lookFixture?'Walk':'Slide',samplers:[{input,output}],channels:[{sampler:0,target:{node:0,path:'translation'}}]}];
+  json.animations = [{name:lookFixture||shape?'Walk':'Slide',samplers:[{input,output}],channels:[{sampler:0,target:{node:0,path:'translation'}}]}];
   json.buffers[0].byteLength = binary.length;
   // Two pixels, red and green, emitted through a black base material.
   json.images = [{uri:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGP4z8DA8J8BAAf/Af8Bf4mnAAAAAElFTkSuQmCC'}];
   json.samplers = [{magFilter:9728,minFilter:9728,wrapS:33071,wrapT:33071}];
   json.textures = [{source:0,sampler:0}];
-  if (!lookFixture) {
+  if (!lookFixture && !shape) {
    json.materials[0].pbrMetallicRoughness.baseColorFactor = [0,0,0,1];
    json.materials[0].emissiveFactor = [1,1,1];
    json.materials[0].emissiveTexture = {index:0};
@@ -121,4 +122,41 @@ if (lookFixture) {
  fs.writeFileSync(path.join(dir,'fixture-hosted-look.json'),JSON.stringify({asset,source}));
  fs.writeFileSync(path.join(dir,'equipment-assets.json'),JSON.stringify({version:1,entries:[]}));
  fs.writeFileSync(path.join(dir,'item-sources.json'),JSON.stringify({version:1,sources:[]}));
+}
+
+if (multiFixture) {
+ const inputDir = fs.mkdtempSync(path.join(dir, 'multi-pack-'));
+ const destination = path.join(dir, 'fixture-cumulative-catalog');
+ try {
+  const packs = ['Amber', 'Beryl', 'Coral', 'Dusk'].map((family, f) => {
+   const race = {id:'fixture:'+family.toLowerCase(),name:'Fixture '+family,source:'fixture',
+    bodies:['A','B'].map((body,b) => {
+     const appearances = ['Base','Alternate'].map((choice,c) => {
+      const index=f*4+b*2+c;
+      const url='fixture-multi-'+index+'.glb';
+      const width=.45+f*.08+b*.13;
+      const shape=[-width,-.8,0,width,-.8,0,c ? width*.65 : -width*.25,.65+b*.14,0];
+      const color=[.18+(index%4)*.22,.15+f*.22,.85-c*.65,1];
+      model(url,color,false,true,shape);
+      return {id:c?'alternate':'default',name:choice,url:'../'+url,
+       customization:c?[{optionID:10,choiceID:21}]:[]};
+     });
+     return {id:body.toLowerCase(),name:'Body '+body,appearances,customization:{
+      race:9000+f,body:9100+f*2+b,
+      options:[{id:10,label:'Fixture shape',choices:[{id:20,label:'Base'},{id:21,label:'Alternate'}]}],
+      defaults:[{optionID:10,choiceID:20}]
+     }};
+    })};
+   const input=path.join(inputDir,family+'.json');
+   fs.writeFileSync(input,JSON.stringify({version:1,races:[race]}));
+   return input;
+  });
+  const assemble = paths => execFileSync(process.execPath,
+   [path.join(__dirname,'assemble-character-catalog.mjs'),destination,...paths],{stdio:'inherit'});
+  assemble(packs.slice(0,2));
+  fs.copyFileSync(path.join(destination,'manifest.json'),path.join(destination,'initial.json'));
+  assemble(packs);
+ } finally {
+  fs.rmSync(inputDir,{recursive:true,force:true});
+ }
 }

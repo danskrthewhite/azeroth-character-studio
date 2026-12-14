@@ -69,3 +69,19 @@ jobs:
           done
           curl -fsS "$ACS_PREVIEW_URL" > /dev/null
           node tools/appearance-smoke.cjs
+      - name: Verify cumulative original fixtures and cross-family saved looks
+        env:
+          ACS_MULTI_FIXTURE: '1'
+          ACS_MULTI_PREVIEW_URL: http://127.0.0.1:4175/
+        run: |
+          node tools/appearance-fixture.cjs
+          npm run build
+          ./node_modules/.bin/vite preview --host 127.0.0.1 --port 4175 --strictPort > /tmp/cumulative-vite.log 2>&1 &
+          preview_pid=$!
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4175/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4175/ > /dev/null
+          node tools/appearance-smoke.cjs

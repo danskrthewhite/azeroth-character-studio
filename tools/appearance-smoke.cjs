@@ -3,6 +3,151 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const os=require('node:os');
 const { verifyOfflineAppearance, verifyHostedSavedLook } = require('./appearance-offline.cjs');
+// Original geometry only; use the shipping editor and its public controls.
+async function verifyCumulativeCatalog(browser) {
+ const page = await browser.newPage({viewport:{width:1200,height:900}});
+ const errors = [], requests = [];
+ page.on('pageerror', error => errors.push(error.message));
+ page.on('request', request => {
+  if (/\.glb$/.test(new URL(request.url()).pathname)) requests.push(request.url());
+ });
+ const preview = process.env.ACS_MULTI_PREVIEW_URL || 'http://127.0.0.1:4173/';
+ const base = new URL('assets/fixture-cumulative-catalog/',preview).href;
+ const manifest = JSON.parse(await fs.readFile('public/assets/fixture-cumulative-catalog/manifest.json','utf8'));
+ const initial = JSON.parse(await fs.readFile('public/assets/fixture-cumulative-catalog/initial.json','utf8'));
+ assert.equal(initial.races.length,2);
+ assert.equal(manifest.races.length,4);
+ assert.deepEqual(manifest.races.slice(0,2),initial.races);
+ assert.equal(new Set(manifest.races.flatMap(r=>r.bodies.flatMap(b=>b.appearances.map(a=>a.sha256)))).size,16);
+ let revision = 'initial', catalogRequests = 0;
+ await page.route(base+'manifest.json', async route => {
+  catalogRequests++;
+  if (revision === 'failed') return route.fulfill({status:503,body:'Synthetic unavailable'});
+  const response = await route.fetch();
+  await route.fulfill({response,json:revision==='initial'?initial:manifest});
+ });
+ const $ = id => page.locator('#'+id);
+ const click = id => $(id).evaluate(button=>button.click());
+ const settle = () => page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+ const capture = async () => { await settle(); return page.locator('#stage canvas').screenshot({animations:'disabled'}); };
+ const waitModel = (race,body,appearance) => page.waitForFunction(label=>
+  document.querySelector('#status').textContent === label,
+  [race.name,body.name,appearance.name,'1 animations'].join(' · '));
+ const refresh = async expected => {
+  await click('character-catalog-load');
+  await page.waitForFunction(expected=>document.querySelector('#character-catalog-status').textContent===expected,expected);
+ };
+ const assertFamilies = async count => {
+  assert.deepEqual(await page.locator('#race option[value^="fixture:"]').evaluateAll(options=>options.map(o=>o.value)),
+   manifest.races.slice(0,count).map(r=>r.id));
+ };
+ const save = async name => {
+  await $('name').fill(name);
+  await click('character-save');
+  assert.equal(await $('character-status').textContent(),'Character saved locally.');
+  return page.evaluate(name=>JSON.parse(localStorage.getItem('acs-character-presets-v1')).presets.find(p=>p.name===name),name);
+ };
+ const restore = async (look,label) => {
+  await $('character-library').selectOption(look.preset.id);
+  const start = performance.now();
+  await click('character-load');
+  await page.waitForFunction(()=>document.querySelector('#character-status').textContent==='Character restored.');
+  const {race,body,preset,frame} = look;
+  await waitModel(race,body,body.appearances[1]);
+  await settle();
+  const elapsedMs = performance.now()-start;
+  assert.equal(await $('race').inputValue(),race.id);
+  assert.equal(await $('body').inputValue(),body.id);
+  assert.equal(await $('appearance').inputValue(),'alternate');
+  assert.equal(await page.locator('#native-options select').inputValue(),'21');
+  assert.equal(await $('play').textContent(),'Play');
+  assert.equal(await $('clip').locator('option:checked').textContent(),preset.pose.clip);
+  assert.equal(Number(await $('time').inputValue()),preset.pose.time);
+  assert.ok(frame.equals(await capture()),'Restored composition/pose pixels differ: '+label);
+  // Read the actual live composition through the normal Save action, not by
+  // substituting the expected camera before capturing the frame.
+  const actual = await save('Verification '+label);
+  for (const key of ['source','raceId','bodyId','appearanceId','customization','pose'])
+   assert.deepEqual(actual[key],preset[key],key);
+  const distance = (a,b)=>Math.hypot(...a.map((n,i)=>n-b[i]));
+  const cameraError = {position:distance(actual.camera.position,preset.camera.position),
+   target:distance(actual.camera.target,preset.camera.target),fit:Math.abs(actual.camera.fit-preset.camera.fit)};
+  assert.ok(Math.max(...Object.values(cameraError))<1e-6,JSON.stringify(cameraError));
+  return {family:race.id,body:body.id,elapsedMs:Math.round(elapsedMs),cameraError};
+ };
+ const looks = [];
+ const evidence = [];
+ try {
+  await page.goto(preview);
+  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Human · Male · Red ·'));
+  await page.addStyleTag({content:'#status, #stage .view-tools { visibility:hidden !important; }'});
+  await page.getByText('Character catalog',{exact:true}).click();
+  await $('character-catalog-url').fill(base+'manifest.json');
+  await refresh('Character catalog loaded.');
+  await assertFamilies(2);
+  async function exercise(race) {
+   await $('race').selectOption(race.id);
+   for (const body of race.bodies) {
+    await $('body').selectOption(body.id);
+    await waitModel(race,body,body.appearances[0]);
+    await click('view-reset');
+    const original = await capture();
+    const choice = page.locator('#native-options select[data-option-id="10"]');
+    await $('native-customization').evaluate(el=>el.open=true);
+    await choice.selectOption('21');
+    await waitModel(race,body,body.appearances[1]);
+    assert.ok(!original.equals(await capture()),race.id+':'+body.id+' alternate pixels');
+    await click('native-reset');
+    await waitModel(race,body,body.appearances[0]);
+    assert.equal(await choice.inputValue(),'20');
+    assert.ok(original.equals(await capture()),race.id+':'+body.id+' reset pixels');
+    await choice.selectOption('21');
+    await waitModel(race,body,body.appearances[1]);
+    await click('play');
+    await page.waitForFunction(()=>Number(document.querySelector('#time').value)>0);
+    await click('freeze-motion');
+    const pose = .2+looks.length*.15;
+    await $('time').evaluate((input,value)=>{input.value=String(value);input.dispatchEvent(new Event('input'));},pose);
+    await click('zoom-in');
+    if (body.id==='b') { await click('zoom-in'); await click('move-right'); }
+    else { await click('move-left'); }
+    const frame = await capture();
+    const preset = await save(race.name+' '+body.name);
+    assert.equal(preset.source,'fixture');
+    assert.equal(preset.raceId,race.id);
+    assert.equal(preset.bodyId,body.id);
+    assert.equal(preset.appearanceId,'alternate');
+    assert.deepEqual(preset.customization,[{optionID:10,choiceID:21}]);
+    assert.equal(preset.pose.clip,'Walk');
+    assert.ok(Math.abs(preset.pose.time-pose)<.001);
+    looks.push({race,body,preset,frame});
+   }
+  }
+  for (const race of manifest.races.slice(0,2)) await exercise(race);
+  revision='full';
+  await refresh('Character catalog loaded.');
+  await assertFamilies(4);
+  for (const [i,look] of looks.entries()) await restore(look,'after refresh '+i);
+  for (const race of manifest.races.slice(2)) await exercise(race);
+  revision='failed';
+  await refresh('Using the last saved copy of this catalog.');
+  await assertFamilies(4);
+  await restore(looks[7],'after failed refresh');
+  assert.equal(catalogRequests,3);
+  // All models were actually loaded above; count network requests across
+  // alternating body restores and cross-family return on the same page.
+  const before = requests.length;
+  for (let f=0;f<4;f++) {
+   for (let i=0;i<4;i++) evidence.push(await restore(looks[f*2+i%2],f+' cycle '+i));
+  }
+  evidence.push(await restore(looks[0],'cross-family return'));
+  assert.equal(requests.length-before,0,'Warm GLB network requests');
+  assert.deepEqual(errors,[]);
+  console.log(JSON.stringify({synthetic:true,families:4,bodies:8,distinctModels:16,exactResets:8,
+   refreshRequests:catalogRequests,failedRefreshRetained:true,oldSavesRestored:4,
+   warmModelRequests:requests.length-before,restores:evidence,errors}));
+ } finally { await page.close(); }
+}
 (async()=>{
  if (process.env.ACS_LOOK_FIXTURE === '1') {
   const {races:[race]}=JSON.parse(await fs.readFile('public/assets/manifest.json','utf8'));
@@ -12,6 +157,7 @@ const { verifyOfflineAppearance, verifyHostedSavedLook } = require('./appearance
  }
  const browser=await chromium.launch({headless:true,downloadsPath:os.tmpdir(),executablePath:process.env.ACS_CHROMIUM || undefined,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
  try{
+  if (process.env.ACS_MULTI_FIXTURE === '1') { await verifyCumulativeCatalog(browser); return; }
   for (const viewport of [{width:1200,height:900},{width:390,height:844}]) {
   const page=await browser.newPage({viewport,acceptDownloads:true,hasTouch:viewport.width<700});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
