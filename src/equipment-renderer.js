@@ -10,6 +10,7 @@ export class EquipmentRenderer{
  remove(slot){
   const record=this.active.get(slot);if(!record)return;
   this.active.delete(slot);record.controller.abort();
+  record.twin?.removeFromParent(); // Shared geometry/materials belong to the loaded original.
   if(record.object){record.object.removeFromParent();this.dispose(record.object);}
  }
  setCharacter(root,body){this.clear();this.root=root;this.body=body;root?.traverse(node=>{const list=this.nodes.get(node.name)??[];list.push(node);this.nodes.set(node.name,list);});this.apply();}
@@ -53,18 +54,26 @@ export class EquipmentRenderer{
  place(record){
   if(!record.object)return;
   const transform=record.asset.poses[record.pose];
-  const matches=transform?this.nodes.get(transform.node)??[]:[];
-  if(matches.length!==1){
+  const mounts=Array.isArray(transform)?transform:[transform];
+  const parents=mounts.map(t=>t && this.nodes.get(t.node));
+  if(parents.some(nodes=>nodes?.length!==1)){
    record.object.visible=false;
+   if(record.twin)record.twin.visible=false;
    record.error=record.pose==='hidden'?null:'Missing or ambiguous attachment node for '+record.pose;
    return;
   }
-  const node=matches[0];
-  if(record.object.parent!==node)node.add(record.object);
-  record.object.position.fromArray(transform.translation);
-  record.object.quaternion.fromArray(transform.rotation);
-  record.object.scale.fromArray(transform.scale);
-  record.object.visible=!record.hidden;record.error=null;
+  // Validate both parents before changing the scene. Rigid clones share GPU resources.
+  if(mounts.length===2)record.twin??=record.object.clone(true);
+  mounts.forEach((mount,i)=>{
+   const object=i===0?record.object:record.twin;
+   const [node]=parents[i];
+   if(object.parent!==node)node.add(object);
+   object.position.fromArray(mount.translation);
+   object.quaternion.fromArray(mount.rotation);
+   object.scale.fromArray(mount.scale);
+   object.visible=!record.hidden;
+  });
+  record.error=null;
  }
  report(){
   const requested=EQUIPMENT_SLOTS.filter(s=>typeof this.outfit?.items?.[s]==='object'&&this.outfit.items[s]!==null).length;

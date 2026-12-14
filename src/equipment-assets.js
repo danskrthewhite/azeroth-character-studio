@@ -1,6 +1,12 @@
 import {EQUIPMENT_SLOTS,WEAPON_SLOTS,WEAPON_POSITIONS,validateItemReference} from './equipment.js';
 export function equipmentKey(ref){const r=validateItemReference(ref);return JSON.stringify([r.source,r.itemId,r.appearanceId,r.displayId??null,r.modifierId??null]);}
 function vector(value,n,defaults){if(value==null)return defaults;if(!Array.isArray(value)||value.length!==n||!value.every(Number.isFinite))throw Error('Invalid attachment transform');return [...value];}
+function transform(t) {
+ if (typeof t?.node!=='string' || !t.node.trim() || Array.isArray(t)) throw Error('Invalid attachment pose');
+ const rotation=vector(t.rotation,4,[0,0,0,1]),scale=vector(t.scale,3,[1,1,1]);
+ if(Math.abs(Math.hypot(...rotation)-1)>0.001||scale.some(v=>v<=0))throw Error('Invalid attachment rotation or scale');
+ return {node:t.node,translation:vector(t.translation,3,[0,0,0]),rotation,scale};
+}
 export function parseEquipmentAssets(data,base){
  if(data?.version!==1||!Array.isArray(data.entries))throw Error('Invalid equipment manifest');
  const index=new Map();
@@ -18,10 +24,15 @@ export function parseEquipmentAssets(data,base){
   if(entry.sha256!=null&&(typeof entry.sha256!=='string'||!/^[a-f0-9]{64}$/i.test(entry.sha256)))throw Error('Invalid equipment digest');
   const poses={};
   for(const [pose,t] of Object.entries(entry.poses??{})){
-   if(![...WEAPON_POSITIONS,'default'].includes(pose)||pose==='hidden'||typeof t.node!=='string'||!t.node)throw Error('Invalid attachment pose');
-   const rotation=vector(t.rotation,4,[0,0,0,1]),scale=vector(t.scale,3,[1,1,1]);
-   if(Math.abs(Math.hypot(...rotation)-1)>0.001||scale.some(v=>v<=0))throw Error('Invalid attachment rotation or scale');
-   poses[pose]={node:t.node,translation:vector(t.translation,3,[0,0,0]),rotation,scale};
+   if(![...WEAPON_POSITIONS,'default'].includes(pose)||pose==='hidden')throw Error('Invalid attachment pose');
+   if (!Array.isArray(t)) poses[pose]=transform(t);
+   else {
+    if (pose!=='default' || WEAPON_SLOTS.includes(entry.slot) || t.length!==2)
+     throw Error('Expected two default armor mounts');
+    const pair=Array.from(t,transform);
+    if(pair[0].node===pair[1].node)throw Error('Duplicate armor mount');
+    poses[pose]=pair;
+   }
   }
   if(!Object.keys(poses).length)throw Error('Missing attachment poses');
   const asset={url:url.href,sha256:entry.sha256,poses};

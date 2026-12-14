@@ -90,6 +90,26 @@ through supported animations. For weapons, verify fit and movement in every
 declared pose, including transitions between drawn and sheathed. Use a direct
 recipient mapping when any transform or attachment node needs to differ.
 
+For one rigid armor GLB worn twice, a v1 non-weapon entry can supply a
+two-element array instead of a single transform **only** at `poses.default`.
+Example synthetic entry (include the actual GLB SHA-256 for offline installation):
+
+```json
+{"body":"fixture:amber:a","slot":"shoulders",
+ "item":{"source":"retail","itemId":101,"appearanceId":701},
+ "url":"fixture-pads.glb","poses":{"default":[
+   {"node":"pad-left","translation":[0,0.02,0]},
+   {"node":"pad-right","rotation":[0,0,1,0],"scale":[1,1,1]}
+ ]}}
+```
+
+These example IDs are synthetic. Each distinct node must resolve exactly once
+on the selected body or neither instance renders. Both use the same verified
+bytes and count as one slot for visibility, repair and installation. The same
+exact-body and inheritance rules apply. Single transforms remain valid;
+weapon poses remain single. This is not support for skinned or asymmetric
+meshes. Older readers require single-transform catalogs.
+
 ## Equipment acquisition
 
 A v1 item catalog can include an optional `acquisition` array on each

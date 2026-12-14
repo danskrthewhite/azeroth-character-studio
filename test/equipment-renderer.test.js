@@ -185,3 +185,69 @@ test('repair fills the missing off hand while preserving the installed sheathed 
  assert.deepEqual(back.children.map(object=>object.position.x),[0,-1]);
  assert.equal(resolveEquipmentAsset(equipmentForOutfit(skyborne,outfit,latest,installed),skyborne,'mainHand',ref).sha256,refreshed.sha256);
 });
+
+const mounts=[{node:'hand',translation:[-1,0,0]},{node:'back',scale:[2,2,2]}];
+const armor={body:bloodElf,compatibleBodies:[skyborne],slot:'shoulders',item:ref,url:'pads.glb',poses:{default:mounts}};
+const pads=(...entries)=>parseEquipmentAssets({version:1,entries},base);
+const wearing=()=>{const outfit=emptyOutfit();outfit.items.shoulders=ref;return outfit;};
+
+test('paired default mounts validate both transforms and preserve exact mapping precedence',()=>{
+ const get=(...entries)=>resolveEquipmentAsset(pads(...entries),skyborne,'shoulders',ref);
+ const other={...armor,body:'fixture:other'};
+ assert.equal(get(armor).poses.default.length,2);
+ assert.equal(get(armor,other),null);
+ assert.equal(get(armor,other,{...armor,body:skyborne,compatibleBodies:[],url:'own.glb'}).url,new URL('own.glb',base).href);
+ for(const pair of [[],[mounts[0]],[...mounts,mounts[1]],[mounts[0],mounts[0]], [null,mounts[1]],
+  [mounts[0],{node:' '}],[mounts[0],{node:'b',rotation:[0,0,0,0]}],[{node:'a',scale:[1,0,1]},mounts[1]],
+  [{node:'a',translation:[1,NaN,0]},mounts[1]]]) assert.throws(()=>pads({...armor,poses:{default:pair}}));
+ assert.throws(()=>pads({...armor,slot:'mainHand'}));
+ assert.throws(()=>pads({...armor,poses:{drawn:mounts}}));
+});
+
+test('one slot follows two independent bones and releases shared resources once',async()=>{
+ const {root,hand,back}=model();
+ let loads=0,status;
+ const mesh=new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial());
+ const freed=[];
+ for(const resource of [mesh.geometry,mesh.material])resource.addEventListener('dispose',()=>freed.push(resource));
+ const r=new EquipmentRenderer({index:pads(armor),load:async()=>{loads++;return mesh;},
+  dispose:o=>{o.geometry.dispose();o.material.dispose();},onStatus:s=>status=s});
+ const outfit=wearing();
+ r.setCharacter(root,skyborne);r.setOutfit(outfit);await Promise.resolve();
+ const [a]=hand.children,[b]=back.children;
+ assert.notEqual(a,b);assert.equal(a.geometry,b.geometry);assert.equal(a.material,b.material);
+ hand.position.x=4;back.position.y=-2;root.updateMatrixWorld(true);
+ assert.equal(a.getWorldPosition(new THREE.Vector3()).x,3);
+ assert.equal(b.getWorldPosition(new THREE.Vector3()).y,-2);
+ assert.equal(b.scale.x,2);
+ assert.deepEqual(status,{requested:1,ready:1,available:1,visible:1,visibleReady:1,errors:0});
+ r.setOutfit(setSlotVisibility(outfit,'shoulders',false));assert.ok(!a.visible&&!b.visible);
+ r.setOutfit(outfit);r.setSuppressed(true);assert.ok(!a.visible&&!b.visible);
+ r.setSuppressed(false);assert.ok(a.visible&&b.visible);assert.equal(loads,1);
+ r.setOutfit(emptyOutfit());r.clear();
+ assert.equal(hand.children.length+back.children.length,0);
+ assert.deepEqual(freed,[mesh.geometry,mesh.material]);
+});
+
+test('missing or ambiguous second mount never attaches the first half',async()=>{
+ for(const duplicate of [false,true]){
+  const {root,hand,back}=model();
+  if(duplicate)root.add(back.clone());else root.remove(back);
+  let status;
+  const r=new EquipmentRenderer({index:pads(armor),load:async()=>new THREE.Group(),dispose:()=>{},onStatus:s=>status=s});
+  r.setCharacter(root,bloodElf);r.setOutfit(wearing());await Promise.resolve();
+  assert.equal(status.errors,1);assert.equal(status.visibleReady,0);assert.equal(status.ready,0);
+  assert.equal(hand.children.length+back.children.length,0);r.clear();
+ }
+});
+
+test('body or index replacement drops pending pairs without attaching either instance',async()=>{
+ for(const replaceIndex of [false,true]){
+  const {root,hand,back}=model();let resolve,disposed=0;
+  const r=new EquipmentRenderer({index:pads(armor),load:()=>new Promise(res=>resolve=res),dispose:()=>disposed++});
+  r.setCharacter(root,bloodElf);r.setOutfit(wearing());
+  if(replaceIndex)r.setIndex(pads());else r.setCharacter(model().root,'unmapped');
+  resolve(new THREE.Group());await Promise.resolve();
+  assert.equal(hand.children.length+back.children.length,0);assert.equal(disposed,1);r.clear();
+ }
+});

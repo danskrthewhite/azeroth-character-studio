@@ -22,6 +22,17 @@ function model(name,color,attachment=false,animated=false, shape=null) {
   const input = accessor([0,2], 'SCALAR', 2, {min:[0],max:[2]});
   const output = accessor([0,0,0,.4,0,0], 'VEC3', 2);
   json.animations = [{name:lookFixture||shape?'Walk':'Slide',samplers:[{input,output}],channels:[{sampler:0,target:{node:0,path:'translation'}}]}];
+  if (lookFixture && !attachment) {
+   const clip=json.animations[0];
+   for(const side of [-1,1]){
+    const x=side*.45, y=.60;
+    const node=json.nodes.push({name:side<0?'fixture-left':'fixture-right',translation:[x,y,.15]})-1;
+    json.scenes[0].nodes.push(node);
+    const motion=accessor([x,y,.15,x,y+side*.12,.15],'VEC3',2);
+    const sampler=clip.samplers.push({input,output:motion})-1;
+    clip.channels.push({sampler,target:{node,path:'translation'}});
+   }
+  }
   json.buffers[0].byteLength = binary.length;
   // Two pixels, red and green, emitted through a black base material.
   json.images = [{uri:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGP4z8DA8J8BAAf/Af8Bf4mnAAAAAElFTkSuQmCC'}];
@@ -113,6 +124,9 @@ if(process.env.ACS_ITEM_FIXTURE==='1'){
 if (lookFixture) {
  model('fixture-hosted-sword.glb',[0,1,0,1],true);
  model('fixture-hosted-offhand.glb',[1,1,0,1],true);
+ model('fixture-live-offhand.glb',[1,.4,0,1],true);
+ model('fixture-pads-0.glb',[1,0,1,1],true);
+ model('fixture-pads-1.glb',[0,1,1,1],true);
  const item={source:'retail',itemId:99,appearanceId:700,displayId:800,modifierId:0};
  const asset={body:'retail:human:male',slot:'mainHand',item,url:'fixture-hosted-sword.glb',
   sha256:createHash('sha256').update(fs.readFileSync(path.join(dir,'fixture-hosted-sword.glb'))).digest('hex'),
