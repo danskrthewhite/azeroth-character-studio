@@ -2,7 +2,7 @@
 
 Product acceptance follows the dressing-room flow in PROJECT.md, from live customization and gear changes through saved looks and image export.
 
-Current product priority: expand verified Retail coverage using the shared two-body pack workflow. PROJECT.md records the dressing and photo acceptance flow.
+Current priority: test cumulative multi-race catalogs and saved looks with original fixtures while authentic content is pending. PROJECT.md records the dressing and photo acceptance flow.
 
 ## Completed features on the audited PR branch
 
@@ -14,15 +14,18 @@ Current product priority: expand verified Retail coverage using the shared two-b
 - [x] Automated component and browser checks. Project records prior Android and Windows prototype builds.
 - [x] Single-slot repair after catalog refresh and offline dressed restart with PNG export on packaged Windows and emulated Android (synthetic).
 
-## Active Sprint — Retail Tauren, Goblin, Worgen and Pandaren
+## Active Sprint — cumulative catalog and saved-look regression
 
-Stage 2, SOL GPT-6.2. Historical Retail 12.1.7.71319 IDs from run 47505263222 job 145627990705. Revalidate each race, body and option on the active client. Use the existing runner-local workflow and keep exports out of Git.
+ASTRA approves original synthetic models for these three editor tests. SOL GPT-6.2 can start immediately. Use a disposable checkout for fixture generation. Keep the existing authentic coverage record separate.
 
-1. [ ] In .github/workflows/asset-probe.yml add two independent two-body cases. Use Skin Color for retail:tauren (race 6, Male/Female bodies 11/12, options 68/74) and Hair Style for retail:goblin (9, 17/18, 102/107). Require one native alternate per body. Run `node --test test/playable-probe.test.js` and verify distinct digests and complete selections in Asset extraction compatibility.
-2. [ ] In .github/workflows/asset-probe.yml add Hair Style for retail:worgen (22, 43/44, 205/210) and retail:pandaren (24, 47/48, 385/230). Verify Worgen forms separately from Gilnean. Preserve the previous twelve jobs and use one combined run for tasks 1 and 2. Run `npm run check` and `npm run build`.
-3. [ ] Verify all eight bodies via `node tools/asset-probe/render-smoke.cjs` in the workflow preview. Check visible customization, animation, exact resets, saved poses, live camera, reuse and zero warm GLB requests. Record build, choices, unexported counts, first and repeated timings and job links in ASSETS.md and the execution log. Verify all 16 matrix jobs, independent checks and both packages. Record transient failures and final results separately.
+1. [ ] Extend tools/appearance-fixture.cjs with an opt-in mode using its original animated geometry. Generate four clearly labeled fixture families, two bodies each and two visibly distinct choices per body, using fixture-only IDs and source. Exercise color and geometry changes, including reused local choice IDs across families. Preserve existing modes. Run `node --check tools/appearance-fixture.cjs` and `ACS_MULTI_FIXTURE=1 node tools/appearance-fixture.cjs`.
+2. [ ] In tools/appearance-smoke.cjs use the existing assembler and editor to load a two-family catalog and refresh the same URL with all four. Confirm old saves still resolve, both new families appear without rebuilding the app and each of the eight bodies displays its own alternate and resets correctly. Verify failed refresh keeps the working catalog. Run `node --check tools/appearance-smoke.cjs`, `npm run check` and `npm run build`.
+3. [ ] In tools/appearance-smoke.cjs and .github/workflows/appearance-runtime.yml exercise two alternating saved looks twice per family. Assert source, body, choice, frozen pose, camera and rendered frames. Check warm model requests, record timings and test a cross-family return. Run `ACS_MULTI_FIXTURE=1 node tools/appearance-smoke.cjs` against the prepared preview. Verify browser and independent checks plus applicable packaging. Label all results synthetic in the execution log.
 
-> SOL checkpoint: blocked at task 1 pending authorized pre-exported appearance packs and verified source metadata. All three acceptance tasks remain unchecked. See execution log.
+## Pending authentic coverage — Tauren, Goblin, Worgen and Pandaren
+
+- [ ] With authorized source material supplied for testing, verify the two bodies and a native alternate per body. Historical Retail 12.1.7.71319 references from run 47505263222 job 145627990705: Tauren 6, bodies 11/12, Skin Color 68/74. Goblin 9, 17/18, Hair Style 102/107. Worgen 22, 43/44, 205/210, distinct from Gilnean. Pandaren 24, 47/48, 385/230.
+- [ ] Record real source build, selections, hashes, visible changes, playback, resets, live camera, reuse and timings for all eight bodies. Preserve existing regression evidence. Fixture results cannot close these items.
 
 ## Previous sprint — Retail Orc, Undead, Dwarf and Gnome
 
@@ -640,6 +643,11 @@ SOL synced the clean working tree to ASTRA handoff `9bce1230e2aa5491e1e4555fddf5
 - Unblock using authorized pre-exported default and alternate GLBs and verified native metadata for each requested body, with distinct Worgen/Gilnean identities, or have ASTRA approve original/synthetic fixture coverage as a separately scoped acceptance target. Use the existing pack interface to test supplied content, not recreate the game's assets. Save documentation only.
 
 ## Astra QA Verdict
+
+Reviewed 1250f57. Documentation-only checkpoint. Five checks passed in 49151167979 and both local playable-probe tests passed. Rechecked the eight historical identities against job 145627990705. Current native coverage is pending. The active fixture sprint supersedes the pause in the SOL log. Keep existing extraction workflow and game exports outside this sprint.
+
+### Previous verdict
+
 
 PASS on 1f231ad, SOL handoff 5166ea1. Task 3 closed. The change adds four independent cases to the shared matrix. Audited Retail 12.1.7.71423 choices, 16 distinct per-pack model exports across eight bodies, eight resets, 16 exact live recalls, zero camera errors, eight reuse hits and zero warm GLB requests. Median repeats (two samples each) were 505.5 / 547 / 783.5 / 607 ms for Orc / Undead / Dwarf / Gnome. Only the default and one alternate were exercised per body.
 
