@@ -2,7 +2,7 @@
 
 Product acceptance follows the dressing-room flow in PROJECT.md, from live customization and gear changes through saved looks and image export.
 
-Paired rigid gear passed synthetic QA. The asymmetric armor, mapping filter and packaged three-slot sprint is ready for ASTRA review on synthetic evidence.
+Asymmetric rigid equipment passed synthetic QA. Next, prove one deforming chest garment on an original animated fixture.
 
 ## Completed features on the audited PR branch
 
@@ -15,7 +15,19 @@ Paired rigid gear passed synthetic QA. The asymmetric armor, mapping filter and 
 - [x] Single-slot repair after catalog refresh and offline dressed restart with PNG export on packaged Windows and emulated Android (synthetic).
 - [x] One rigid asset on two animated mounts, simultaneous hands, named outfit recall and offline repair in Chromium with synthetic fixtures.
 
-## Active Sprint — asymmetric armor and transmog browsing
+- [x] Asymmetric rigid pieces, exact mapped appearance filter and synthetic three-slot offline restart in Chromium, packaged Windows and emulated Android.
+
+## Active Sprint — one skinned chest garment
+
+Prove that a garment follows a bending torso without changing the character skeleton. Use original synthetic fixtures and a disposable checkout. Reuse the current catalog, item references, outfit controls and installer. Keep all rigid modes, manual plans and authentic regressions. No guessed bone matches, race-specific branches, new proprietary exports or general retargeting.
+
+1. [ ] **Declare and store a skinned binding.** In ASSETS.md and src/equipment-assets.js specify one optional non-weapon binding for a single skinned mesh with explicit joint-to-body bone mapping and compatible bind space. Make rigid and skinned declarations mutually exclusive. Require an exact body for this first case. Reject empty, partial or duplicate mappings and invalid mixed records. Keep legacy catalogs readable. In src/assets.js as needed, preserve the binding and one digest through snapshot, install, repair and offline readback. Test wrong-body filtering, malformed refresh, failed reinstall and backward compatibility with `node --test test/equipment-renderer.test.js test/asset-integrity.test.js test/item-catalog.test.js`.
+2. [ ] **Animate without taking ownership of the body.** In src/equipment-renderer.js and, if needed, src/main.js bind the garment to existing character bones. Validate unique targets, joint coverage, weights and compatible rest transforms before displaying it. Preserve authored inverse binds and the live pose. Refuse incompatible rigs with a slot error and leave other gear intact. Dispose only garment-owned resources, including late loads. In test/equipment-renderer.test.js compare actual deformed vertices to expected positions at rest and two bends, including a blended vertex. Test freeze, seek, hide, swap, body replacement and 100 equip/clear cycles with disposal counts. Run `node --test test/equipment-renderer.test.js && npm run check && npm run build`.
+3. [ ] **Dress, save and reopen offline.** In tools/appearance-fixture.cjs, tools/appearance-offline.cjs and tools/appearance-smoke.cjs add a separate synthetic Chromium case with a two-bone torso, weighted chest mesh, asymmetric shoulders and both hands. Verify visible deformation beyond rigid motion, independent toggles and exact reset at matched framing. Restore a named frozen look after restart with both hosts stopped. Require matching selections, pose, camera, garment pixels, decoded 1920×1080 PNG and zero provider/GLB attempts. Record first display, restore time and bytes. Use the existing hosted preview instructions below, wiring .github/workflows/appearance-runtime.yml only if needed. Run `node --check tools/appearance-fixture.cjs && node --check tools/appearance-offline.cjs && node --check tools/appearance-smoke.cjs` and the prepared `ACS_LOOK_FIXTURE=1 ACS_PREVIEW_URL=http://127.0.0.1:4174/ node tools/appearance-smoke.cjs`.
+
+Run all applicable CI through completion. Keep prior packaged three-slot checks intact. Record exact revisions, limits and links. Stop after three tasks or when blocked.
+
+## Previous sprint — asymmetric armor and transmog browsing
 
 ASTRA approved the previous scope on 2026-12-15. Reuse existing item IDs, index, slots and offline install path. Original synthetic fixtures in a disposable checkout only. Preserve single transforms, repeated-mesh pairs, manual plans, cumulative catalog checks and existing offline cases. No guesses based on race, mirrored offsets or gameplay restrictions.
 
@@ -728,6 +740,13 @@ SOL synced the clean working tree to ASTRA handoff `9bce1230e2aa5491e1e4555fddf5
 - Unblock using authorized pre-exported default and alternate GLBs and verified native metadata for each requested body, with distinct Worgen/Gilnean identities, or have ASTRA approve original/synthetic fixture coverage as a separately scoped acceptance target. Use the existing pack interface to test supplied content, not recreate the game's assets. Save documentation only.
 
 ## Astra QA Verdict
+
+### 2026-12-15 — PASS for asymmetric rigid equipment, b6e0102 / handoff fb3f417
+
+- Reviewed 13f674c..fb3f417. One detached GLB owns all resources, including unused pieces. Mount wrappers retain the selected local transforms. Missing, ambiguous, overlapping or skinned selections fail together. Replacement and cancellation tests passed. Authors must express part transforms relative to mounts. Older readers need compatible catalogs.
+- ASTRA independently ran 62/62 tests and production build (existing Vite chunk warning). Chromium item-browser smoke passed at 1200×900 and 390×844. Acquisition and mapping intersect on the same variant before pagination, with no GLB fetch to filter. A mapping does not prove fit or rendering.
+- Synthetic hosted-look replay locally 63 ms, CI 112 ms. Five variants, exact online/offline PNG, camera error 0. [Packages](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49424423219) restored in 91 ms Windows and 192 ms Android API 34 emulator, correct sides with zero reversed samples, matching frame digests, decoded 1920×1080 output and no offline content requests. Android passed attempt 4 after two Maven 429s and one WebView loss. Package tests do not compare PNG bytes across restart. Single observations only.
+- Verified all 24 implementation jobs and [five handoff checks](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49428688690). See SOL log for links. The 12 native compatibility regressions passed separately. Authentic asymmetric gear, physical devices, skinning, layered textures, body occlusion, clipping and four outstanding races remain open. No release approval.
 
 ### 2026-12-15 — reviewed 2d3a468..99cf1e0
 
