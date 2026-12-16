@@ -2,7 +2,7 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const os=require('node:os');
-const { verifyOfflineAppearance, verifyHostedSavedLook } = require('./appearance-offline.cjs');
+const { torsoBody, verifyOfflineAppearance, verifyHostedSavedLook } = require('./appearance-offline.cjs');
 // Original geometry only; use the shipping editor and its public controls.
 async function verifyCumulativeCatalog(browser) {
  const page = await browser.newPage({viewport:{width:1200,height:900}});
@@ -153,10 +153,11 @@ async function verifyCumulativeCatalog(browser) {
   const {races:[race]}=JSON.parse(await fs.readFile('public/assets/manifest.json','utf8'));
   const fixture=JSON.parse(await fs.readFile('public/assets/fixture-hosted-look.json','utf8'));
   console.log(JSON.stringify({hostedSavedLook:await verifyHostedSavedLook(race,race.bodies[0],{...fixture,exerciseRepair:true})}));
-  const torso=structuredClone(race.bodies[0]);
-  torso.appearances.forEach((a,i)=>{a.url=i?'torso-blue.glb':'torso-red.glb';});
-  console.log(JSON.stringify({skinnedSavedLook:await verifyHostedSavedLook(race,torso,{
+  console.log(JSON.stringify({skinnedSavedLook:await verifyHostedSavedLook(race,torsoBody(race.bodies[0]),{
    ...fixture,exerciseRepair:true,garment:true,
+  })}));
+  console.log(JSON.stringify({coveredSavedLook:await verifyHostedSavedLook(race,torsoBody(race.bodies[0],'covered'),{
+   ...fixture,exerciseRepair:true,garment:true,coverage:true,
   })}));
   return;
  }

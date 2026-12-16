@@ -197,7 +197,7 @@ test('offline install deduplicates, survives interrupted and quota-limited revis
  assert.equal(downloads.filter(url=>url===pad.url).length,1);
  assert.ok(stores.get('acs-models-v2').has(assetCacheKey(pad.url,pad.sha256)));
  const binding={space:'model',joints:[{joint:'cloth',bone:'spine'}]};
- const chest={body:key,slot:'chest',url:cloth.url,sha256:cloth.sha256,item,binding};
+ const chest={body:key,slot:'chest',covers:['TorsoPatch'],url:cloth.url,sha256:cloth.sha256,item,binding};
  const dressed={...paired,outfit:{...paired.outfit,items:{...paired.outfit.items,chest:item}}};
  const upgraded=equipmentForOutfit(key,dressed.outfit,parse([chest]),complete.index,{repair:true});
  await installOfflineCharacter(race,next,{...options,look:dressed,equipmentIndex:upgraded});
@@ -205,7 +205,7 @@ test('offline install deduplicates, survives interrupted and quota-limited revis
   .entries.filter(e=>e.slot==='chest');
  assert.deepEqual(await readChest(),[chest]);
  assert.throws(()=>parse([{...chest,poses:pair.poses}]));
- const keep=equipmentForOutfit(key,dressed.outfit,parse([{...chest,binding:{space:'model',joints:[{joint:'x',bone:'y'}]}}]),upgraded,{repair:true});
+ const keep=equipmentForOutfit(key,dressed.outfit,parse([{...chest,covers:['Different'],binding:{space:'model',joints:[{joint:'x',bone:'y'}]}}]),upgraded,{repair:true});
  assert.deepEqual(snapshotEquipment(keep,key,dressed.outfit).entries.find(e=>e.slot==='chest'),chest);
  failPut=k=>k.endsWith('/offline-character');
  await assert.rejects(installOfflineCharacter(race,next,{...options,look:dressed,equipmentIndex:keep}),{name:'QuotaExceededError'});

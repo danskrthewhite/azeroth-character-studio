@@ -98,9 +98,10 @@ function rigidParts(source,mounts){
 
 // Provider-supplied named nodes and transforms only. Never guess a game's attachment offsets.
 export class EquipmentRenderer{
- constructor({index,load,dispose,onStatus=()=>{}}){Object.assign(this,{index,load,dispose,onStatus});this.active=new Map();this.root=null;this.body=null;this.outfit=null;this.suppressed=false;this.nodes=new Map();}
+ constructor({index,load,dispose,onStatus=()=>{}}){Object.assign(this,{index,load,dispose,onStatus});this.active=new Map();this.root=null;this.body=null;this.outfit=null;this.suppressed=false;this.nodes=new Map();this.covered=new Map();}
  clear(){
   for(const slot of [...this.active.keys()])this.remove(slot);
+  this.regions=new Map();this.bodyMeshes=new Set();
   this.root=null;this.nodes.clear();this.bodySkins=new Map();
  }
  remove(slot){
@@ -108,6 +109,7 @@ export class EquipmentRenderer{
   this.active.delete(slot);record.controller.abort();
   record.twin?.removeFromParent(); // Shared geometry/materials belong to the loaded original.
   record.object?.removeFromParent();
+  if(record.regions)this.refreshCoverage();
   if(record.source)this.dispose(record.source);
  }
  setCharacter(root,body){
@@ -117,6 +119,13 @@ export class EquipmentRenderer{
    const list=this.nodes.get(node.name)??[];list.push(node);this.nodes.set(node.name,list);
    if(node.isBone)unique.set(authored(node),unique.has(authored(node))?null:node);
   });
+  // Snapshot before any equipment joins the scene, including on cached reuse.
+  root?.traverse(node=>{
+   const name=authored(node);
+   const safe=node!==root && node.isMesh && !node.isBone && !node.children.length;
+   this.regions.set(name,safe && !this.regions.has(name)?node:null);
+  });
+  root?.traverseVisible(node=>{if(node.isMesh)this.bodyMeshes.add(node);});
   // Inverse binds, unlike live matrices, are stable across seeks and cached looks.
   root?.traverse(mesh=>{
    if(!mesh.isSkinnedMesh || !sameMatrix(mesh.bindMatrix,identity))return;
@@ -158,6 +167,13 @@ export class EquipmentRenderer{
  }
  async start(slot,record){
   try{
+   if(record.asset.covers){
+    record.regions=record.asset.covers.map(name=>{
+     const mesh=this.regions.get(name);
+     if(!mesh)throw Error('Missing, ambiguous or unsafe body mesh: '+name);
+     return mesh;
+    });
+   }
    const object=await this.load(record.asset,record.controller.signal);
    if(this.active.get(slot)!==record){this.dispose(object);return;}
    record.source=object;
@@ -207,7 +223,47 @@ export class EquipmentRenderer{
   });
   record.error=null;
  }
+ refreshCoverage(){
+  const next=new Set();
+  for(const record of this.active.values()){
+   if(!record.regions || !record.object)continue;
+   if(record.coverageError){
+    record.coverageError=false;
+    record.error=null;
+    this.place(record);
+   }
+   if(record.error || record.hidden)continue;
+   // A concurrent rigid mount may have acquired a region as its parent.
+   const union=new Set([...next,...record.regions]);
+   const safe=record.regions.every(mesh=>!mesh.children.length) &&
+    [...this.bodyMeshes].some(mesh=>!union.has(mesh));
+   const objects=record.twin?[record.object,record.twin]:[record.object];
+   const shown=objects.every(object=>{
+    for(let p=object.parent;p && p!==this.root;p=p.parent)if(!p.visible)return false;
+    let visible=false;
+    object.traverseVisible(node=>{
+     if(node.isMesh && [node.material].flat().some(m=>m?.visible))visible=true;
+    });
+    return visible;
+   });
+   if(!safe || !shown){
+    record.error='Unsafe coverage or no visible armor mesh';
+    record.coverageError=true;
+    for(const object of objects)object.visible=false;
+    continue;
+   }
+   for(const mesh of record.regions)next.add(mesh);
+  }
+  for(const [mesh,visible] of this.covered){
+   if(!next.has(mesh)){mesh.visible=visible;this.covered.delete(mesh);}
+  }
+  for(const mesh of next){
+   if(!this.covered.has(mesh))this.covered.set(mesh,mesh.visible);
+   mesh.visible=false;
+  }
+ }
  report(){
+  this.refreshCoverage();
   const requested=EQUIPMENT_SLOTS.filter(s=>typeof this.outfit?.items?.[s]==='object'&&this.outfit.items[s]!==null).length;
   const ready=[...this.active.values()].filter(r=>r.object&&!r.error).length;
   const errors=[...this.active.values()].filter(r=>r.error).length;

@@ -143,6 +143,18 @@ Catalog mapping is not proof of fit: coverage and rest agreement are checked
 on load. The installed look keeps this binding and one digest. Serve rigid-only
 catalogs to older readers.
 
+### Reversible coverage (v1)
+
+Optional `"covers":["TorsoPatch","SleeveInset"]` on an exact-body armor
+entry (rigid or skinned) names original body meshes, not garment parts.
+Omit `compatibleBodies`. Use a nonempty array of distinct, case-sensitive
+authored names. Every target must uniquely identify a separate leaf mesh,
+never the character root, a bone, a group or a mount. Keep an uncovered
+body mesh visible. Invalid targets fail the slot together. Only successfully
+displayed gear contributes to the union; hiding or removing the last owner
+restores prior visibility. Omit the field for legacy behavior. This requires
+separately authored regions, not automatic clipping correction.
+
 ## Equipment acquisition
 
 A v1 item catalog can include an optional `acquisition` array on each

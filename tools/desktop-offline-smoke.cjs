@@ -5,7 +5,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { _electron } = require('playwright');
-const {verifyOfflineAppearance,verifyHostedSavedLook,readWebGlFrame} = require('./appearance-offline.cjs');
+const {torsoBody,verifyOfflineAppearance,verifyHostedSavedLook,readWebGlFrame} = require('./appearance-offline.cjs');
 
 async function run() {
   const [, , option, binary, ...extra] = process.argv;
@@ -104,6 +104,9 @@ async function run() {
       const paired=await verifyHostedSavedLook(dressedRace,dressedRace.bodies[0],{
         ...hosted,assetsDir,launchApp,exerciseRepair:true,viewport:{width:1280,height:850}});
       console.log(JSON.stringify({fixture:'synthetic-asymmetric-three-slot',...paired}));
+      const fitted=await verifyHostedSavedLook(dressedRace,torsoBody(dressedRace.bodies[0]),{
+        ...hosted,assetsDir,launchApp,exerciseRepair:true,garment:true,viewport:{width:1280,height:850}});
+      console.log(JSON.stringify({fixture:'synthetic-skinned-four-slot',...fitted}));
     }
   } finally {
     await fs.rm(fixture,{recursive:true,force:true,maxRetries:5});

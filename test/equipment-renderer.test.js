@@ -398,3 +398,90 @@ test('100 garment cycles and late body replacement dispose garment resources onl
  }
  assert.deepEqual(counts,[101,101,101,101]);
 });
+
+const regionEntry={body:'human:male',slot:'chest',item:ref,url:'vest.glb',
+ poses:{default:{node:'hand'}},covers:['Patch','Hidden']};
+const regionIndex=(...entries)=>parseEquipmentAssets({version:1,entries},base);
+function regions(){
+ const {root,hand}=model();
+ const [patch,hidden,control]=['Patch','Hidden','Control'].map(name=>{
+  const mesh=new THREE.Mesh();mesh.name=name;root.add(mesh);return mesh;
+ });
+ hidden.visible=false;
+ return {root,hand,patch,hidden,control};
+}
+test('exact-body coverage is atomic and only resolves safe original leaf meshes',async()=>{
+ for(const patch of [{covers:null},{covers:[]},{covers:['']},{covers:['A','A']},{covers:[' a']},
+  {covers:[1]},{compatibleBodies:['other']},{slot:'offHand'}])
+  assert.throws(()=>regionIndex({...regionEntry,...patch}));
+ for(const name of ['missing','hand','Root','Attachment','duplicate','parent','Control']){
+  const b=regions();b.root.name='Root';
+  const parent=new THREE.Mesh();parent.name='parent';parent.add(new THREE.Bone());
+  const duplicate=new THREE.Mesh();duplicate.name='duplicate';
+  b.root.add(parent,duplicate,duplicate.clone());
+  parent.visible=duplicate.visible=b.root.children.at(-1).visible=false;
+  const r=new EquipmentRenderer({index:regionIndex({...regionEntry,covers:['Patch',name]}),
+   load:async()=>Object.assign(new THREE.Mesh(),{name:'Attachment'}),dispose:()=>{}});
+  r.setCharacter(b.root,'human:male');r.setOutfit(dressed());await Promise.resolve();
+  assert.ok(r.active.get('chest').error,name);assert.ok(b.patch.visible && b.hand.visible && b.root.visible);
+  assert.equal(b.hidden.visible,false);r.clear();
+ }
+});
+test('coverage union restores original visibility through toggles, swaps, failures and cached bodies',async()=>{
+ const b=regions(),other=regions();
+ const index=regionIndex(regionEntry,{...regionEntry,slot:'shirt',covers:['Patch']},
+  {...regionEntry,item:{...ref,itemId:43},url:'fail.glb'});
+ const r=new EquipmentRenderer({index,load:async asset=>{
+  if(asset.url.endsWith('fail.glb'))throw Error('offline');
+  return new THREE.Mesh();
+ },dispose:()=>{}});
+ const both=dressed();both.items.shirt=ref;
+ r.setCharacter(b.root,'human:male');r.setOutfit(both);
+ assert.equal(b.patch.visible,true);await Promise.resolve();
+ assert.equal(b.patch.visible,false);assert.equal(b.control.visible,true);
+ r.setOutfit(setSlotVisibility(both,'chest',false));assert.equal(b.patch.visible,false);
+ r.setSuppressed(true);assert.equal(b.patch.visible,true);assert.equal(b.hidden.visible,false);
+ r.setSuppressed(false);assert.equal(b.patch.visible,false);
+ r.setCharacter(other.root,'human:male');assert.equal(b.patch.visible,true);
+ await Promise.resolve();assert.equal(other.patch.visible,false);
+ r.setCharacter(b.root,'human:male');await Promise.resolve();
+ assert.equal(other.patch.visible,true);assert.equal(b.patch.visible,false);
+ const broken=dressed();broken.items.chest={...ref,itemId:43};
+ r.setOutfit(broken);await Promise.resolve();
+ assert.equal(b.patch.visible,true);assert.equal(b.hidden.visible,false);
+ r.setOutfit(dressed());await Promise.resolve();assert.equal(b.patch.visible,false);
+ r.setIndex(regionIndex({...regionEntry,poses:{default:{node:'missing'}}}));
+ await Promise.resolve();assert.equal(b.patch.visible,true);
+ r.clear();assert.equal(b.hidden.visible,false);
+});
+test('stale loads and empty gear cannot mask body meshes',async()=>{
+ let resolve,disposed=0;
+ const r=new EquipmentRenderer({index:regionIndex(regionEntry),load:()=>new Promise(done=>{resolve=done}),dispose:()=>disposed++});
+ const a=regions(),b=regions();
+ r.setCharacter(a.root,'human:male');r.setOutfit(dressed());const late=resolve;
+ r.setCharacter(b.root,'human:male');late(new THREE.Mesh());resolve(new THREE.Group());
+ await Promise.resolve();assert.equal(disposed,1);assert.ok(a.patch.visible && b.patch.visible);
+ r.clear();
+});
+test('raw GLB zero weights fail before GLTFLoader can normalize them',async()=>{
+ const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
+ const {garmentGuard}=await import('../src/equipment-renderer.js');
+ const bin=Buffer.alloc(160);
+ bin.writeFloatLE(1,12);bin.writeFloatLE(1,28);
+ for(const offset of [64,80])bin.writeFloatLE(1,offset);
+ for(let i=0;i<4;i++)bin.writeFloatLE(1,96+20*i);
+ const gltf={asset:{version:'2.0'},scene:0,scenes:[{nodes:[0,1]}],nodes:[{mesh:0,skin:0},{name:'joint'}],
+  skins:[{joints:[1],inverseBindMatrices:3}],meshes:[{primitives:[{attributes:{POSITION:0,JOINTS_0:1,WEIGHTS_0:2}}]}],
+  buffers:[{byteLength:bin.length}],bufferViews:[[0,36],[36,12],[48,48],[96,64]].map(([byteOffset,byteLength])=>({buffer:0,byteOffset,byteLength})),
+  accessors:['VEC3','VEC4','VEC4','MAT4'].map((type,i)=>({bufferView:i,type,count:i===3?1:3,componentType:i===1?5121:5126,
+   ...(i===0?{min:[0,0,0],max:[1,1,0]}:{})}))};
+ const json=JSON.stringify(gltf),data=Buffer.from(json.padEnd(Math.ceil(json.length/4)*4));
+ const words=(...values)=>Buffer.from(new Uint32Array(values).buffer);
+ const bytes=()=>Uint8Array.from(Buffer.concat([words(0x46546c67,2,28+data.length+bin.length,data.length,0x4e4f534a),
+  data,words(bin.length,0x004e4942),bin])).buffer;
+ const repaired=await new GLTFLoader().parseAsync(bytes(),'');
+ assert.equal(repaired.scene.children[0].geometry.attributes.skinWeight.getX(0),1);
+ const loader=new GLTFLoader().register(garmentGuard);
+ await assert.rejects(loader.parseAsync(bytes(),''),/Invalid skin weights/);
+ bin.writeFloatLE(1,48);await loader.parseAsync(bytes(),'');
+});

@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const {promisify} = require('node:util');
 const { _android } = require('playwright');
-const {verifyOfflineAppearance,verifyHostedSavedLook,readWebGlFrame} = require('./appearance-offline.cjs');
+const {torsoBody,verifyOfflineAppearance,verifyHostedSavedLook,readWebGlFrame} = require('./appearance-offline.cjs');
 const {appId} = require('../capacitor.config.json');
 
 const runProcess = promisify(execFile);
@@ -199,6 +199,12 @@ async function run(apk) {
       ...hosted,assetsDir,launchApp,afterProviderStop,exerciseRepair:true,
     });
     printResult('synthetic-asymmetric-three-slot',paired);
+    await cleanProviders();
+    assert.equal(await adb('shell','pm','clear',appId),'Success');
+    const fitted=await verifyHostedSavedLook(dressedRace,torsoBody(dressedRace.bodies[0]),{
+      ...hosted,assetsDir,launchApp,afterProviderStop,exerciseRepair:true,garment:true,
+    });
+    printResult('synthetic-skinned-four-slot',fitted);
   } catch (error) {
     const logs = await adb('logcat','-d','-t','300','AndroidRuntime:E','chromium:E','DEBUG:E','libc:F','*:S').catch(()=>null);
     if (logs) console.error(logs);

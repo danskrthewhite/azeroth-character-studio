@@ -40,8 +40,17 @@ export function parseEquipmentAssets(data,base){
   if(url.username||url.password||!(url.protocol==='https:'||url.protocol==='http:'&&url.origin===origin.origin
     ||url.protocol==='file:'&&origin.protocol==='file:'))throw Error('Invalid equipment URL');
   if(entry.sha256!=null&&(typeof entry.sha256!=='string'||!/^[a-f0-9]{64}$/i.test(entry.sha256)))throw Error('Invalid equipment digest');
+  const asset={url:url.href,sha256:entry.sha256};
+  if('covers' in entry){
+   const names=entry.covers;
+   if(WEAPON_SLOTS.includes(entry.slot) || 'compatibleBodies' in entry || entry.body!==entry.body.trim() ||
+      !Array.isArray(names) || !names.length || new Set(names).size!==names.length ||
+      Array.from(names).some(name=>typeof name!=='string'||!name||name!==name.trim()))
+    throw Error('Invalid body mesh coverage');
+   asset.covers=[...names];
+  }
   if('binding' in entry){
-   index.set(id,{url:url.href,sha256:entry.sha256,binding:parseBinding(entry)});
+   index.set(id,{...asset,binding:parseBinding(entry)});
    continue;
   }
   const poses={};
@@ -59,7 +68,7 @@ export function parseEquipmentAssets(data,base){
    }
   }
   if(!Object.keys(poses).length)throw Error('Missing attachment poses');
-  const asset={url:url.href,sha256:entry.sha256,poses};
+  asset.poses=poses;
   index.set(id,asset);
   const recipients=entry.compatibleBodies === undefined ? [] : entry.compatibleBodies;
   if(!Array.isArray(recipients) || recipients.some(body=>typeof body!=='string' || !body ||

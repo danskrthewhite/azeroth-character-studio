@@ -33,7 +33,7 @@ function model(name,color,attachment=false,animated=false, shape=null) {
     clip.channels.push({sampler,target:{node,path:'translation'}});
    }
   }
-  if(name.startsWith('torso-')){
+  if(name.startsWith('torso-') || name.startsWith('covered-')){
    const cloth=attachment;
    const lower=json.nodes.length,upper=lower+1;
    json.nodes.push({name:cloth?'ClothBase':'TorsoBase',children:[upper]},
@@ -56,6 +56,16 @@ function model(name,color,attachment=false,animated=false, shape=null) {
     const clip=json.animations[0];
     clip.samplers[0].output=accessor([0,0,0,1,0,0,Math.sin(.55),Math.cos(.55)],'VEC4',2);
     clip.channels[0].target={node:upper,path:'rotation'};
+   }
+  }
+  if(name.startsWith('covered-')){
+   // Separate, forward-facing body regions in front of the garment.
+   for(const [region,x,y,color] of [['TorsoPatch',-.045,-.21,[1,.07,0]],['Control',.26,-.53,[0,1,.25]]]){
+    const material=json.materials.push({doubleSided:true,emissiveFactor:color,
+     pbrMetallicRoughness:{baseColorFactor:[0,0,0,1],metallicFactor:0,roughnessFactor:1}})-1;
+    const mesh=json.meshes.push({primitives:[{attributes:{POSITION:0},material}]})-1;
+    const node=json.nodes.push({mesh,name:region,translation:[x,y,.18],scale:[.088,.088,1]})-1;
+    json.scenes[0].nodes.push(node);
    }
   }
   json.buffers[0].byteLength = binary.length;
@@ -157,6 +167,8 @@ if(process.env.ACS_ITEM_FIXTURE==='1'){
 
 
 if (lookFixture) {
+ model('covered-red.glb',[1,0,0,1],false,true);
+ model('covered-blue.glb',[0,0,1,1],false,true);
  model('torso-red.glb',[1,0,0,1],false,true);
  model('torso-blue.glb',[0,0,1,1],false,true);
  model('torso-cloth.glb',[0,0,0,1],true,true,[-.27,-.32,.08,.27,-.32,.08,0,.39,.08]);
