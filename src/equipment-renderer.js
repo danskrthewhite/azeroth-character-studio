@@ -1,6 +1,77 @@
 import {EQUIPMENT_SLOTS,WEAPON_SLOTS,normalizeWeaponPositions} from './equipment.js';
 import {equipmentKey,resolveEquipmentAsset} from './equipment-assets.js';
-import {Group} from 'three';
+import {Group,Matrix4} from 'three';
+
+function validateWeights(weights,indices,count,joints){
+ if(!count || [weights,indices].some(a=>a?.itemSize!==4 || a.count!==count))
+  throw Error('Invalid skin attributes');
+ for(let i=0;i<count;i++){
+  let sum=0;
+  for(let k=0;k<4;k++){
+   const w=weights.getComponent(i,k),j=indices.getComponent(i,k);
+   if(!Number.isFinite(w)||w<0||!Number.isInteger(j)||j<0||j>=joints)
+    throw Error('Invalid skin influence');
+   sum+=w;
+  }
+  if(Math.abs(sum-1)>1e-4)throw Error('Invalid skin weights');
+ }
+}
+
+// GLTFLoader normalizes even zero-sum rows. Check the original accessors first.
+export function garmentGuard(parser){
+ return {name:'acs-garment',async beforeRoot(){
+  const {meshes,skins}=parser.json;
+  const primitive=meshes?.[0]?.primitives[0];
+  const a=primitive?.attributes;
+  if(meshes?.length!==1 || meshes[0].primitives.length!==1 || skins?.length!==1 ||
+     !a || a.WEIGHTS_0==null || a.JOINTS_0==null || a.WEIGHTS_1!=null || a.JOINTS_1!=null ||
+     skins[0].inverseBindMatrices==null)throw Error('Expected one four-influence skin');
+  const get=id=>parser.getDependency('accessor',id);
+  const [weights,indices,positions,inverses]=await Promise.all(
+   [a.WEIGHTS_0,a.JOINTS_0,a.POSITION,skins[0].inverseBindMatrices].map(get));
+  if(inverses.count!==skins[0].joints.length)throw Error('Missing inverse binds');
+  validateWeights(weights,indices,positions.count,inverses.count);
+ }};
+}
+
+const authored=node=>node.userData.name??node.name;
+const identity=new Matrix4();
+function sameMatrix(a,b){
+ return a?.elements.every((v,i)=>Math.abs(v-b.elements[i])<=1e-5);
+}
+
+function bindGarment(source,binding,bodySkins){
+ const meshes=[],names=new Map();
+ source.updateMatrixWorld(true);
+ source.traverse(node=>{
+  if(node.isMesh||node.isLine||node.isPoints)meshes.push(node);
+  if(node.isBone)names.set(authored(node),names.has(authored(node))?null:node);
+ });
+ const [mesh]=meshes;
+ if(meshes.length!==1 || !mesh.isSkinnedMesh || !sameMatrix(mesh.matrixWorld,identity) ||
+    !sameMatrix(mesh.bindMatrix,identity))throw Error('Expected one model-space garment');
+ const skin=mesh.skeleton;
+ const mapping=new Map(binding.joints.map(({joint,bone})=>[joint,bone]));
+ if(!skin || skin.bones.length!==mapping.size || new Set(skin.bones).size!==mapping.size ||
+    skin.boneInverses.length!==mapping.size)throw Error('Incomplete skin');
+ const {position,skinWeight,skinIndex}=mesh.geometry.attributes;
+ validateWeights(skinWeight,skinIndex,position?.count,mapping.size);
+ const targets=skin.bones.map((joint,i)=>{
+  const name=authored(joint),target=bodySkins.get(mapping.get(name));
+  if(names.get(name)!==joint || !target)throw Error('Missing or ambiguous garment joint: '+name);
+  const inverse=skin.boneInverses[i];
+  if(!sameMatrix(inverse,target.inverse) || !sameMatrix(joint.matrixWorld.clone().multiply(inverse),identity))
+   throw Error('Incompatible rest transform: '+name);
+  return target.bone;
+ });
+ // The garment keeps its own palette, inverse binds and disposable bone texture.
+ // Never call pose(), calculateInverses() or bind() against the animated body.
+ skin.bones=targets;
+ mesh.frustumCulled=false;
+ return mesh;
+}
+
+
 
 // Keep the complete source detached for disposal, including unselected geometry.
 // Mount wrappers receive provider offsets; the selected nodes retain local TRS.
@@ -30,7 +101,7 @@ export class EquipmentRenderer{
  constructor({index,load,dispose,onStatus=()=>{}}){Object.assign(this,{index,load,dispose,onStatus});this.active=new Map();this.root=null;this.body=null;this.outfit=null;this.suppressed=false;this.nodes=new Map();}
  clear(){
   for(const slot of [...this.active.keys()])this.remove(slot);
-  this.root=null;this.nodes.clear();
+  this.root=null;this.nodes.clear();this.bodySkins=new Map();
  }
  remove(slot){
   const record=this.active.get(slot);if(!record)return;
@@ -39,7 +110,26 @@ export class EquipmentRenderer{
   record.object?.removeFromParent();
   if(record.source)this.dispose(record.source);
  }
- setCharacter(root,body){this.clear();this.root=root;this.body=body;root?.traverse(node=>{const list=this.nodes.get(node.name)??[];list.push(node);this.nodes.set(node.name,list);});this.apply();}
+ setCharacter(root,body){
+  this.clear();this.root=root;this.body=body;
+  const unique=new Map();
+  root?.traverse(node=>{
+   const list=this.nodes.get(node.name)??[];list.push(node);this.nodes.set(node.name,list);
+   if(node.isBone)unique.set(authored(node),unique.has(authored(node))?null:node);
+  });
+  // Inverse binds, unlike live matrices, are stable across seeks and cached looks.
+  root?.traverse(mesh=>{
+   if(!mesh.isSkinnedMesh || !sameMatrix(mesh.bindMatrix,identity))return;
+   mesh.skeleton.bones.forEach((bone,i)=>{
+    const name=authored(bone),inverse=mesh.skeleton.boneInverses[i];
+    if(unique.get(name)!==bone)return;
+    const prev=this.bodySkins.get(name);
+    this.bodySkins.set(name,!inverse || prev===null || (prev&&!sameMatrix(prev.inverse,inverse))
+     ? null : {bone,inverse});
+   });
+  });
+  this.apply();
+ }
  setIndex(index){
   this.index=index;
   for(const slot of this.active.keys())this.remove(slot);
@@ -71,18 +161,30 @@ export class EquipmentRenderer{
    const object=await this.load(record.asset,record.controller.signal);
    if(this.active.get(slot)!==record){this.dispose(object);return;}
    record.source=object;
-   const pair=record.asset.poses.default;
-   if(pair?.[0]?.part)[record.object,record.twin]=rigidParts(object,pair);
-   else record.object=object;
+   if(record.asset.binding){
+    const mesh=bindGarment(object,record.asset.binding,this.bodySkins);
+    // Keep the source hierarchy detached; a leaf clone shares garment resources only.
+    record.object=mesh.clone(false);
+    record.object.position.set(0,0,0);
+    record.object.quaternion.identity();
+    record.object.scale.setScalar(1);
+    this.root.add(record.object);
+   }else{
+    const pair=record.asset.poses.default;
+    if(pair?.[0]?.part)[record.object,record.twin]=rigidParts(object,pair);
+    else record.object=object;
+   }
    this.place(record);
   }catch(error){
    if(this.active.get(slot)!==record)return;
+   if(record.source&&!record.object){this.dispose(record.source);record.source=null;}
    record.error=error.message;
   }
   this.report();
  }
  place(record){
   if(!record.object)return;
+  if(record.asset.binding){record.object.visible=!record.hidden;return;}
   const transform=record.asset.poses[record.pose];
   const mounts=Array.isArray(transform)?transform:[transform];
   const parents=mounts.map(t=>t && this.nodes.get(t.node));

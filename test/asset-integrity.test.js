@@ -56,7 +56,7 @@ test('offline install deduplicates, survives interrupted and quota-limited revis
    const sha256 = Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex');
    return { id, name: id, url: 'https://content.example/' + id, sha256, bytes };
  };
- const [a,b,c,pad] = await Promise.all(['a','b','c','pad'].map((id, i) => makeAsset(id,i)));
+ const [a,b,c,pad,cloth] = await Promise.all(['a','b','c','pad','cloth'].map((id, i) => makeAsset(id,i)));
  const body = (id, appearances) => ({ id, name:id, customization:null, appearances:appearances.map(({bytes,...item})=>item) });
  const [race] = parseManifest({version:1,races:[{id:'test:race',name:'Race',source:'test',
    bodies:[body('first',[a,{...a,id:'same',url:a.url+'-duplicate'}]),body('next',[b,c])],
@@ -79,7 +79,7 @@ test('offline install deduplicates, survives interrupted and quota-limited revis
  const downloads = [];
  const fetcher = async url => {
    downloads.push(url);
-   return new Response([a,b,c,pad].find(asset=>asset.url===url).bytes);
+   return new Response([a,b,c,pad,cloth].find(asset=>asset.url===url).bytes);
  };
  const options = {cacheStorage,fetcher,base};
  assert.equal((await installOfflineCharacter(race,first,options)).modelBytes,24);
@@ -196,6 +196,21 @@ test('offline install deduplicates, survives interrupted and quota-limited revis
  assert.deepEqual(complete.slots.map(s=>s.status),['stored','stored','stored']);
  assert.equal(downloads.filter(url=>url===pad.url).length,1);
  assert.ok(stores.get('acs-models-v2').has(assetCacheKey(pad.url,pad.sha256)));
+ const binding={space:'model',joints:[{joint:'cloth',bone:'spine'}]};
+ const chest={body:key,slot:'chest',url:cloth.url,sha256:cloth.sha256,item,binding};
+ const dressed={...paired,outfit:{...paired.outfit,items:{...paired.outfit.items,chest:item}}};
+ const upgraded=equipmentForOutfit(key,dressed.outfit,parse([chest]),complete.index,{repair:true});
+ await installOfflineCharacter(race,next,{...options,look:dressed,equipmentIndex:upgraded});
+ const readChest=async()=>snapshotEquipment((await readOfflineCharacter(options)).look.index,key,dressed.outfit)
+  .entries.filter(e=>e.slot==='chest');
+ assert.deepEqual(await readChest(),[chest]);
+ assert.throws(()=>parse([{...chest,poses:pair.poses}]));
+ const keep=equipmentForOutfit(key,dressed.outfit,parse([{...chest,binding:{space:'model',joints:[{joint:'x',bone:'y'}]}}]),upgraded,{repair:true});
+ assert.deepEqual(snapshotEquipment(keep,key,dressed.outfit).entries.find(e=>e.slot==='chest'),chest);
+ failPut=k=>k.endsWith('/offline-character');
+ await assert.rejects(installOfflineCharacter(race,next,{...options,look:dressed,equipmentIndex:keep}),{name:'QuotaExceededError'});
+ assert.deepEqual(await readChest(),[chest]);
+ assert.equal(downloads.filter(url=>url===cloth.url).length,1);
 });
 
 test('decoded look ownership transfers once and releases replaced or over-budget scenes', async () => {

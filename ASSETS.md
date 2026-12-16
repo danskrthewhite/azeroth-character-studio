@@ -121,6 +121,28 @@ nested, ambiguous or skinned parts fail the entire slot. Omit both selectors
 to repeat the whole rigid GLB. Use separate compatible catalogs for older
 readers that do not understand selectors or pairs.
 
+### Exact-body skinned garment (v1)
+
+For a non-weapon entry with an exact body, item, URL and required SHA-256,
+replace `poses` with this binding. Omit `compatibleBodies` entirely. Example
+fragment (original synthetic names):
+
+```json
+{"binding":{"space":"model","joints":[
+  {"joint":"ClothBase","bone":"TorsoBase"},
+  {"joint":"ClothTop","bone":"TorsoTop"}
+]}}
+```
+
+Supply one skinned mesh in shared model space (identity bind and mesh transform).
+List every garment joint once and map to distinct, uniquely named character
+bones, case sensitive. Use matching inverse binds in the body skin and garment,
+not offsets derived from a live pose. Author four valid indices and finite,
+nonnegative weights summing to one per vertex. No retargeting or rigid fallback.
+Catalog mapping is not proof of fit: coverage and rest agreement are checked
+on load. The installed look keeps this binding and one digest. Serve rigid-only
+catalogs to older readers.
+
 ## Equipment acquisition
 
 A v1 item catalog can include an optional `acquisition` array on each

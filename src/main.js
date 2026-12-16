@@ -15,7 +15,7 @@ import { readPresets, savePreset } from './character-presets.js';
 import { initOutfitLibrary } from './outfit-library.js';
 import { characterCatalogUrl, fetchModel, installOfflineCharacter, loadCharacterCatalog, matchesOfflineCharacter, parseManifest, readOfflineCharacter } from './assets.js';
 import { BACKDROPS, makeBackdrop } from './studio-background.js';
-import {EquipmentRenderer} from './equipment-renderer.js';
+import {EquipmentRenderer,garmentGuard} from './equipment-renderer.js';
 import {itemSources,loadEquipmentCatalog} from './item-provider.js';
 import {parseEquipmentAssets,snapshotEquipment,equipmentForOutfit} from './equipment-assets.js';
 import equipmentManifest from '../public/assets/equipment-assets.json';
@@ -33,6 +33,7 @@ let installingCharacter = false;
 let catalogProvider = '';
 const view = createScene($('stage'));
 const loader = new GLTFLoader();
+const garmentLoader = new GLTFLoader().register(garmentGuard);
 // The profiling candidate keeps one parser with the displayed model and
 // decodes only the default clip eagerly. The standard loader remains available.
 let deferredAnimationLoader;
@@ -95,7 +96,8 @@ const equipment = new EquipmentRenderer({
    options.cacheStorage = null;
    options.fetcher = (url, init) => fetch(url,{...init,cache:'no-cache'});
   }
-  return (await loader.parseAsync(await fetchModel(asset.url,options),'')).scene;
+  const reader=asset.binding?garmentLoader:loader;
+  return (await reader.parseAsync(await fetchModel(asset.url,options),'')).scene;
  },
  dispose:disposeModel,
  onStatus:({requested,ready,errors,available,visible,visibleReady})=>{

@@ -86,3 +86,20 @@ test('mapping intersects acquisition on one exact appearance before paging',asyn
  assert.equal(queryItems(catalog,{...filters,mappedOnly:false}).total,3);
  assert.equal(catalog.items[0].appearances.length,2);
 });
+
+test('skinned catalog filtering requires exact body and rejects malformed refresh',async()=>{
+ const {parseEquipmentAssets}=await import('../src/equipment-assets.js');
+ const catalog=parseItemCatalog({version:1,source:'fixture',items:[{...item,slots:['chest']}]});
+ const pair={joint:'j',bone:'b'};
+ const entry={body:'a',slot:'chest',url:'cloth.glb',sha256:'a'.repeat(64),
+  item:itemReference(catalog,catalog.items[0],catalog.items[0].appearances[0]),binding:{space:'model',joints:[pair]}};
+ const parse=patch=>parseEquipmentAssets({version:1,entries:[{...entry,...patch}]},'https://example.test/');
+ const filters={index:parse({}),slot:'chest',mappedOnly:true};
+ for(const patch of [{poses:{}},{slot:'mainHand'},{compatibleBodies:['b']},{sha256:null},{binding:null},
+  {binding:{space:'world',joints:[pair]}},...[[],[null],[{joint:'j'}],[{bone:'b'}],[pair,{...pair,bone:'c'}],
+   [pair,{...pair,joint:'k'}]].map(joints=>({binding:{space:'model',joints}}))]){
+  assert.throws(()=>{filters.index=parse(patch)});
+ }
+ assert.equal(queryItems(catalog,{...filters,body:'a'}).total,1);
+ assert.equal(queryItems(catalog,{...filters,body:'b'}).total,0);
+});

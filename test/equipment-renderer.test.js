@@ -306,3 +306,95 @@ test('late asymmetric load releases the entire source after replacement',async()
  resolve(source);await Promise.resolve();r.clear();
  assert.deepEqual(released,[source]);assert.equal(hand.children.length+back.children.length,0);
 });
+
+const clothEntry={item:ref,body:'human:male',slot:'chest',url:'cloth.glb',sha256:'c'.repeat(64),
+ binding:{space:'model',joints:[{joint:'upper',bone:'spine'},{joint:'lower',bone:'hip'}]}};
+const clothIndex=parseEquipmentAssets({version:1,entries:[clothEntry,{...clothEntry,item:{...ref,itemId:43}}]},base);
+function torso(garment=false){
+ const {root,hand}=model();
+ const lower=new THREE.Bone(),upper=new THREE.Bone();
+ lower.name=garment?'lower':'hip';upper.name=garment?'upper':'spine';
+ upper.position.y=1;lower.add(upper);root.add(lower);root.updateMatrixWorld(true);
+ const geometry=new THREE.BufferGeometry();
+ geometry.setAttribute('position',new THREE.Float32BufferAttribute([0,0,0,0,2,0,0,1.5,0],3));
+ geometry.setAttribute('skinIndex',new THREE.Uint16BufferAttribute([0,0,0,0,1,0,0,0,0,1,0,0],4));
+ geometry.setAttribute('skinWeight',new THREE.Float32BufferAttribute([1,0,0,0,1,0,0,0,.5,.5,0,0],4));
+ const mesh=new THREE.SkinnedMesh(geometry,new THREE.MeshBasicMaterial());
+ const skin=new THREE.Skeleton([lower,upper]);
+ mesh.bind(skin,new THREE.Matrix4());root.add(mesh);
+ return {root,hand,mesh,skin,lower,upper};
+}
+function dressed(){
+ const outfit=emptyOutfit();outfit.items.chest=ref;return outfit;
+}
+test('garment retains inverse binds and follows live bends, frozen seek, visibility and swaps',async()=>{
+ const body=torso(),cloth=torso(true),next=torso(true);
+ const inverses=cloth.skin.boneInverses.map(m=>m.clone());
+ const queue=[cloth,next];
+ const r=new EquipmentRenderer({index:clothIndex,load:async()=>queue.shift().root,dispose:()=>{}});
+ body.upper.rotation.z=Math.PI/2;
+ r.setCharacter(body.root,'human:male');r.setOutfit(dressed());await Promise.resolve();
+ assert.equal(body.upper.rotation.z,Math.PI/2);
+ const check=(angle,top,blend)=>{
+  body.upper.rotation.z=angle;body.root.updateMatrixWorld(true);
+  const object=r.active.get('chest').object;
+  for(const [i,expected] of [[0,[0,0,0]],[1,top],[2,blend]])
+   assert.ok(object.getVertexPosition(i,new THREE.Vector3()).distanceTo(new THREE.Vector3(...expected))<1e-6);
+ };
+ check(Math.PI/2,[-1,1,0],[-.25,1.25,0]);
+ check(0,[0,2,0],[0,1.5,0]);
+ check(-Math.PI/2,[1,1,0],[.25,1.25,0]);
+ const mesh=r.active.get('chest').object;
+ r.setOutfit(setSlotVisibility(dressed(),'chest',false));assert.equal(mesh.visible,false);
+ r.setOutfit(dressed());assert.equal(mesh.visible,true);
+ check(-Math.PI/2,[1,1,0],[.25,1.25,0]);
+ assert.deepEqual(cloth.skin.boneInverses,inverses);
+ const swap=dressed();swap.items.chest={...ref,itemId:43};
+ r.setOutfit(swap);await Promise.resolve();assert.equal(mesh.parent,null);
+ check(Math.PI/2,[-1,1,0],[-.25,1.25,0]);
+ r.clear();
+});
+test('bad bindings fail just the garment and never change body pose or rigid gear',async()=>{
+ for(const corrupt of [
+  c=>c.upper.name='wrong',c=>c.upper.name='lower',c=>c.upper.position.y=2,
+  c=>c.skin.boneInverses.pop(),c=>c.mesh.geometry.attributes.skinWeight.setX(0,0),
+  c=>c.mesh.geometry.attributes.skinWeight.setX(0,NaN),c=>c.mesh.geometry.attributes.skinIndex.setX(0,2),
+  c=>c.root.add(new THREE.Mesh()),(c,b)=>b.skin.boneInverses[1].identity(),
+  (c,b)=>b.root.add(b.upper.clone()),(c,b)=>b.upper.name='other',
+ ]){
+  const c=torso(true),b=torso();corrupt(c,b);b.upper.rotation.z=.4;
+  let released=0;
+  const r=new EquipmentRenderer({index:new Map([...index,...clothIndex]),
+   load:async a=>a.binding?c.root:new THREE.Group(),dispose:o=>{if(o===c.root)released++}});
+  const outfit=dressed();outfit.items.mainHand=ref;
+  r.setCharacter(b.root,'human:male');r.setOutfit(setIndividualWeaponPosition(outfit,'mainHand','drawn'));
+  await Promise.resolve();
+  assert.ok(r.active.get('chest').error);assert.equal(r.active.get('chest').object,null);
+  assert.equal(b.hand.children.length,1);assert.equal(b.upper.rotation.z,.4);
+  r.clear();assert.equal(released,1);
+ }
+});
+test('100 garment cycles and late body replacement dispose garment resources only',async()=>{
+ const {disposeModel}=await import('../src/scene.js');
+ const b=torso(),next=torso(),counts=[0,0,0,0];
+ function watch({mesh,skin},body=false){
+  mesh.material.map=new THREE.Texture();
+  [mesh.geometry,mesh.material,mesh.material.map,skin].forEach((resource,i)=>{
+   resource.dispose=()=>{assert.equal(body,false);counts[i]++};
+  });
+ }
+ watch(b,true);watch(next,true);
+ let resolve;
+ const r=new EquipmentRenderer({index:clothIndex,load:()=>new Promise(done=>{resolve=done}),dispose:disposeModel});
+ r.setOutfit(dressed());
+ for(let i=0;i<101;i++){
+  const c=torso(true);watch(c);r.setCharacter(b.root,'human:male');
+  const finish=resolve;
+  if(i===100)r.setCharacter(next.root,'human:male');
+  finish(c.root);await Promise.resolve();
+  if(i<100)assert.equal(r.active.get('chest').object.skeleton.bones[1],b.upper);
+  r.clear();assert.equal(b.root.children.length,4);assert.equal(next.root.children.length,4);
+  assert.equal(b.upper.parent,b.lower);
+ }
+ assert.deepEqual(counts,[101,101,101,101]);
+});

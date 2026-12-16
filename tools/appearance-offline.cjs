@@ -611,12 +611,47 @@ function verifyPadPixels({pixels}) {
   return counts;
 }
 
-async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/assets',exerciseRepair=false,launchApp,afterProviderStop,viewport={width:1200,height:800}}) {
+// The white garment has a pinned lower edge and a blended apex. A rigid
+// in-plane transform cannot shrink its area while leaving that edge fixed.
+function garmentMask({pixels}){
+  const side=Math.sqrt(pixels.length/4);
+  let count=0,bottom=0,top=side,left=side,right=0;
+  for(let i=0;i<pixels.length;i+=4){
+    if(Math.min(pixels[i],pixels[i+1],pixels[i+2])<225)continue;
+    const x=i/4%side,y=Math.floor(i/4/side);
+    if(y>bottom){bottom=y;left=side;right=0;}
+    left=Math.min(left,x);right=Math.max(right,x);
+    top=Math.min(top,y);count++;
+  }
+  return {count,bottom,top,left,right};
+}
+async function bendGarment(page,capture){
+  const style=await page.addStyleTag({content:'.gear-column,#gear-weapons,#status,#stage .view-tools{opacity:0!important}'});
+  const seek=t=>page.locator('#time').evaluate((input,t)=>{
+    input.value=String(t);input.dispatchEvent(new Event('input',{bubbles:true}));
+  },t);
+  const original=await capture();
+  const measure=async t=>{
+    await seek(t);
+    return garmentMask(await decodePhotoPixels(page,await capture(),256));
+  };
+  const rest=await measure(0),bend=await measure(1.6);
+  assert.ok(bend.count>100 && bend.count<rest.count*.85 && bend.top>rest.top+5 &&
+    ['left','right','bottom'].every(k=>Math.abs(rest[k]-bend[k])<=2),JSON.stringify({rest,bend}));
+  await seek(.8);
+  assert.ok(original.equals(await capture()),'Garment seek reset changed frame');
+  await style.evaluate(el=>el.remove());
+  return {rest,bend};
+}
+
+async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/assets',exerciseRepair=false,garment=false,launchApp,afterProviderStop,viewport={width:1200,height:800}}) {
   const temp=await fs.mkdtemp(path.join(os.tmpdir(),'acs-gear-'));
   let provider;
   const onlineRequests=[];
   const label='Hosted offline look';
-  const outfitName='Synthetic paired set';
+  const outfitName=garment?'Synthetic fitted set':'Synthetic paired set';
+  const incomplete=garment?'3 / 4':'2 / 3';
+  const complete=garment?'4 / 4':exerciseRepair?'3 / 3':'1 / 1';
   const slotEye=(page,slot)=>page.locator('.gear-eye[data-slot="'+slot+'"]').evaluate(button=>button.click());
   const placement=(page,slot)=>page.locator('select[data-weapon-slot="'+slot+'"]');
   const switchPose=async (page,slot,value)=>{
@@ -630,7 +665,7 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
   const variations=new Map();
   async function checkSlots(page,capture,offline) {
     const baseline=await capture();
-    for(const slot of ['shoulders','offHand','mainHand']){
+    for(const slot of [...(garment?['chest']:[]),'shoulders','offHand','mainHand']){
       const change=async (pose,action,reset)=>{
         await action();
         const frame=await capture();
@@ -643,11 +678,12 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
       };
       const toggle=()=>slotEye(page,slot);
       await change('hidden',toggle,toggle);
-      if(slot!=='shoulders')await change('drawn',()=>switchPose(page,slot,'drawn'),()=>switchPose(page,slot,'sheathed'));
+      if(slot==='mainHand'||slot==='offHand')await change('drawn',()=>switchPose(page,slot,'drawn'),()=>switchPose(page,slot,'sheathed'));
     }
   }
-  const equipped=page=>page.waitForFunction(label=>document.querySelector('#equipment-render-status').textContent.startsWith(label),
-    exerciseRepair?'3 / 3 equipment assets ready':'1 / 1 equipment assets ready',{timeout:120000});
+  const waitGear=(page,count)=>page.waitForFunction(label=>document.querySelector('#equipment-render-status').textContent.startsWith(label),
+    count+' equipment assets ready',{timeout:120000});
+  const equipped=page=>waitGear(page,complete);
   const visibility=page=>page.locator('.gear-eye[data-slot="mainHand"]');
   const toggle=page=>visibility(page).evaluate(button=>button.click());
   const hideOverlays=page=>page.addStyleTag({content:'#status,#stage .view-tools{visibility:hidden!important}'});
@@ -709,7 +745,7 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
       ['/weapon.glb',bytes],
     ]);
     const pads=[];
-    let live,storedPadBytes=0;
+    let live,deformation,chest,clothBytes=0,storedPadBytes=0;
     if(exerciseRepair){
       const read=async name=>fs.readFile(path.join(assetsDir,name));
       const digest=data=>createHash('sha256').update(data).digest('hex');
@@ -732,8 +768,19 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         if(!i)storedPadBytes=data.length;
       }
       items.items.push(shoulders);
+      if(garment){
+        const data=await read('torso-cloth.glb');
+        const variant={appearanceId:720,displayId:820,modifierId:0};
+        items.items.push({id:101,name:'Fixture vest',slots:['chest'],appearances:[variant]});
+        chest={body:asset.body,slot:'chest',item:{source:source.source,itemId:101,...variant},
+          url:'/cloth.glb',sha256:digest(data),binding:{space:'model',joints:[
+            {joint:'ClothBase',bone:'TorsoBase'},{joint:'ClothTop',bone:'TorsoTop'},
+          ]}};
+        resources.set(chest.url,data);
+        clothBytes=data.length;
+      }
       resources.set('/items.json',JSON.stringify(items));
-      resources.set('/catalog.json',catalog('saved-look-test',[attachment,preview,...pads]));
+      resources.set('/catalog.json',catalog('saved-look-test',[attachment,preview,...pads,...(chest?[chest]:[])]));
     }
     const cert=await fs.readFile(certFile);
     provider=https.createServer({key:await fs.readFile(keyFile),cert},(req,res)=>{
@@ -798,11 +845,17 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
             await page.locator('.gear-slot[data-label="Shoulders"]').click();
             await page.locator('.item-result button').click();
             await equipped(page);
-          }else live=await liveDressing(page,capture,equipped);
+          }else live=await liveDressing(page,capture,()=>waitGear(page,'3 / 3'));
+          if(garment){
+            await page.locator('.gear-slot[data-label="Chest"]').click();
+            await page.locator('.item-result button').click();
+            await equipped(page);
+            deformation=await bendGarment(page,capture);
+          }
           assert.deepEqual(await camera('After dressing'),before,'Live dressing changed camera');
           // The original off-hand choice is deliberately absent until repair.
           await selectWeapon('offHand');
-          const partial=()=>page.waitForFunction(()=>document.querySelector('#equipment-render-status').textContent.startsWith('2 / 3 equipment assets ready'));
+          const partial=()=>waitGear(page,incomplete);
           await partial();
           await page.locator('#outfit-name').fill(outfitName);
           await page.locator('#outfit-save').click();
@@ -831,13 +884,13 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
           const reopen=page.locator('#saved-look-restore');
           const reopenIncomplete=async()=>{
             await reopen.click();
-            await page.waitForFunction(()=>document.querySelector('#character-status').textContent==='Installed look restored offline.' &&
-              document.querySelector('#equipment-render-status').textContent.includes('2 / 3 visible gear ready offline'));
+            await page.waitForFunction(count=>document.querySelector('#character-status').textContent==='Installed look restored offline.' &&
+              document.querySelector('#equipment-render-status').textContent.includes(count+' visible gear ready offline'),incomplete);
           };
           assert.match(await page.locator('#saved-look-status').textContent(),/offHand \(unavailable\)/);
           assert.ok(await install.isDisabled(),'An unchanged look has nothing new to install before refresh');
           await reopenIncomplete();
-          resources.set('/catalog.json',catalog('saved-look-repair',[refreshedMain,offhand,...pads]));
+          resources.set('/catalog.json',catalog('saved-look-repair',[refreshedMain,offhand,...pads,...(chest?[chest]:[])]));
           await page.locator('#mode-editor').click();
           await page.locator('#equipment-catalog-load').click();
           await page.waitForFunction(()=>document.querySelector('#equipment-catalog-status').textContent.includes('saved-look-repair'));
@@ -855,7 +908,7 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
           await equipped(page);
           assert.ok(await install.isDisabled(),'The repaired look is fully stored');
         }
-        assert.match(await page.locator('#saved-look-status').textContent(),exerciseRepair?/3 \/ 3 visible/:/1 \/ 1 visible/);
+        assert.match(await page.locator('#saved-look-status').textContent(),new RegExp(complete+' visible'));
         const initialGearRequests=onlineRequests.filter(url=>url==='/weapon.glb').length;
         assert.ok(initialGearRequests>0 && onlineRequests.includes('/catalog.json') && onlineRequests.includes('/items.json'));
         if (exerciseRepair) {
@@ -868,7 +921,11 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
           assert.equal(onlineRequests.filter(url=>url===pads[0].url).length,1,'One shoulder download including repair');
           assert.deepEqual(mappings.find(m=>m.slot==='shoulders').poses.default.map(t=>[t.node,t.part]),
             [['fixture-left','LeftCap'],['fixture-right','RightCap']]);
-          assert.deepEqual(mappings.filter(m=>m.slot!=='shoulders').map(({slot,sha256,poses})=>[slot,sha256,poses.sheathed.node]),[
+          if(chest){
+            assert.equal(onlineRequests.filter(url=>url===chest.url).length,1);
+            assert.deepEqual(mappings.find(m=>m.slot==='chest').binding,chest.binding);
+          }
+          assert.deepEqual(mappings.filter(m=>m.slot!=='shoulders' && m.slot!=='chest').map(({slot,sha256,poses})=>[slot,sha256,poses.sheathed.node]),[
             ['mainHand',sha256,attachment.poses.sheathed.node],['offHand',offhand.sha256,offhand.poses.sheathed.node],
           ]);
         } else {
@@ -888,6 +945,7 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         assert.equal(expected.outfit.weaponPositions.mainHand,exerciseRepair?'sheathed':'drawn');
         if (exerciseRepair) {
           assert.equal(expected.outfit.weaponPositions.offHand,'sheathed');
+          if(chest)assert.deepEqual(expected.outfit.items.chest,chest.item);
           assert.deepEqual(expected.outfit.items.shoulders,pads[0].item);
           assert.deepEqual(expected.outfit.items.offHand,offhand.item);
         }
@@ -907,7 +965,7 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         assert.notDeepEqual(shown,hidden,'Expected visible sword pixels before restart');
         if (!launchApp) onlinePng = await downloadStudioPng(page,page.locator('#studio-shot'));
         // The single-mount package case saves the main hand hidden.
-        return bytes.byteLength+(offhandBytes?.byteLength ?? 0)+storedPadBytes;
+        return bytes.byteLength+(offhandBytes?.byteLength ?? 0)+storedPadBytes+clothBytes;
       },
       async capture(page,capture,capturePhoto=button=>downloadStudioPng(page,button)) {
         const saved=page.locator('#character-library');
@@ -937,6 +995,7 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
           assert.deepEqual(shown,await capture(),'Installed character alone must restore the full frame');
           await page.locator('#mode-editor').click();
           await slotEye(page,'shoulders');
+          if(garment)await slotEye(page,'chest');
           await switchPose(page,'offHand','drawn');
           await page.locator('#outfit-library').selectOption({label:outfitName});
           await page.locator('#outfit-load').click();
@@ -946,7 +1005,7 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         }
         await prepareStudio(page);
         if (exerciseRepair) {
-          assert.deepEqual(await capture(),shown,'All three stored slots must render after restart');
+          assert.deepEqual(await capture(),shown,'All stored slots must render after restart');
           await checkSlots(page,capture,true);
           await toggle(page);
         }
@@ -964,12 +1023,20 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         assert.deepEqual(a.size,[1920,1080]);
         assert.deepEqual(b.size,a.size);
         const sidePixels=exerciseRepair ? verifyPadPixels(b) : undefined;
+        if(garment){
+          const mask=garmentMask(b);
+          await slotEye(page,'chest');
+          const bare=garmentMask(await decodePhotoPixels(page,await capturePhoto(button,[1920,1080]),128));
+          assert.ok(mask.count>50 && bare.count===0,JSON.stringify({mask,bare}));
+          await slotEye(page,'chest');
+          Object.assign(deformation,{exportPixels:mask.count,hiddenPixels:bare.count,clothBytes});
+        }
         const weaponPixels=b.pixels.filter((value,index)=>index%4!==3 && Math.abs(value-a.pixels[index])>16).length;
         assert.ok(weaponPixels>30,'Decoded shown/hidden PNGs must contain visibly different sword pixels');
         await toggle(page);
         assert.deepEqual(await capture(),before,'Shown/hidden export changed the saved pose or camera');
         if (exerciseRepair) await toggle(page);
-        return {size:a.size,sidePixels,item:expected.outfit.items.mainHand,appearance:expected.appearanceId,
+        return {size:a.size,sidePixels,deformation,item:expected.outfit.items.mainHand,appearance:expected.appearanceId,
           choices:expected.customization,weaponPose:expected.outfit.weaponPositions.mainHand,hiddenSlots:expected.outfit.hiddenSlots,
           pose:expected.pose,cameraError,exactOnlinePng:!!onlinePng,equippedFrameMs,weaponChannelDifferences:weaponPixels,exactHidden:true,exactShown:true,
           frameMethod:Buffer.isBuffer(before)?'screenshot':'webgl-digest',

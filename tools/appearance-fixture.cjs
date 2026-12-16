@@ -33,6 +33,31 @@ function model(name,color,attachment=false,animated=false, shape=null) {
     clip.channels.push({sampler,target:{node,path:'translation'}});
    }
   }
+  if(name.startsWith('torso-')){
+   const cloth=attachment;
+   const lower=json.nodes.length,upper=lower+1;
+   json.nodes.push({name:cloth?'ClothBase':'TorsoBase',children:[upper]},
+    {name:cloth?'ClothTop':'TorsoTop',translation:[0,-.1,0]});
+   json.scenes[0].nodes.push(lower);
+   json.nodes[0].skin=0;
+   const inverse=y=>[1,0,0,0,0,1,0,0,0,0,1,0,0,y,0,1];
+   json.skins=[{joints:[lower,upper],inverseBindMatrices:accessor([...inverse(0),...inverse(.1)],'MAT4',2)}];
+   const attributes=json.meshes[0].primitives[0].attributes;
+   const indices=Buffer.from([0,1,0,0,0,1,0,0,0,1,0,0]);
+   const bufferView=json.bufferViews.push({buffer:0,byteOffset:binary.length,byteLength:indices.length,target:34962})-1;
+   binary=Buffer.concat([binary,indices]);
+   attributes.JOINTS_0=json.accessors.push({bufferView,componentType:5121,type:'VEC4',count:3})-1;
+   attributes.WEIGHTS_0=accessor([1,0,0,0,1,0,0,0,...(cloth?[.2,.8]:[0,1]),0,0],'VEC4',3);
+   if(cloth){
+    delete json.animations;
+    json.materials[0].emissiveFactor=[1,1,1];
+   }else{
+    // Bend only the upper joint; the base cannot drift with the original slide.
+    const clip=json.animations[0];
+    clip.samplers[0].output=accessor([0,0,0,1,0,0,Math.sin(.55),Math.cos(.55)],'VEC4',2);
+    clip.channels[0].target={node:upper,path:'rotation'};
+   }
+  }
   json.buffers[0].byteLength = binary.length;
   // Two pixels, red and green, emitted through a black base material.
   json.images = [{uri:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGP4z8DA8J8BAAf/Af8Bf4mnAAAAAElFTkSuQmCC'}];
@@ -132,6 +157,9 @@ if(process.env.ACS_ITEM_FIXTURE==='1'){
 
 
 if (lookFixture) {
+ model('torso-red.glb',[1,0,0,1],false,true);
+ model('torso-blue.glb',[0,0,1,1],false,true);
+ model('torso-cloth.glb',[0,0,0,1],true,true,[-.27,-.32,.08,.27,-.32,.08,0,.39,.08]);
  model('fixture-hosted-sword.glb',[0,1,0,1],true);
  model('fixture-hosted-offhand.glb',[1,1,0,1],true);
  model('fixture-live-offhand.glb',[1,.4,0,1],true);

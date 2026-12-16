@@ -10,6 +10,21 @@ function transform(t,paired=false) {
   throw Error('Invalid rigid part selector');
  return {node:t.node,...(part?{part}:{}),translation:vector(t.translation,3,[0,0,0]),rotation,scale};
 }
+function parseBinding(entry){
+ const b=entry.binding;
+ if(WEAPON_SLOTS.includes(entry.slot) || 'poses' in entry || 'compatibleBodies' in entry ||
+    !entry.sha256 || entry.body!==entry.body.trim() || b?.space!=='model' ||
+    !Array.isArray(b.joints) || !b.joints.length)throw Error('Invalid skinned binding');
+ const sources=new Set(),targets=new Set();
+ const joints=Array.from(b.joints,pair=>{
+  const {joint,bone}=pair??{};
+  if([joint,bone].some(n=>typeof n!=='string'||!n||n!==n.trim()) ||
+     sources.has(joint)||targets.has(bone))throw Error('Invalid skinned joint mapping');
+  sources.add(joint);targets.add(bone);
+  return {joint,bone};
+ });
+ return {space:'model',joints};
+}
 export function parseEquipmentAssets(data,base){
  if(data?.version!==1||!Array.isArray(data.entries))throw Error('Invalid equipment manifest');
  const index=new Map();
@@ -25,6 +40,10 @@ export function parseEquipmentAssets(data,base){
   if(url.username||url.password||!(url.protocol==='https:'||url.protocol==='http:'&&url.origin===origin.origin
     ||url.protocol==='file:'&&origin.protocol==='file:'))throw Error('Invalid equipment URL');
   if(entry.sha256!=null&&(typeof entry.sha256!=='string'||!/^[a-f0-9]{64}$/i.test(entry.sha256)))throw Error('Invalid equipment digest');
+  if('binding' in entry){
+   index.set(id,{url:url.href,sha256:entry.sha256,binding:parseBinding(entry)});
+   continue;
+  }
   const poses={};
   for(const [pose,t] of Object.entries(entry.poses??{})){
    if(![...WEAPON_POSITIONS,'default'].includes(pose)||pose==='hidden')throw Error('Invalid attachment pose');
@@ -66,7 +85,7 @@ function savedPose(outfit,slot) {
  return WEAPON_SLOTS.includes(slot) ? outfit.weaponPositions[slot] : 'default';
 }
 function supportsStoredPose(asset,pose) {
- return Boolean(asset?.sha256 && (pose === 'hidden' || asset.poses[pose]));
+ return Boolean(asset?.sha256 && (pose === 'hidden' || (asset.binding ? pose==='default' : asset.poses[pose])));
 }
 
 export function equipmentForOutfit(body,outfit,refreshed,installed,{repair=false}={}) {
