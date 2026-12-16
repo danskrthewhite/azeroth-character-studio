@@ -2,7 +2,7 @@
 
 Product acceptance follows the dressing-room flow in PROJECT.md, from live customization and gear changes through saved looks and image export.
 
-Asymmetric rigid equipment passed synthetic QA. SOL verified a deforming chest garment on an original synthetic torso in Chromium. ASTRA QA pending.
+Next priority is packaged skinned outfits and reversible hiding of covered body meshes.
 
 ## Completed features on the audited PR branch
 
@@ -16,8 +16,19 @@ Asymmetric rigid equipment passed synthetic QA. SOL verified a deforming chest g
 - [x] One rigid asset on two animated mounts, simultaneous hands, named outfit recall and offline repair in Chromium with synthetic fixtures.
 
 - [x] Asymmetric rigid pieces, exact mapped appearance filter and synthetic three-slot offline restart in Chromium, packaged Windows and emulated Android.
+- [x] Exact-body synthetic chest binding, weighted deformation and four-slot offline restoration in Chromium.
 
-## Active Sprint — one skinned chest garment
+## Active Sprint — packaged clothing and covered body regions
+
+Use original synthetic geometry in disposable checkouts. Preserve older manifests, rigid and asymmetric equipment, exact-body binding, repair and existing package tests. This scope covers separately authored mesh regions only. No guessed regions, per-race rules or claims of general clipping correction.
+
+1. [ ] **Carry the four-slot look into both apps.** Extend tools/appearance-offline.cjs, tools/desktop-offline-smoke.cjs and tools/android-offline-smoke.cjs using the torso case in tools/appearance-smoke.cjs. Keep single and rigid three-slot cases. Adapt the screenshot-only bend check for packaged frame digests using decoded images at rest and bend. Prove a frozen offline restart with both hosts stopped, independent toggles, exact frame reset, unchanged camera, decoded 1920×1080 output, visible and hidden chest pixels and zero provider/GLB attempts. Run the package commands below. Record platform timings separately.
+2. [ ] **Hide covered regions only while gear renders.** In ASSETS.md and src/equipment-assets.js document and parse optional unique named body mesh targets for exact-body armor. In src/equipment-renderer.js resolve only original body meshes before attachments. Reject missing, duplicate or unsafe targets atomically. Hide the union requested by successfully visible gear. Restore original visibility on last removal, suppression, swap, failure or body change, including cached looks. Never hide bones or entire character roots. Test two slots sharing a target, initially hidden meshes, stale loads and legacy records in test/equipment-renderer.test.js. Add a raw GLB invalid-weight test for garmentGuard to test/equipment-renderer.test.js so normalization cannot mask bad input. Verify snapshot, repair and failed reinstall in test/asset-integrity.test.js. Run `node --test test/equipment-renderer.test.js test/asset-integrity.test.js`.
+3. [ ] **Prove coverage and restoration visually.** In tools/appearance-fixture.cjs, tools/appearance-offline.cjs and tools/appearance-smoke.cjs add a deliberately protruding torso patch and an uncovered control region. At matched camera and pose, compare bare, dressed, toggled, swapped and restored pixels at rest and bend. Assert no holes after hiding or removing gear and no leakage across body switches. Verify the same coverage in an offline PNG, including repair and zero requests. Keep the unmasked fixture. Run the hosted preview below, `npm run check && npm run build` and both packaged regressions.
+
+Use .github/workflows/build.yml after packaging: `node tools/desktop-offline-smoke.cjs --executable "release/Azeroth Character Studio-win32-x64/Azeroth Character Studio.exe"` and `node tools/android-offline-smoke.cjs android/app/build/outputs/apk/debug/app-debug.apk`. Syntax-check changed tools and monitor applicable CI. Log revisions, platform evidence, retries and limits. Stop after three tasks or when blocked.
+
+## Previous sprint — one skinned chest garment
 
 Prove that a garment follows a bending torso without changing the character skeleton. Use original synthetic fixtures and a disposable checkout. Reuse the current catalog, item references, outfit controls and installer. Keep all rigid modes, manual plans and authentic regressions. No guessed bone matches, race-specific branches, new proprietary exports or general retargeting.
 
@@ -759,6 +770,16 @@ SOL synced the clean working tree to ASTRA handoff `9bce1230e2aa5491e1e4555fddf5
 - Unblock using authorized pre-exported default and alternate GLBs and verified native metadata for each requested body, with distinct Worgen/Gilnean identities, or have ASTRA approve original/synthetic fixture coverage as a separately scoped acceptance target. Use the existing pack interface to test supplied content, not recreate the game's assets. Save documentation only.
 
 ## Astra QA Verdict
+
+### 2026-12-16 — PASS for the synthetic skinned chest sprint
+
+Reviewed fb9ea46..271230e, implementation 3f5f5b9. All three acceptance criteria met within the single-mesh, exact-body, shared model-space scope. No blocking defect found.
+
+- ASTRA reran 66 tests and production build in a detached 3f5f5b9 checkout (existing Vite chunk warning). Snapshot repair retained the digest and binding across failed reinstall. Raw GLB probe accepted the original and rejected zero, negative, NaN and underweight rows before normalization. Preserve this probe as a regression.
+- Vertex tests cover rest, opposite bends and a blended point. The garment owns its palette and borrows animated bones. Disposal counts passed 100 cycles plus a stale load without releasing body resources. GPU memory was not measured.
+- **Synthetic Chromium 141**: ASTRA replay and [CI](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49681555913/job/153031942300) matched six variants, frozen Walk at 0.8 s, zero camera error, 13,784 stored bytes and zero post-restart content requests. Exact online/offline PNG at 1920×1080, 683 garment samples shown and zero hidden. ASTRA first frame 1,949 ms, restore 560 ms with another diagnostic run active. CI 258/102 ms. Individual observations only.
+- **Packaged synthetic**: [Windows and Android](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49681555907) passed earlier rigid single and three-slot cases only. **Native**: [12/12 existing regressions](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49681555943) passed. Authentic garment fit remains unverified. Confirmed 24/24 implementation jobs and [5/5 SOL handoff jobs](https://github.com/danskrthewhite/azeroth-character-studio/actions/runs/49685543003).
+- Gaps include packaged garment capture, reversible body coverage, layered textures, arbitrary clipping, multi-mesh and cross-rig fit, and physical-device performance. Keep the four pending races separate.
 
 ### 2026-12-15 — PASS for asymmetric rigid equipment, b6e0102 / handoff fb3f417
 
