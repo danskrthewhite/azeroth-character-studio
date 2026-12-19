@@ -15,9 +15,16 @@ export function fitFov(fov, sourceAspect, outputAspect) {
 }
 
 export const ASPECT_RATIOS = Object.freeze(['16:9','9:16','4:3','3:4','1:1','4:5','5:4','16:8','8:16','21:9','9:21','3:2','2:3']);
+export const PHOTO_QUALITIES = Object.freeze([1920,2560,3840,7680]);
+
 export function captureDimensions(ratio, quality) {
+  if (!PHOTO_QUALITIES.slice(0,-1).includes(quality)) throw new Error('Invalid capture format.');
+  return dimensions(ratio,quality);
+}
+
+function dimensions(ratio, quality) {
   const match = /^(\d{1,3}):(\d{1,3})$/.exec(ratio);
-  if (!match || ![1920,2560,3840].includes(quality)) throw new Error('Invalid capture format.');
+  if (!match || !PHOTO_QUALITIES.includes(quality)) throw new Error('Invalid capture format.');
   let a=Number(match[1]), b=Number(match[2]);
   if (a<1||b<1||Math.max(a,b)/Math.min(a,b)>4) throw new Error('Aspect ratio must be between 1:4 and 4:1.');
   const gcd=(x,y)=>y?gcd(y,x%y):x;
@@ -31,4 +38,27 @@ export function fitPreviewRect(width,height,aspect) {
   if (![width,height,aspect].every(v=>Number.isFinite(v)&&v>0)) throw new Error('Invalid preview dimensions.');
   const w=Math.min(width,height*aspect),h=w/aspect;
   return {width:w,height:h,left:(width-w)/2,top:(height-h)/2};
+}
+
+export function drawingLimits(gl) {
+  const [width,height] = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+  const buffer = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE);
+  return {width:Math.min(width,buffer),height:Math.min(height,buffer)};
+}
+
+const PREVIEW_PIXELS = 3840 * 2160;
+const PHOTO_PIXELS = 7680 * 4320;
+
+export function previewBufferSize(width,height,dpr,limits) {
+  const scale = Math.min(dpr,limits.width/width,limits.height/height,Math.sqrt(PREVIEW_PIXELS/(width*height)));
+  return {width:Math.max(1,Math.floor(width*scale)),height:Math.max(1,Math.floor(height*scale))};
+}
+
+export function photoDimensions(ratio,quality) {
+  const {width,height} = dimensions(ratio,quality);
+  return {width,height};
+}
+
+export function supportsPhoto({width,height},limits) {
+  return width<=limits.width && height<=limits.height && width*height<=PHOTO_PIXELS;
 }

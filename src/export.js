@@ -3,38 +3,43 @@ import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { grayscalePixels } from './studio-background.js';
-import { fitFov } from './capture-config.js';
+import { drawingLimits, fitFov, supportsPhoto } from './capture-config.js';
 
 export function screenshotName(name, width, height) {
   const safe = (name.trim() || 'character').replace(/[^a-z0-9_-]/gi, '_');
   return safe.slice(0, 80) + '-' + width + 'x' + height + '.png';
 }
 
+export class PhotoResolutionError extends Error {}
+
 /** Render offscreen at the requested pixel size, independent of display DPI. */
 export async function renderPng(scene, camera, width, height, grayscale = false) {
-  const output = new WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  let output;
+  try {
+    output = new WebGLRenderer({
+      antialias: width * height <= 3840 * 2160, alpha: true, preserveDrawingBuffer: true,
+    });
+  } catch (error) {
+    throw new PhotoResolutionError('Could not allocate a photo renderer.', {cause:error});
+  }
   try {
     const gl = output.getContext();
-    const [maxWidth, maxHeight] = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
-    if (width > maxWidth || height > maxHeight ||
-        Math.max(width, height) > gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) {
-      throw new Error('Requested resolution exceeds the GPU limit.');
+    if (!supportsPhoto({width,height},drawingLimits(gl))) {
+      throw new PhotoResolutionError('Requested resolution exceeds the photo limits.');
     }
     output.setPixelRatio(1);
     output.setSize(width, height, false);
+    if (gl.drawingBufferWidth !== width || gl.drawingBufferHeight !== height) {
+      throw new PhotoResolutionError('The device could not allocate this photo size.');
+    }
     output.setClearColor(0, 0);
     const exportCamera = camera.clone();
-    // Keep the original framing when exporting to a narrower aspect ratio.
     const aspect = width / height;
-    if (aspect < camera.aspect) {
-      const radians = Math.PI / 180;
-      exportCamera.fov = Math.min(179, 2 * Math.atan(
-        Math.tan(camera.fov * radians / 2) * camera.aspect / aspect
-      ) / radians);
-    }
+    exportCamera.fov = fitFov(camera.fov,camera.aspect,aspect);
     exportCamera.aspect = aspect;
     exportCamera.updateProjectionMatrix();
     output.render(scene, exportCamera);
+    if (gl.isContextLost()) throw new PhotoResolutionError('The device lost the photo rendering context.');
     let canvas = output.domElement;
     if (grayscale) {
       // Apply the same monochrome effect to the actual PNG, not just CSS.
@@ -42,13 +47,18 @@ export async function renderPng(scene, camera, width, height, grayscale = false)
       canvas.width = width;
       canvas.height = height;
       const context = canvas.getContext('2d', { willReadFrequently: true });
-      context.drawImage(output.domElement, 0, 0);
-      const pixels = context.getImageData(0, 0, width, height);
+      let pixels;
+      try {
+        context.drawImage(output.domElement, 0, 0);
+        pixels = context.getImageData(0, 0, width, height);
+      } catch (error) {
+        throw new PhotoResolutionError('The device could not allocate the grayscale image.', {cause:error});
+      }
       grayscalePixels(pixels.data);
       context.putImageData(pixels, 0, 0);
     }
     const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-    if (!blob) throw new Error('PNG encoding failed.');
+    if (!blob || gl.isContextLost()) throw new PhotoResolutionError('The device could not encode this photo size.');
     return blob;
   } finally {
     output.dispose();
