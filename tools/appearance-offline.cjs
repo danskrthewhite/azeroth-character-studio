@@ -16,8 +16,8 @@ async function captureFrame(session, canvas = session.page.locator('#stage canva
   return session.capture ? session.capture(canvas) : canvas.screenshot();
 }
 
-function readWebGlFrame(canvas) {
-  return canvas.evaluate(async element => {
+function readWebGlFrame(canvas,withImage=false) {
+  return canvas.evaluate(async (element,withImage) => {
     // Read the same drawing buffer submitted by the app's animation loop,
     // before Android composites the WebView and its transient UI surfaces.
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -25,13 +25,15 @@ function readWebGlFrame(canvas) {
     const {drawingBufferWidth:width,drawingBufferHeight:height} = gl;
     const pixels = new Uint8Array(width*height*4);
     gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+    // Encode before yielding: the drawing buffer may be cleared after this frame.
+    const png=withImage ? element.toDataURL('image/png').split(',')[1] : undefined;
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256',pixels));
     let redPixels = 0;
     for (let i=0;i<pixels.length;i+=4) {
       if (pixels[i+3] && pixels[i] > 45 && pixels[i] > Math.max(pixels[i+1],pixels[i+2])*2) redPixels++;
     }
-    return {width,height,redPixels,sha256:Array.from(digest,byte=>byte.toString(16).padStart(2,'0')).join('')};
-  });
+    return {width,height,redPixels,...(withImage?{png}:{}),sha256:Array.from(digest,byte=>byte.toString(16).padStart(2,'0')).join('')};
+  },withImage);
 }
 
 async function captureEquippedFrame(session) {
@@ -659,14 +661,33 @@ function regionsIn({pixels}){
   return {patch,control};
 }
 
-async function verifyCoverage(page,capture,equipped,slotEye){
+// Browser screenshots are already PNGs. For package digests, sample the same
+// frozen WebGL composition and require the bytes to match before decoding.
+async function coverageSample(page,capture){
+  const frame=await capture();
+  let bytes=frame;
+  if(!Buffer.isBuffer(frame)){
+    const {png,...digest}=await readWebGlFrame(page.locator('#stage canvas'),true);
+    assert.deepEqual(digest,frame,'Coverage changed before PNG sampling');
+    bytes=Buffer.from(png,'base64');
+  }
+  const image=await decodePhotoPixels(page,bytes,256);
+  return {frame,mask:{...regionsIn(image),white:garmentMask(image).count}};
+}
+
+async function verifyCoverage(page,capture,equipped,slotEye,transparent){
   const style=await page.addStyleTag({content:'.gear-column,#gear-weapons,#status,#stage .view-tools{opacity:0!important}'});
   const chest=page.locator('.gear-slot[data-label="Chest"]');
   const pick=async index=>{
     await chest.click();
     await page.locator('.item-result select').selectOption(String(index));
     await page.locator('.item-result button').click();
-    await equipped(page);
+    if(index!==2)return equipped(page);
+    const status=page.locator('#equipment-render-status');
+    await status.waitFor({state:'visible'});
+    await page.waitForFunction(()=>document.querySelector('#equipment-render-status').textContent
+      .startsWith('3 / 4 equipment assets ready · 1 attachment errors'));
+    return status.textContent();
   };
   const seek=t=>page.locator('#time').evaluate((input,t)=>{
     input.value=String(t);input.dispatchEvent(new Event('input',{bubbles:true}));
@@ -675,29 +696,29 @@ async function verifyCoverage(page,capture,equipped,slotEye){
   const results=[];
   for(const time of [0,1.6]){
     await seek(time);
-    const dressed=await capture();
+    const {frame:dressed,mask:covered}=await coverageSample(page,capture);
     await chest.click();await page.locator('#item-clear').click();
-    const bare=await capture();
+    const {frame:bare,mask:bareMask}=await coverageSample(page,capture);
+    if(transparent){
+      await pick(2);
+      assert.deepEqual(await capture(),bare,'Rejected transparent vest must leave the entire bare frame intact');
+      await pick(0);
+      assert.deepEqual(await capture(),dressed,'Valid vest must recover after the transparent variant');
+    }
     await pick(1);
-    const swapped=await capture();
+    const {mask:unmasked}=await coverageSample(page,capture);
     await pick(0);
     assert.deepEqual(await capture(),dressed,'Swap back must restore covered pixels');
     await slotEye(page,'chest');
     assert.deepEqual(await capture(),bare,'Hidden chest must restore every bare pixel');
     await slotEye(page,'chest');
     assert.deepEqual(await capture(),dressed,'Toggle back must restore every dressed pixel');
-    const masks=[];
-    for(const frame of [bare,dressed,swapped]){
-      const image=await decodePhotoPixels(page,frame,256);
-      masks.push({...regionsIn(image),white:garmentMask(image).count});
-    }
-    const [bareMask,covered,unmasked]=masks;
     // Antialiased edges blend against different backing colors in the unmasked variant.
     assert.ok(bareMask.patch>30 && bareMask.control>30 && covered.patch===0 &&
       Math.abs(unmasked.patch-bareMask.patch)<=bareMask.patch*.05 && covered.control===bareMask.control &&
       unmasked.control===bareMask.control && covered.white>unmasked.white && unmasked.white>100,
-      JSON.stringify(masks));
-    results.push({time,bare:bareMask,covered,unmasked});
+      JSON.stringify({bareMask,covered,unmasked}));
+    results.push({time,transparentRejected:transparent,bare:bareMask,covered,unmasked});
   }
   await seek(.8);
   assert.deepEqual(await capture(),original,'Coverage test changed framing or pose');
@@ -705,7 +726,7 @@ async function verifyCoverage(page,capture,equipped,slotEye){
   return results;
 }
 
-async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/assets',exerciseRepair=false,garment=false,coverage=false,launchApp,afterProviderStop,viewport={width:1200,height:800}}) {
+async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/assets',exerciseRepair=false,garment=false,coverage=false,transparent=false,launchApp,afterProviderStop,viewport={width:1200,height:800}}) {
   const temp=await fs.mkdtemp(path.join(os.tmpdir(),'acs-gear-'));
   let provider;
   const onlineRequests=[];
@@ -806,7 +827,8 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
       ['/weapon.glb',bytes],
     ]);
     const pads=[],vests=[];
-    let live,deformation,chest,clothBytes=0,storedPadBytes=0;
+    let live,chest,clothBytes=0,storedPadBytes=0;
+    const deformation=garment?{}:undefined;
     if(exerciseRepair){
       const read=async name=>fs.readFile(path.join(assetsDir,name));
       const digest=data=>createHash('sha256').update(data).digest('hex');
@@ -843,6 +865,14 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
           items.items.at(-1).appearances.push(alternate);
           vests.push({...chest,item:{...chest.item,...alternate}});
           chest.covers=['TorsoPatch'];
+          if(transparent){
+            const invalid={...variant,appearanceId:722,displayId:822};
+            const bytes=await read('torso-transparent.glb');
+            const url='/transparent.glb';
+            items.items.at(-1).appearances.push(invalid);
+            vests.push({...chest,item:{...chest.item,...invalid},url,sha256:digest(bytes)});
+            resources.set(url,bytes);
+          }
         }
         resources.set(chest.url,data);
         clothBytes=data.length;
@@ -919,8 +949,8 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
             await page.locator('.gear-slot[data-label="Chest"]').click();
             await page.locator('.item-result button').click();
             await equipped(page);
-            if(!launchApp)deformation=await bendGarment(page,capture);
-            if(coverage)deformation.coverage=await verifyCoverage(page,capture,equipped,slotEye);
+            if(!launchApp)Object.assign(deformation,await bendGarment(page,capture));
+            if(coverage)deformation.coverage=await verifyCoverage(page,capture,equipped,slotEye,transparent);
           }
           assert.deepEqual(await camera('After dressing'),before,'Live dressing changed camera');
           // The original off-hand choice is deliberately absent until repair.
@@ -1041,7 +1071,7 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
           await page.locator('#race').selectOption(race.id);
           await page.locator('#body').selectOption('control');
           await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Control body · Red'));
-          const control=regionsIn(await decodePhotoPixels(page,await capture(),256));
+          const {mask:control}=await coverageSample(page,capture);
           assert.ok(control.patch>30 && control.control>30,JSON.stringify(control));
           await page.locator('#saved-look-restore').click();
           await equipped(page);
@@ -1091,8 +1121,9 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         await prepareStudio(page);
         if (exerciseRepair) {
           assert.deepEqual(await capture(),shown,'All stored slots must render after restart');
-          if(garment && launchApp)deformation=await bendGarment(page,capture,capturePhoto);
+          if(garment && launchApp)Object.assign(deformation,await bendGarment(page,capture,capturePhoto));
           await checkSlots(page,capture,true);
+          if(garment)assert.equal(variations.size,6);
           await toggle(page);
         }
         const before=await capture();

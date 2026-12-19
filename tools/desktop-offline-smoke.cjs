@@ -107,6 +107,9 @@ async function run() {
       const fitted=await verifyHostedSavedLook(dressedRace,torsoBody(dressedRace.bodies[0]),{
         ...hosted,assetsDir,launchApp,exerciseRepair:true,garment:true,viewport:{width:1280,height:850}});
       console.log(JSON.stringify({fixture:'synthetic-skinned-four-slot',...fitted}));
+      const covered=await verifyHostedSavedLook(dressedRace,torsoBody(dressedRace.bodies[0],'covered'),{
+        ...hosted,assetsDir,launchApp,exerciseRepair:true,garment:true,coverage:true,transparent:true,viewport:{width:1280,height:850}});
+      console.log(JSON.stringify({fixture:'synthetic-covered-four-slot',...covered}));
     }
   } finally {
     await fs.rm(fixture,{recursive:true,force:true,maxRetries:5});

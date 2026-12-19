@@ -96,6 +96,27 @@ function rigidParts(source,mounts){
  });
 }
 
+// Exclude definite non-draws only. Match Three's material-array group handling;
+// do not sample textures, project geometry or read the GPU during dressing.
+function drawable(mesh,originalVisibility){
+ if(!mesh.isMesh || (mesh.isInstancedMesh && !mesh.count))return false;
+ for(let p=mesh;p;p=p.parent){
+  if(!(originalVisibility.get(p)??p.visible))return false;
+ }
+ const {attributes,index,drawRange,groups}=mesh.geometry;
+ const vertices=attributes.position?.count;
+ if(!(vertices>=3))return false;
+ const end=Math.min(index?.count??vertices,drawRange.start+drawRange.count);
+ const draws=(material,start=0,count=Infinity)=>{
+  if(!material?.visible || !material.colorWrite ||
+     (material.transparent && material.opacity<=0))return false;
+  return Math.min(end,start+count)-Math.max(0,drawRange.start,start)>=3;
+ };
+ return Array.isArray(mesh.material)
+  ? groups.some(g=>draws(mesh.material[g.materialIndex],g.start,g.count))
+  : draws(mesh.material);
+}
+
 // Provider-supplied named nodes and transforms only. Never guess a game's attachment offsets.
 export class EquipmentRenderer{
  constructor({index,load,dispose,onStatus=()=>{}}){Object.assign(this,{index,load,dispose,onStatus});this.active=new Map();this.root=null;this.body=null;this.outfit=null;this.suppressed=false;this.nodes=new Map();this.covered=new Map();}
@@ -225,8 +246,11 @@ export class EquipmentRenderer{
  }
  refreshCoverage(){
   const next=new Set();
-  for(const record of this.active.values()){
-   if(!record.regions || !record.object)continue;
+  // Check established owners first, so a late load cannot evict other gear.
+  const owners=[...this.active.values()].filter(r=>r.regions && r.object);
+  owners.sort((a,b)=>Number(!!b.coverageActive)-Number(!!a.coverageActive));
+  for(const record of owners){
+   record.coverageActive=false;
    if(record.coverageError){
     record.coverageError=false;
     record.error=null;
@@ -236,13 +260,12 @@ export class EquipmentRenderer{
    // A concurrent rigid mount may have acquired a region as its parent.
    const union=new Set([...next,...record.regions]);
    const safe=record.regions.every(mesh=>!mesh.children.length) &&
-    [...this.bodyMeshes].some(mesh=>!union.has(mesh));
+    [...this.bodyMeshes].some(mesh=>!union.has(mesh) && drawable(mesh,this.covered));
    const objects=record.twin?[record.object,record.twin]:[record.object];
    const shown=objects.every(object=>{
-    for(let p=object.parent;p && p!==this.root;p=p.parent)if(!p.visible)return false;
     let visible=false;
     object.traverseVisible(node=>{
-     if(node.isMesh && [node.material].flat().some(m=>m?.visible))visible=true;
+     if(!visible && drawable(node,this.covered))visible=true;
     });
     return visible;
    });
@@ -252,6 +275,7 @@ export class EquipmentRenderer{
     for(const object of objects)object.visible=false;
     continue;
    }
+   record.coverageActive=true;
    for(const mesh of record.regions)next.add(mesh);
   }
   for(const [mesh,visible] of this.covered){

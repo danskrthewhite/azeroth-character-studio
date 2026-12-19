@@ -405,7 +405,7 @@ const regionIndex=(...entries)=>parseEquipmentAssets({version:1,entries},base);
 function regions(){
  const {root,hand}=model();
  const [patch,hidden,control]=['Patch','Hidden','Control'].map(name=>{
-  const mesh=new THREE.Mesh();mesh.name=name;root.add(mesh);return mesh;
+  const mesh=triangle();mesh.name=name;root.add(mesh);return mesh;
  });
  hidden.visible=false;
  return {root,hand,patch,hidden,control};
@@ -421,7 +421,7 @@ test('exact-body coverage is atomic and only resolves safe original leaf meshes'
   b.root.add(parent,duplicate,duplicate.clone());
   parent.visible=duplicate.visible=b.root.children.at(-1).visible=false;
   const r=new EquipmentRenderer({index:regionIndex({...regionEntry,covers:['Patch',name]}),
-   load:async()=>Object.assign(new THREE.Mesh(),{name:'Attachment'}),dispose:()=>{}});
+   load:async()=>Object.assign(triangle(),{name:'Attachment'}),dispose:()=>{}});
   r.setCharacter(b.root,'human:male');r.setOutfit(dressed());await Promise.resolve();
   assert.ok(r.active.get('chest').error,name);assert.ok(b.patch.visible && b.hand.visible && b.root.visible);
   assert.equal(b.hidden.visible,false);r.clear();
@@ -433,7 +433,7 @@ test('coverage union restores original visibility through toggles, swaps, failur
   {...regionEntry,item:{...ref,itemId:43},url:'fail.glb'});
  const r=new EquipmentRenderer({index,load:async asset=>{
   if(asset.url.endsWith('fail.glb'))throw Error('offline');
-  return new THREE.Mesh();
+  return triangle();
  },dispose:()=>{}});
  const both=dressed();both.items.shirt=ref;
  r.setCharacter(b.root,'human:male');r.setOutfit(both);
@@ -459,7 +459,7 @@ test('stale loads and empty gear cannot mask body meshes',async()=>{
  const r=new EquipmentRenderer({index:regionIndex(regionEntry),load:()=>new Promise(done=>{resolve=done}),dispose:()=>disposed++});
  const a=regions(),b=regions();
  r.setCharacter(a.root,'human:male');r.setOutfit(dressed());const late=resolve;
- r.setCharacter(b.root,'human:male');late(new THREE.Mesh());resolve(new THREE.Group());
+ r.setCharacter(b.root,'human:male');late(triangle());resolve(new THREE.Group());
  await Promise.resolve();assert.equal(disposed,1);assert.ok(a.patch.visible && b.patch.visible);
  r.clear();
 });
@@ -484,4 +484,96 @@ test('raw GLB zero weights fail before GLTFLoader can normalize them',async()=>{
  const loader=new GLTFLoader().register(garmentGuard);
  await assert.rejects(loader.parseAsync(bytes(),''),/Invalid skin weights/);
  bin.writeFloatLE(1,48);await loader.parseAsync(bytes(),'');
+});
+
+function triangle(){
+ const geometry=new THREE.BufferGeometry();
+ geometry.setAttribute('position',new THREE.Float32BufferAttribute([0,0,0,1,0,0,0,1,0],3));
+ return new THREE.Mesh(geometry,new THREE.MeshBasicMaterial());
+}
+async function coverageProbe(body,armor){
+ let status;
+ const renderer=new EquipmentRenderer({index:regionIndex(regionEntry),load:async()=>armor,
+  dispose:()=>{},onStatus:value=>{status=value;}});
+ renderer.setCharacter(body.root,'human:male');renderer.setOutfit(dressed());await Promise.resolve();
+ return {renderer,status};
+}
+function rejected(body,{status,renderer}){
+ assert.deepEqual([body.patch.visible,status.ready,status.visibleReady,status.errors],[true,0,0,1]);
+ assert.equal(renderer.active.get('chest').object.visible,false);
+ renderer.clear();
+}
+test('BLEND GLB with alpha zero cannot hide a body patch',async()=>{
+ const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
+ const json=JSON.stringify({asset:{version:'2.0'},scene:0,scenes:[{nodes:[0]}],nodes:[{mesh:0}],
+  meshes:[{primitives:[{attributes:{POSITION:0},material:0}]}],
+  materials:[{alphaMode:'BLEND',pbrMetallicRoughness:{baseColorFactor:[1,1,1,0]}}],
+  buffers:[{byteLength:36}],bufferViews:[{buffer:0,byteLength:36}],
+  accessors:[{bufferView:0,componentType:5126,count:3,type:'VEC3',min:[0,0,0],max:[1,1,0]}]});
+ const data=Buffer.from(json.padEnd(Math.ceil(json.length/4)*4));
+ const words=(...values)=>Buffer.from(new Uint32Array(values).buffer);
+ const bytes=Uint8Array.from(Buffer.concat([words(0x46546c67,2,64+data.length,data.length,0x4e4f534a),
+  data,words(36,0x004e4942),Buffer.from(triangle().geometry.attributes.position.array.buffer)])).buffer;
+ const {scene}=await new GLTFLoader().parseAsync(bytes,'');
+ assert.equal(scene.children[0].material.opacity,0);
+ const b=regions();rejected(b,await coverageProbe(b,scene));
+});
+test('invisible fallback cannot count as the surviving body',async()=>{
+ const b=regions();b.control.material.visible=false;
+ rejected(b,await coverageProbe(b,triangle()));
+});
+test('empty armor cannot hide a patch',async()=>{
+ const b=regions();rejected(b,await coverageProbe(b,new THREE.Mesh()));
+});
+
+test('same draw and group rules for armor and surviving body geometry',async()=>{
+ for(const change of [
+  m=>m.geometry.setDrawRange(1,3),m=>m.geometry.setIndex([0,1]),
+  m=>m.geometry.deleteAttribute('position'),m=>m.material.visible=false,
+  m=>m.material.colorWrite=false,m=>Object.assign(m.material,{transparent:true,opacity:0}),
+  m=>{m.material=[m.material];},
+  m=>{m.material=[m.material];m.geometry.addGroup(0,2,0);},
+  m=>{m.material=[m.material];m.geometry.addGroup(0,3,1);},
+  m=>{m.material=[m.material,new THREE.MeshBasicMaterial()];m.material[0].visible=false;
+      m.geometry.addGroup(0,3,0);m.geometry.addGroup(3,3,1);},
+ ]){
+  for(const armor of [true,false]){
+   const b=regions(),gear=triangle();change(armor?gear:b.control);
+   rejected(b,await coverageProbe(b,gear));
+  }
+ }
+ const b=regions(),gear=triangle();
+ for(const mesh of [gear,b.control]){
+  mesh.material=[new THREE.MeshBasicMaterial({visible:false}),mesh.material];
+  mesh.geometry.addGroup(0,3,1);
+ }
+ const {renderer,status}=await coverageProbe(b,gear);
+ assert.equal(status.visibleReady,1);assert.equal(b.patch.visible,false);renderer.clear();
+});
+test('hidden parent and a non-drawing second instance reject the whole pair',async()=>{
+ const b=regions();b.hand.visible=false;
+ rejected(b,await coverageProbe(b,triangle()));
+ b.hand.visible=true;
+ const pair={...regionEntry,poses:{default:[{node:'hand',part:'a'},{node:'back',part:'b'}]}};
+ const gear=new THREE.Group(),a=triangle(),other=triangle();
+ a.name='a';other.name='b';other.material.colorWrite=false;gear.add(a,other);
+ const r=new EquipmentRenderer({index:regionIndex(pair),load:async()=>gear,dispose:()=>{}});
+ r.setCharacter(b.root,'human:male');r.setOutfit(dressed());await Promise.resolve();
+ assert.ok(r.active.get('chest').error);assert.ok(b.patch.visible);
+ assert.equal(r.active.get('chest').object.visible,false);assert.equal(r.active.get('chest').twin.visible,false);
+ r.clear();
+});
+test('proposed union releases a prior owner without losing the last drawable region on cached reuse',async()=>{
+ const b=regions(),outfit=dressed();outfit.items.shirt=ref;
+ const shirt={...regionEntry,slot:'shirt',covers:['Control']};
+ const r=new EquipmentRenderer({index:regionIndex(regionEntry,shirt),load:async()=>triangle(),dispose:()=>{}});
+ for(let i=0;i<20;i++){
+  r.setOutfit(setSlotVisibility(outfit,'shirt',false));r.setCharacter(b.root,'human:male');await Promise.resolve();
+  assert.ok(!b.patch.visible && b.control.visible);
+  r.setOutfit(setSlotVisibility(outfit,'chest',false));
+  assert.ok(b.patch.visible && !b.control.visible);
+  r.setOutfit(outfit);assert.ok(r.active.get('chest').error);assert.ok(!r.active.get('shirt').error);
+  r.setSuppressed(true);assert.ok(b.patch.visible && b.control.visible);
+  r.clear();assert.equal(b.hidden.visible,false);r.setSuppressed(false);
+ }
 });

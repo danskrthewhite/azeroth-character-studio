@@ -205,6 +205,12 @@ async function run(apk) {
       ...hosted,assetsDir,launchApp,afterProviderStop,exerciseRepair:true,garment:true,
     });
     printResult('synthetic-skinned-four-slot',fitted);
+    await cleanProviders();
+    assert.equal(await adb('shell','pm','clear',appId),'Success');
+    const covered=await verifyHostedSavedLook(dressedRace,torsoBody(dressedRace.bodies[0],'covered'),{
+      ...hosted,assetsDir,launchApp,afterProviderStop,exerciseRepair:true,garment:true,coverage:true,transparent:true,
+    });
+    printResult('synthetic-covered-four-slot',covered);
   } catch (error) {
     const logs = await adb('logcat','-d','-t','300','AndroidRuntime:E','chromium:E','DEBUG:E','libc:F','*:S').catch(()=>null);
     if (logs) console.error(logs);

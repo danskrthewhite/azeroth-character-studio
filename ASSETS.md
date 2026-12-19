@@ -155,6 +155,14 @@ displayed gear contributes to the union; hiding or removing the last owner
 restores prior visibility. Omit the field for legacy behavior. This requires
 separately authored regions, not automatic clipping correction.
 
+Coverage requires at least one drawable triangle per armor instance and
+at least one remaining drawable body mesh. Hidden ancestors, unusable
+material groups, empty draw ranges, invisible materials, transparent zero
+opacity and disabled color writes cannot authorize hiding skin. An unsafe
+slot reports an attachment error and contributes no coverage. This is a
+structural check, not pixel visibility: it cannot infer texture alpha,
+shader discard, occlusion, camera framing or arbitrary clipping.
+
 ## Equipment acquisition
 
 A v1 item catalog can include an optional `acquisition` array on each

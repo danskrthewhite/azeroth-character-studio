@@ -157,7 +157,7 @@ async function verifyCumulativeCatalog(browser) {
    ...fixture,exerciseRepair:true,garment:true,
   })}));
   console.log(JSON.stringify({coveredSavedLook:await verifyHostedSavedLook(race,torsoBody(race.bodies[0],'covered'),{
-   ...fixture,exerciseRepair:true,garment:true,coverage:true,
+   ...fixture,exerciseRepair:true,garment:true,coverage:true,transparent:true,
   })}));
   return;
  }

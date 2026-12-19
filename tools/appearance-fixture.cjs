@@ -50,6 +50,7 @@ function model(name,color,attachment=false,animated=false, shape=null) {
    attributes.WEIGHTS_0=accessor([1,0,0,0,1,0,0,0,...(cloth?[.2,.8]:[0,1]),0,0],'VEC4',3);
    if(cloth){
     delete json.animations;
+    if(name==='torso-transparent.glb')json.materials[0].alphaMode='BLEND';
     json.materials[0].emissiveFactor=[1,1,1];
    }else{
     // Bend only the upper joint; the base cannot drift with the original slide.
@@ -171,6 +172,7 @@ if (lookFixture) {
  model('covered-blue.glb',[0,0,1,1],false,true);
  model('torso-red.glb',[1,0,0,1],false,true);
  model('torso-blue.glb',[0,0,1,1],false,true);
+ model('torso-transparent.glb',[0,0,0,0],true,true,[-.27,-.32,.08,.27,-.32,.08,0,.39,.08]);
  model('torso-cloth.glb',[0,0,0,1],true,true,[-.27,-.32,.08,.27,-.32,.08,0,.39,.08]);
  model('fixture-hosted-sword.glb',[0,1,0,1],true);
  model('fixture-hosted-offhand.glb',[1,1,0,1],true);
