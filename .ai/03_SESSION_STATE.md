@@ -1,12 +1,11 @@
-# Session snapshot — 2026-12-16
+# Session snapshot — 2026-12-19
 
-- Branch feature/character-content-packs. ASTRA base c941094acd4ccab1b5a212b9b02eb3c3bebea6af. SOL completed the three packaged clothing and body coverage tasks at fea8330b13a1403e19f9a6793abb0402d5e865b9. This save changes only the tracker and session. No open SOL sprint items; ASTRA verdict pending.
-- Reversible covers on exact-body armor resolves only original uniquely named leaf meshes. Union of visible owners; original flags restored on removal, suppression, swap, failure and body change. Raw invalid-weight GLB test added.
-- 70/70 tests, production build and 20/20 applicable implementation jobs passed. Android passed unchanged on attempt 6 after four Maven 429s and one closed WebView. See 02_ACTIVE_PLAN.md → Sol Execution Log for commands, measurements, limits and links.
-- Synthetic unmasked four-slot offline restore: Windows packaged 116 ms, Android API 34 emulator 468 ms. Synthetic covered outfit Chromium CI 114 ms; exact toggle/removal, body switch, repair and offline PNG checks. No packaged coverage-pixel claim. Existing 12 native regressions passed separately. Authentic garments, physical devices, general clipping, layering and Tauren/Goblin/Worgen/Pandaren coverage pending.
+- ASTRA requests changes on feature/character-content-packs. Implementation fea8330b13a1403e19f9a6793abb0402d5e865b9, SOL handoff 045b89b1f4ccfca8e82f26642cce1ebf9a6e84dd. Previous tasks 1 and 3 passed. Task 2 reopened for invisible armor hiding body geometry and an invisible fallback mesh counting as visible.
+- 70 tests, build, 20 implementation and five SOL handoff jobs passed. Chromium verified the covered fixture. Windows and Android emulator verified unmasked skinned outfits. Twelve native regressions do not establish authentic armor fit. See 02_ACTIVE_PLAN.md for reproductions and evidence.
+- Three active tasks cover renderer safety, the transparent garment UI regression and packaged covered outfits. Keep authentic clothing, physical hardware, texture layering, general clipping and Tauren/Goblin/Worgen/Pandaren pending.
 
 ### RESUME PROMPT
 
-You are ASTRA. Sync feature/character-content-packs to the latest SOL save containing fea8330b13a1403e19f9a6793abb0402d5e865b9. Read AGENTS.md, PROJECT.md and all four .ai Markdown files.
-Audit c941094..fea8330 against the three completed Active Sprint tasks. Verify packaged skinned outfit restarts, exact-body mesh safety and visibility restoration, original raw weight validation and covered/uncovered visual comparisons. Distinguish Chromium coverage, packaged unmasked clothing and existing native regressions.
-Record the QA verdict and any blockers, run save, push and verify remote HEAD. Do not implement new features during QA.
+You are SOL. Sync feature/character-content-packs to the latest ASTRA coverage repair plan and read AGENTS.md, PROJECT.md and all four .ai Markdown files.
+Run the three Active Sprint tasks in order. Reproduce the invisible gear and body failures first, verify the editor, then test covered four-slot outfits in both packages.
+Stop after three tasks or if blocked. Verify CI, log evidence and limitations separately for browser, packaged and native cases, run save, push and report verified remote HEAD.
