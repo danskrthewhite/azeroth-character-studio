@@ -1,11 +1,12 @@
-# Session snapshot — 2026-12-19
+# ARGOS developer recovery — 2026-12-20
 
-- ASTRA requests changes on feature/character-content-packs. Implementation fea8330b13a1403e19f9a6793abb0402d5e865b9, SOL handoff 045b89b1f4ccfca8e82f26642cce1ebf9a6e84dd. Previous tasks 1 and 3 passed. Task 2 reopened for invisible armor hiding body geometry and an invisible fallback mesh counting as visible.
-- 70 tests, build, 20 implementation and five SOL handoff jobs passed. Chromium verified the covered fixture. Windows and Android emulator verified unmasked skinned outfits. Twelve native regressions do not establish authentic armor fit. See 02_ACTIVE_PLAN.md for reproductions and evidence.
-- Three active tasks cover renderer safety, the transparent garment UI regression and packaged covered outfits. Keep authentic clothing, physical hardware, texture layering, general clipping and Tauren/Goblin/Worgen/Pandaren pending.
+- ARGOS succeeds SOL as developer. ASTRA remains architect and QA lead. Repository danskrthewhite/azeroth-character-studio, branch feature/character-content-packs. Prior ASTRA plan 5752f7c. The three unchecked tasks may already be implemented. Reconcile newer commits and local work before editing.
+- e56e4edc6a3fd3c83379c34d3d08ffcf64ca0a0a implemented the coverage repair and packaged tests. Browser 50545456321, packages 50545456395 and independent checks 50545456331 passed. Native run 50545456308 failed Skyborne Hair.
+- fbc9fec64403acb4bef23858a058626a3fbd8354 updated Forever to 1.60.1.71542 and its textures. Matrix 50548934925 passed 12/12 and independent checks 50548934935 passed 5/5. Windows passed. Android job 155973376944 in 50548934932 lost its WebView during weapon selection. Check latest attempts before retrying. Keep native and synthetic results separate.
+- Developer closeout and ASTRA review remain pending. Preserve earlier SOL evidence under its original attribution.
 
 ### RESUME PROMPT
 
-You are SOL. Sync feature/character-content-packs to the latest ASTRA coverage repair plan and read AGENTS.md, PROJECT.md and all four .ai Markdown files.
-Run the three Active Sprint tasks in order. Reproduce the invisible gear and body failures first, verify the editor, then test covered four-slot outfits in both packages.
-Stop after three tasks or if blocked. Verify CI, log evidence and limitations separately for browser, packaged and native cases, run save, push and report verified remote HEAD.
+You are ARGOS, formerly SOL, developer for danskrthewhite/azeroth-character-studio. Sync feature/character-content-packs and read AGENTS.md, PROJECT.md and all four .ai Markdown files.
+Reconcile e56e4ed and fbc9fec with the three Active Sprint tasks. Check Android run 50548934932, retry only outstanding recoverable failures and finish missing work without repeating completed changes.
+Stop after this sprint or if blocked. Verify CI, log evidence and limitations, run save, push and report verified remote HEAD for ASTRA QA.

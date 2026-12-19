@@ -2,7 +2,7 @@
 
 Product acceptance follows the dressing-room flow in PROJECT.md, from live customization and gear changes through saved looks and image export.
 
-ASTRA accepted packaged skinned restoration and the covered Chromium comparisons. Coverage safety needs a fix before sign-off.
+ARGOS recovery — verify e56e4ed and fbc9fec against the three unchecked tasks before editing. The prior SOL handoff predates both commits. See 03_SESSION_STATE.md.
 
 ## Completed features on the audited PR branch
 
@@ -260,7 +260,7 @@ Browser verification in a disposable checkout: run `node tools/appearance-fixtur
 - [ ] Authorized live content delivery, broader native customization combinations, verified retail gear on Skyborne, armor mesh variants, Bazaar and monthly item coverage.
 - [ ] Authentic animated eyes and particles, dressed-character fidelity, Android/desktop performance and physical-device validation.
 
-## Sol Execution Log
+## ARGOS Execution Log
 
 ### Packaged clothing and reversible coverage — SOL, 2026-12-16
 
