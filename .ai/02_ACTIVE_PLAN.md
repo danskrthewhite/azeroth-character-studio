@@ -2,7 +2,7 @@
 
 Product acceptance follows the dressing-room flow in PROJECT.md, from live customization and gear changes through saved looks and image export.
 
-ARGOS recovery closed — all three Active Sprint tasks verified on SOL implementation e56e4ed and follow-up fbc9fec; Android retry passed. ASTRA QA pending. See the latest ARGOS Execution Log and 03_SESSION_STATE.md.
+ARGOS recovery closed — all three Active Sprint tasks verified on SOL implementation e56e4ed and follow-up fbc9fec; Android retry passed. ODYSSEUS owns the pending independent QA review, including the previous sprint’s reopened coverage task. ASTRA’s historical findings retain their original attribution. See the latest ARGOS Execution Log and 03_SESSION_STATE.md.
 
 ## Completed features on the audited PR branch
 
