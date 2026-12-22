@@ -1,8 +1,8 @@
 name: Studio runtime verification
 on:
   push:
-    branches: ['feature/studio-capture']
-    paths: ['src/export.js','src/capture-config.js','src/main.js','tools/studio-smoke.cjs','.github/workflows/studio-runtime.yml']
+    branches: ['feature/studio-capture','feature/character-content-packs']
+    paths: ['index.html','src/scene.js','src/export.js','src/capture-config.js','src/main.js','tools/studio-smoke.cjs','.github/workflows/studio-runtime.yml']
   workflow_dispatch:
 permissions:
   contents: read

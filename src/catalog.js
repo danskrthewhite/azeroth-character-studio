@@ -15,6 +15,10 @@ export const races = Object.freeze([
   { id: 'npc:taunka', name: 'Taunka', group: 'NPC', source: 'npc' },
 ]);
 
+export function isNpcEntry(entry) {
+  return entry.group === 'NPC' || entry.source === 'npc' || entry.id.startsWith('npc:');
+}
+
 // The provider can add playable races as new client data becomes available.
 export function mergeCatalog(entries) {
   const result = new Map(races.map(race => [race.id, { ...race, bodies: [] }]));
