@@ -174,9 +174,23 @@ async function verifyOfflineAppearance(race, body, viewport, {
       if (!seenDigests.has(sha256)) modelBytes += size;
       seenDigests.add(sha256);
     }
+    const extra=[];
+    let secondBytes=0;
+    if (equippedPhoto?.multiBody) {
+      const file=path.resolve(assetsDir,'covered-violet.glb');
+      const data=await fs.readFile(file);
+      secondBytes=data.length;
+      const violet={...appearances[1],id:'violet',name:'Violet',url:'/violet.glb',
+        sha256:createHash('sha256').update(data).digest('hex')};
+      files.set(violet.url,{file,size:secondBytes});
+      const customization=structuredClone(body.customization);
+      customization.body=3;
+      customization.options[0].choices[1].label=violet.name;
+      extra.push({...body,id:'second',name:'Second body',customization,appearances:[appearances[0],violet]});
+    }
     const manifest = () => JSON.stringify({version:1,races:[{
       ...race,bodies:[{...body,appearances},...(equippedPhoto?.coverage
-        ? [{...body,id:'control',name:'Control body',appearances}] : [])],
+        ? [{...body,id:'control',name:'Control body',appearances}] : []),...extra],
     }]});
     const requests = [];
     const cert = await fs.readFile(certFile);
@@ -330,6 +344,16 @@ async function verifyOfflineAppearance(race, body, viewport, {
       startedAt = performance.now();
       await page.goto(appUrl);
     }
+    let startupMs;
+    if (extra.length) {
+      await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Second body · Red · '));
+      startupMs=Math.round(performance.now()-startedAt);
+      assert.equal(await page.locator('#body').inputValue(),'second');
+      assert.equal(await page.locator('#installed-body option').count(),3);
+      assert.equal(await page.locator('#race option').evaluateAll(options=>new Set(options.map(o=>o.value)).size===options.length),true);
+      await page.locator('#mode-appearance').click();
+      await page.locator('#body').selectOption(body.id);
+    }
     const baseline = appearances[0];
     await waitForModel(page,baseline);
     assert.ok(await page.locator('#offline-character-install').isDisabled());
@@ -452,10 +476,15 @@ async function verifyOfflineAppearance(race, body, viewport, {
       const {usedSize,backingStorageSize} = await cdp.send('Runtime.getHeapUsage');
       retained = {jsHeapBytes:usedSize,backingStorageBytes:backingStorageSize};
     }
-    const metadataBytes = await page.evaluate(async () => {
+    const library = await page.evaluate(async () => {
       const cache = await caches.open('acs-offline-character-v1');
-      return (await (await cache.match('https://acs-cache.invalid/offline-character')).arrayBuffer()).byteLength;
+      const response=await cache.match('https://acs-cache.invalid/offline-character');
+      const blob=await response.blob();
+      const record=JSON.parse(await blob.text());
+      return {bytes:blob.size,packs:(record.packs??[record]).map(pack=>new Blob([JSON.stringify(pack)]).size)};
     });
+    assert.equal(library.packs.length,1+extra.length);
+    const metadataBytes=library.packs[0];
     const status = await page.locator('#offline-character-status').textContent();
     assert.equal(Number(status.match(/Ready offline · (.+) bytes stored/)[1].replace(/\D/g,'')),modelBytes + metadataBytes);
     assert.deepEqual(offlineRequests, []);
@@ -497,7 +526,8 @@ async function verifyOfflineAppearance(race, body, viewport, {
     }
     return {viewport:measuredViewport,platform:os.platform()+' '+os.release()+' '+os.arch(),browser:localBrowser,
       storage, ...(launchApp ? {desktop,android,fullRestart:true,providerAttempts} : {}),
-      modelBytes,metadataBytes,storedBytes:modelBytes + metadataBytes,firstFrameMs:timings[0].inputToFrameMs,
+      modelBytes,metadataBytes,storedBytes:modelBytes + metadataBytes,firstFrameMs:startupMs??timings[0].inputToFrameMs,
+      ...(extra.length?{library:{...library,uniquePayloadBytes:modelBytes+secondBytes,firstSwitchFromStartupMs:timings[0].inputToFrameMs}}:{}),
       alternateFrameMs:Object.fromEntries(timings.filter(timing=>timing.run==='first').map(timing=>[timing.name,timing.inputToFrameMs])),
       ...(profileLoads ? {timings,retained,fidelity,firstWalkMs} : {}),
       equipmentProviderAttempts,startupGlbAttempts,photos,...(equipmentProvider ? {characterProviderRequests:characterProviderRequests.length,
@@ -726,7 +756,7 @@ async function verifyCoverage(page,capture,equipped,slotEye,transparent){
   return results;
 }
 
-async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/assets',exerciseRepair=false,garment=false,coverage=false,transparent=false,launchApp,afterProviderStop,viewport={width:1200,height:800}}) {
+async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/assets',exerciseRepair=false,garment=false,coverage=false,multiBody=false,transparent=false,launchApp,afterProviderStop,viewport={width:1200,height:800}}) {
   const temp=await fs.mkdtemp(path.join(os.tmpdir(),'acs-gear-'));
   let provider;
   const onlineRequests=[];
@@ -892,9 +922,10 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
     });
     await new Promise((resolve,reject)=>provider.once('error',reject).listen(0,'127.0.0.1',resolve));
     const host='https://127.0.0.1:'+provider.address().port;
-    let expected, shown, hidden, onlinePng;
+    let expected, shown, hidden, onlinePng, second, secondShown;
+    const secondName='Violet unmasked';
     const equippedPhoto={
-      coverage,
+      coverage,multiBody,
       async install(page,capture) {
         assert.ok(await page.locator('#saved-look-restore').isDisabled(),'A body-only install has no saved look');
         const appearance=body.appearances[1];
@@ -990,7 +1021,9 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
           assert.match(await page.locator('#saved-look-status').textContent(),/offHand \(unavailable\)/);
           assert.ok(await install.isDisabled(),'An unchanged look has nothing new to install before refresh');
           await reopenIncomplete();
-          resources.set('/catalog.json',catalog('saved-look-repair',[refreshedMain,offhand,...pads,...vests]));
+          const secondGear=multiBody?[attachment,offhand,pads[0],vests[1]]
+            .map(entry=>({...entry,body:race.id+':second'})):[];
+          resources.set('/catalog.json',catalog('saved-look-repair',[refreshedMain,offhand,...pads,...vests,...secondGear]));
           await page.locator('#mode-editor').click();
           await page.locator('#equipment-catalog-load').click();
           await page.waitForFunction(()=>document.querySelector('#equipment-catalog-status').textContent.includes('saved-look-repair'));
@@ -1073,11 +1106,57 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
           await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Control body · Red'));
           const {mask:control}=await coverageSample(page,capture);
           assert.ok(control.patch>30 && control.control>30,JSON.stringify(control));
+          assert.ok(await page.locator('#saved-look-restore').isDisabled());
+          assert.doesNotMatch(await page.locator('#offline-character-status').textContent(),/Ready offline/);
+          await page.locator('#body').selectOption(body.id);
           await page.locator('#saved-look-restore').click();
           await equipped(page);
           await prepareStudio(page);
           assert.deepEqual(await capture(),shown,'Switching back must restore the exact covered frame');
           deformation.otherBody=control;
+        }
+        if(multiBody){
+          await page.locator('#mode-appearance').click();
+          await page.locator('#body').selectOption('second');
+          await page.locator('#appearance').selectOption('violet');
+          await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Second body · Violet · '));
+          await page.locator('#mode-editor').click();
+          await page.locator('.gear-slot[data-label="Chest"]').click();
+          await page.locator('.item-result select').selectOption('1');
+          await page.locator('.item-result button').click();
+          await equipped(page);
+          await clip.selectOption({label:walk});
+          await page.locator('#time').evaluate(input=>{
+            input.value=String(Number(input.max)*.65);
+            input.dispatchEvent(new Event('input',{bubbles:true}));
+          });
+          await page.locator('#freeze-motion').click();
+          await page.evaluate(()=>document.querySelector('#move-left').click());
+          await saveCharacter(page,secondName);
+          second=await readPreset(page,secondName);
+          assert.notEqual(second.pose.time,expected.pose.time);
+          assert.notDeepEqual(second.camera,expected.camera);
+          assert.deepEqual(second.outfit.items,{...expected.outfit.items,chest:vests[1].item});
+          await page.locator('#saved-look-install').click();
+          await expectSaved(page);
+          await prepareStudio(page);
+          secondShown=await capture();
+          assert.notDeepEqual(secondShown,shown);
+          await saveCharacter(page,'Rejected replacement');
+          await page.evaluate(()=>{
+            const put=Cache.prototype.put;
+            Cache.prototype.put=function(key,response){
+              if(String(key).endsWith('/offline-character')){
+                Cache.prototype.put=put;
+                throw new DOMException('Synthetic quota limit','QuotaExceededError');
+              }
+              return put.call(this,key,response);
+            };
+          });
+          assert.match(await page.locator('#saved-look-install').textContent(),/Replace installed look/);
+          await page.locator('#saved-look-install').click();
+          await page.waitForFunction(()=>document.querySelector('#saved-look-status').textContent.includes('Synthetic quota limit'));
+          assert.equal(await page.locator('#installed-body option').count(),3);
         }
         // The single-mount package case saves the main hand hidden.
         return bytes.byteLength+(offhandBytes?.byteLength ?? 0)+storedPadBytes+clothBytes;
@@ -1161,6 +1240,44 @@ async function verifyHostedSavedLook(race,body,{asset,source,assetsDir='public/a
         await toggle(page);
         assert.deepEqual(await capture(),before,'Shown/hidden export changed the saved pose or camera');
         if (exerciseRepair) await toggle(page);
+        if(multiBody){
+          const switches=[];
+          for(const [name,preset,frame] of [[secondName,second,secondShown],[label,expected,shown]]){
+            await page.locator('#mode-appearance').click();
+            const start=performance.now();
+            await page.locator('#installed-body').selectOption(JSON.stringify([race.source,race.id,preset.bodyId]));
+            await page.locator('#saved-look-restore').click();
+            await page.waitForFunction(name=>document.querySelector('#name').value===name &&
+              document.querySelector('#character-status').textContent==='Installed look restored offline.',name);
+            await equipped(page);
+            await prepareStudio(page);
+            assert.deepEqual(await capture(),frame,'Installed frame changed for '+name);
+            const ms=Math.round(performance.now()-start);
+            if(preset===second){
+              const photo=async()=>{
+                const image=await decodePhotoPixels(page,await capturePhoto(button,[1920,1080]),128);
+                assert.deepEqual(image.size,[1920,1080]);
+                return {...regionsIn(image),cloth:garmentMask(image).count};
+              };
+              const dressed=await photo();
+              await slotEye(page,'chest');
+              const bare=await photo();
+              assert.ok(dressed.cloth>50 && !bare.cloth && dressed.patch>5 && bare.patch>5 &&
+                dressed.control>5 && dressed.control===bare.control,JSON.stringify({dressed,bare}));
+              await slotEye(page,'chest');
+              assert.deepEqual(await capture(),frame);
+              deformation.unmasked={dressed,bare};
+            }
+            const proof='Restart '+preset.bodyId;
+            await saveCharacter(page,proof);
+            const actual=await readPreset(page,proof);
+            const error=Math.max(...coordinates(preset.camera).map((v,i)=>Math.abs(v-coordinates(actual.camera)[i])));
+            assert.ok(error<1e-6);
+            assert.deepEqual({...actual,camera:preset.camera},preset);
+            switches.push({body:preset.bodyId,appearance:preset.appearanceId,pose:preset.pose,ms,cameraError:error});
+          }
+          deformation.multiBody={failedReplacementPreserved:true,switches};
+        }
         return {size:a.size,sidePixels,deformation,item:expected.outfit.items.mainHand,appearance:expected.appearanceId,
           choices:expected.customization,weaponPose:expected.outfit.weaponPositions.mainHand,hiddenSlots:expected.outfit.hiddenSlots,
           pose:expected.pose,cameraError,exactOnlinePng:!!onlinePng,equippedFrameMs,weaponChannelDifferences:weaponPixels,exactHidden:true,exactShown:true,

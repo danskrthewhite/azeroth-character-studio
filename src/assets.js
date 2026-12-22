@@ -262,22 +262,62 @@ async function decodeOfflinePack(response, base) {
     snapshot: JSON.stringify(offlineManifest(race, race.bodies[0])), ...(equipped ? {look:equipped} : {}) };
 }
 
-export async function readOfflineCharacter({cacheStorage = globalThis.caches, base = globalThis.location?.href} = {}) {
+export function offlineKey(race, body = race.bodies[0]) {
+  return JSON.stringify([race.source, race.id, body.id]);
+}
+
+// Old single-pack records are already valid library entries. Keep the latest
+// publication last, including after updating a body that was installed earlier.
+const libraryLimit = 16 * MAX_MANIFEST_BYTES;
+async function records(cache) {
+  const response = await cache.match(OFFLINE_PACK);
+  if (!response) return [];
+  const data = JSON.parse(new TextDecoder().decode(await readBounded(response,libraryLimit)));
+  if (data?.manifest) return [data];
+  if (data?.version !== 2 || !Array.isArray(data.packs)) throw Error('Invalid offline library.');
+  return data.packs;
+}
+
+export async function readOfflineCharacters({cacheStorage = globalThis.caches, base = globalThis.location?.href} = {}) {
+  const packs = new Map();
   try {
-    const cache = await cacheStorage?.open(OFFLINE_CACHE);
-    const response = await cache?.match(OFFLINE_PACK);
-    if (!response) return null;
-    const pack = await decodeOfflinePack(response, base);
+    const cache = await cacheStorage.open(OFFLINE_CACHE);
     const models = await cacheStorage.open(CACHE);
-    for (const key of pack.models.keys()) {
-      const saved = await models.match(key);
-      if (!saved?.ok || !saved.body) return null;
-      void saved.body.cancel().catch(() => {});
+    const present = new Set();
+    for (const data of await records(cache)) {
+      try {
+        const pack = await decodeOfflinePack(new Response(JSON.stringify(data)),base);
+        for (const key of pack.models.keys()) {
+          if (present.has(key)) continue;
+          const saved = await models.match(key);
+          if (!saved?.ok || !saved.body) throw Error('Missing installed model.');
+          void saved.body.cancel().catch(() => {});
+          present.add(key);
+        }
+        packs.set(offlineKey(pack.race),pack);
+      } catch { /* A damaged body must not hide another complete install. */ }
     }
-    return pack;
-  } catch {
-    return null;
-  }
+  } catch { /* Storage may be unavailable. */ }
+  return packs;
+}
+
+export async function readOfflineCharacter(options) {
+  return [...(await readOfflineCharacters(options)).values()].at(-1) ?? null;
+}
+
+let publication = Promise.resolve();
+async function publish(cache, record, key, signal) {
+  const prior = await records(cache);
+  const packs = prior.filter(data => {
+    const race = data?.manifest?.races?.[0];
+    return !race?.bodies?.[0] || offlineKey(race) !== key;
+  });
+  packs.push(record);
+  const bytes = new TextEncoder().encode(JSON.stringify(packs.length === 1 ? record : {version:2,packs}));
+  if (bytes.length > libraryLimit) throw Error('Offline library metadata exceeds size limit.');
+  signal?.throwIfAborted();
+  // One atomic put is the commit point. Never delete or partially rewrite a sibling.
+  await cache.put(OFFLINE_PACK,new Response(bytes));
 }
 
 export async function installOfflineCharacter(race, body, {
@@ -310,13 +350,12 @@ export async function installOfflineCharacter(race, body, {
     modelBytes += bytes.byteLength;
     onProgress({ completed: ++completed, total: models.size, modelBytes });
   }
-  const metadata = new Response(JSON.stringify({manifest, catalogUrl, modelBytes, look:metadataLook}));
-  const pack = await decodeOfflinePack(metadata.clone(), base);
-  signal?.throwIfAborted();
-  // CacheStorage replaces this single entry atomically, after all model reads succeed.
-  await cache.put(OFFLINE_PACK, metadata);
-  const saved = await cache.match(OFFLINE_PACK);
-  if (!saved) throw new Error('Offline character metadata could not be read from storage.');
-  await decodeOfflinePack(saved, base);
+  const record = {manifest,catalogUrl,modelBytes,look:metadataLook};
+  const pack = await decodeOfflinePack(new Response(JSON.stringify(record)),base);
+  const commit = () => publish(cache,record,offlineKey(parsedRace),signal);
+  const locks = globalThis.navigator?.locks;
+  const pending = publication.then(() => locks ? locks.request(OFFLINE_PACK,commit) : commit());
+  publication = pending.catch(() => {});
+  await pending;
   return pack;
 }

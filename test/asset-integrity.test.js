@@ -48,7 +48,7 @@ test('bounded reader rejects oversized streaming responses without content lengt
 });
 
 test('offline install deduplicates, survives interrupted and quota-limited revisions, and retries locally', async () => {
- const { installOfflineCharacter, readOfflineCharacter, fetchModel, matchesOfflineCharacter, parseManifest } = await import('../src/assets.js');
+ const { installOfflineCharacter, readOfflineCharacters, offlineKey, readOfflineCharacter, fetchModel, matchesOfflineCharacter, parseManifest } = await import('../src/assets.js');
  const base = 'https://app.example/';
  const makeAsset = async (id, value) => {
    const bytes = fixture();
@@ -211,6 +211,34 @@ test('offline install deduplicates, survives interrupted and quota-limited revis
  await assert.rejects(installOfflineCharacter(race,next,{...options,look:dressed,equipmentIndex:keep}),{name:'QuotaExceededError'});
  assert.deepEqual(await readChest(),[chest]);
  assert.equal(downloads.filter(url=>url===cloth.url).length,1);
+ failPut=()=>false;
+ const library=()=>readOfflineCharacters(options);
+ const A=offlineKey(race,first), B=offlineKey(race,next);
+ const before=downloads.length;
+ const restarted=await library();
+ assert.deepEqual([...restarted.keys()],[A,B]);
+ assert.ok(matchesOfflineCharacter(restarted.get(A),updatedRace,renamed));
+ assert.deepEqual(restarted.get(B).look.preset,dressed);
+ const foreign={...race,source:'another:source'};
+ await installOfflineCharacter(foreign,first,options);
+ assert.deepEqual([...(await library()).keys()],[A,B,offlineKey(foreign,first)]);
+ failPut=k=>k.endsWith('/offline-character');
+ await assert.rejects(installOfflineCharacter(race,first,options),/quota/);
+ assert.ok(matchesOfflineCharacter((await library()).get(A),updatedRace,renamed));
+ failPut=()=>false;
+ await installOfflineCharacter(race,first,options);
+ assert.equal(downloads.length,before);
+ assert.equal((await readOfflineCharacter(options)).race.source,race.source);
+ const restored=(await library()).get(B).look;
+ assert.deepEqual(snapshotEquipment(restored.index,key,restored.preset.outfit).entries.find(e=>e.slot==='chest'),chest);
+ const meta=stores.get('acs-offline-character-v1'), url=[...meta.keys()][0];
+ const data=await meta.get(url).clone().json();
+ data.packs.at(-1).modelBytes=-1;
+ meta.set(url,new Response(JSON.stringify(data)));
+ assert.equal((await library()).has(A),false);
+ assert.deepEqual((await library()).get(B).look.preset,dressed);
+ await (await cacheStorage.open('acs-models-v2')).delete(assetCacheKey(cloth.url,cloth.sha256));
+ assert.deepEqual([...(await library()).keys()],[offlineKey(foreign,first)]);
 });
 
 test('decoded look ownership transfers once and releases replaced or over-budget scenes', async () => {

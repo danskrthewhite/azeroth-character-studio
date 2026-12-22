@@ -13,7 +13,7 @@ import { indexAppearances, resolveAppearance } from './appearance-resolution.js'
 import { restoreCustomization, serializeCustomization, selectCustomization } from './customization.js';
 import { readPresets, savePreset } from './character-presets.js';
 import { initOutfitLibrary } from './outfit-library.js';
-import { characterCatalogUrl, fetchModel, installOfflineCharacter, loadCharacterCatalog, matchesOfflineCharacter, parseManifest, readOfflineCharacter } from './assets.js';
+import { characterCatalogUrl, fetchModel, installOfflineCharacter, loadCharacterCatalog, matchesOfflineCharacter, parseManifest, offlineKey, readOfflineCharacters } from './assets.js';
 import { BACKDROPS, makeBackdrop } from './studio-background.js';
 import {EquipmentRenderer,garmentGuard} from './equipment-renderer.js';
 import {itemSources,loadEquipmentCatalog} from './item-provider.js';
@@ -28,7 +28,26 @@ const photoSelect = $('res');
 const failedPhotos = new Set();
 const offlineStatus = $('offline-character-status');
 const offlineInstall = $('offline-character-install');
-let installedCharacter = null;
+let installed = new Map();
+const picker = $('installed-body');
+const selectedPack = () => {
+  const race = selectedRace();
+  return race && installed.get(offlineKey(race,{id:$('body').value}));
+};
+function presetPack(entry) {
+  if (!entry) return;
+  if (entry.raceId) return installed.get(offlineKey({source:entry.source,id:entry.raceId},{id:entry.bodyId}));
+  const matches = [...installed.values()].filter(pack=>pack.race.source===entry.source &&
+    pack.race.bodies[0].customization?.race===entry.race && pack.race.bodies[0].customization?.body===entry.body);
+  return matches.find(pack=>pack.look?.preset.id===entry.id) ?? (matches.length===1 ? matches[0] : undefined);
+}
+function updatePicker() {
+  $('installed-label').hidden = !installed.size;
+  picker.replaceChildren(new Option('Choose an installed body',''));
+  for (const [key,{race,look}] of installed) {
+    picker.add(new Option([race.source,race.name,race.bodies[0].name,look?.preset.name].filter(Boolean).join(' · '),key));
+  }
+}
 let installingCharacter = false;
 let catalogProvider = '';
 const view = createScene($('stage'));
@@ -491,12 +510,7 @@ $('restore').onclick = () => {
 
 
 /** Catalog entries are visible even when the asset provider has no model yet. */
-function populateRaces(preferredRace, preferredBody) {
-  const characters = catalog.filter(entry => !isNpcEntry(entry));
-  const selector = $('race');
-  const previous = preferredRace ?? selector.value;
-  const previousBody = preferredBody ?? $('body').value;
-  const previousAppearance = $('appearance').value;
+function populateRaceOptions(characters=catalog.filter(entry=>!isNpcEntry(entry)),selector=$('race')) {
   selector.replaceChildren();
   for (const race of characters) {
     let group = [...selector.children].find(node => node.label === race.group);
@@ -507,6 +521,14 @@ function populateRaces(preferredRace, preferredBody) {
     }
     group.append(new Option(race.name + (race.bodies.length ? '' : ' — unavailable'), race.id));
   }
+}
+function populateRaces(preferredRace, preferredBody) {
+  const characters = catalog.filter(entry => !isNpcEntry(entry));
+  const selector = $('race');
+  const previous = preferredRace ?? selector.value;
+  const previousBody = preferredBody ?? $('body').value;
+  const previousAppearance = $('appearance').value;
+  populateRaceOptions(characters,selector);
   selector.value = characters.some(race => race.id === previous && race.bodies.length) ? previous :
     (characters.find(race => race.bodies.length) || characters[0]).id;
   if (selector.value === previous) selectRace(previousBody, previousAppearance);
@@ -626,7 +648,8 @@ function nativeChoices(body, appearance) {
     : [];
 }
 function loadPlayable(race, body, appearance, onReady, request, preset) {
-  const storedOnly = matchesOfflineCharacter(installedCharacter, race, body);
+  const pack = installed.get(offlineKey(race,body));
+  const storedOnly = matchesOfflineCharacter(pack, race, body) || localBodies.has(body);
   return loadModel(race.name + ' · ' + body.name + ' · ' + appearance.name,
     async signal => {
       try {
@@ -638,7 +661,7 @@ function loadPlayable(race, body, appearance, onReady, request, preset) {
     }, -1, race.id+':'+body.id, appearance.effects, () => {
       displayedPlayable = {source:race.source, raceId:race.id, bodyId:body.id,
         appearanceId:appearance.id, customization:nativeChoices(body, appearance)};
-      if (offlineEquipmentBody && framedBody !== offlineEquipmentBody) useLookEquipment(null);
+      if (offlineEquipmentBody && offlineKey(race,body) !== offlineEquipmentBody) useLookEquipment(null);
       onReady?.();
     }, request, request === undefined && __ACS_ASSET_PROBE__ && storedOnly && globalThis.deferOfflineAnimations === true,
     preset ? {digest:appearance.sha256,camera:preset.camera,pose:preset.pose} : null);
@@ -663,24 +686,29 @@ function syncOfflineCharacter() {
   const race = selectedRace();
   const body = race?.bodies.find(item => item.id === $('body').value);
   const supported = Boolean(globalThis.caches && body?.appearances.every(item => item.sha256));
+  const installedCharacter = selectedPack();
   const ready = matchesOfflineCharacter(installedCharacter, race, body);
+  picker.value = ready ? offlineKey(race,body) : '';
+  offlineInstall.textContent = installedCharacter?.look ? 'Replace installed look with body only' : 'Install for offline use';
   offlineInstall.disabled = installingCharacter || ready || !supported;
   syncSavedLook();
   if (installingCharacter) return;
   offlineStatus.textContent = ready
-    ? 'Ready offline · ' + (installedCharacter.modelBytes + installedCharacter.metadataBytes).toLocaleString() + ' bytes stored'
+    ? 'Ready offline · ' + (installedCharacter.modelBytes + installedCharacter.metadataBytes).toLocaleString() + ' bytes stored for '+body.name+' (includes shared files)'
     : supported ? 'Install all exported appearances for this body.'
       : body ? 'Offline installation requires local storage and verified model hashes.' : '';
 }
 
 async function recheckOfflineCharacter() {
-  if (!installedCharacter || installingCharacter) return;
-  const previous = installedCharacter;
-  const current = await readOfflineCharacter();
-  if (installedCharacter !== previous || installingCharacter) return;
-  installedCharacter = current;
+  if (!installed.size || installingCharacter) return;
+  const previous = installed;
+  const current = await readOfflineCharacters();
+  if (installed !== previous || installingCharacter) return;
+  const lost = selectedPack();
+  installed = current;
+  updatePicker();
   syncOfflineCharacter();
-  if (!current) offlineStatus.textContent = 'Installed files are missing. Reinstall this character pack.';
+  if (lost && !selectedPack()) offlineStatus.textContent = 'Installed files are missing. Reinstall this character pack.';
 }
 window.addEventListener('focus', recheckOfflineCharacter);
 document.addEventListener('visibilitychange', () => {
@@ -690,26 +718,31 @@ document.addEventListener('visibilitychange', () => {
 async function installCharacter(race,body,look) {
   if (installingCharacter) return;
   const progress = look ? savedLookStatus : offlineStatus;
-  const provider = catalogProvider;
+  const provider = localBodies.has(body) ? installed.get(offlineKey(race,body))?.catalogUrl : catalogProvider;
   installingCharacter = true;
   offlineInstall.disabled = true;
   syncSavedLook();
   progress.textContent = 'Preparing offline installation…';
   let failure;
   try {
-    installedCharacter = await installOfflineCharacter(race, body, {
+    const pack = await installOfflineCharacter(race, body, {
       catalogUrl: provider, look, equipmentIndex:look && equipmentForInstall(race.id+':'+body.id,look),
       onProgress: ({completed, total}) => {
         progress.textContent = `Installing ${race.name} · ${body.name} (${completed}/${total} model files)…`;
       },
     });
+    const key = offlineKey(race,body);
+    installed = new Map(installed);
+    installed.delete(key);
+    installed.set(key,pack);
+    updatePicker();
   } catch (error) {
     failure = error;
   } finally {
     installingCharacter = false;
     syncOfflineCharacter();
     if (failure) progress.textContent = 'Could not install: ' + failure.message +
-      (look && installedCharacter?.look ? ' Previous installed look is still available.' : '');
+      (look && presetPack(look)?.look ? ' Previous installed look is still available.' : '');
   }
 }
 offlineInstall.onclick = () => {
@@ -721,6 +754,27 @@ const catalogUrlKey = 'acs-character-catalog-url-v1';
 const catalogInput = $('character-catalog-url');
 const catalogStatus = $('character-catalog-status');
 let bundledEntries = [];
+const localBodies = new WeakSet();
+function localCatalog(preferred) {
+  const byId = new Map();
+  // Catalog race IDs are unique. A colliding source remains reachable via the picker.
+  for (const {race} of [...installed.values(),preferred]) {
+    const prior = byId.get(race.id);
+    const bundled = bundledEntries.find(entry=>entry.id===race.id && entry.source===race.source);
+    const bodies = prior?.source === race.source ? prior.bodies : new Map(bundled?.bodies.map(b=>[b.id,b]));
+    const body = race.bodies[0];
+    localBodies.add(body);
+    bodies.set(body.id,body);
+    byId.set(race.id,{...race,bodies});
+  }
+  return mergeCatalog([...bundledEntries,...Array.from(byId.values(),race=>({...race,bodies:[...race.bodies.values()]}))]);
+}
+picker.onchange = () => {
+  const pack = installed.get(picker.value);
+  if (!pack) return;
+  catalog = localCatalog(pack);
+  populateRaces(pack.race.id,pack.race.bodies[0].id);
+};
 
 function applyCatalog(entries = []) {
   catalog = mergeCatalog([...bundledEntries, ...entries]);
@@ -767,7 +821,9 @@ async function restoreCharacterCatalog() {
   }
   try { catalogInput.value = localStorage.getItem(catalogUrlKey) ?? ''; } catch { /* Optional preference. */ }
   $('character-catalog-load').disabled = $('character-catalog-reset').disabled = catalogInput.disabled = true;
-  installedCharacter = await readOfflineCharacter();
+  installed = await readOfflineCharacters();
+  updatePicker();
+  const installedCharacter = [...installed.values()].at(-1);
   $('character-catalog-load').disabled = $('character-catalog-reset').disabled = catalogInput.disabled = false;
   if (!installedCharacter) {
     applyCatalog();
@@ -777,10 +833,7 @@ async function restoreCharacterCatalog() {
   const {race, catalogUrl} = installedCharacter;
   catalogProvider = catalogUrl;
   if (!catalogInput.value) catalogInput.value = catalogUrl;
-  const otherBodies = bundledEntries.find(entry => entry.id === race.id)?.bodies ?? [];
-  catalog = mergeCatalog([...bundledEntries, {
-    ...race, bodies: [...race.bodies, ...otherBodies.filter(body => body.id !== race.bodies[0].id)],
-  }]);
+  catalog = localCatalog(installedCharacter);
   npcBrowser.setCatalog(catalog, activeWorkspace === 'npc');
   // Select the installed body before loading; the provider is optional until manually refreshed.
   populateRaces(race.id, race.bodies[0].id);
@@ -804,28 +857,32 @@ function selectedPreset() {
   return readPresets().find(p=>p.id === savedCharacters.value);
 }
 function exactInstalledLook(entry) {
-  const look = installedCharacter?.look;
+  const look = presetPack(entry)?.look;
   return look && JSON.stringify(look.preset) === JSON.stringify(entry) ? look : null;
 }
 function equipmentForInstall(bodyKey,entry) {
-  return equipmentForOutfit(bodyKey,entry.outfit,onlineEquipmentIndex,installedCharacter?.look?.index,
+  return equipmentForOutfit(bodyKey,entry.outfit,onlineEquipmentIndex,presetPack(entry)?.look?.index,
     {repair:Boolean(exactInstalledLook(entry))});
 }
 function canInstallLook(entry) {
   if (!entry || !globalThis.caches || installingCharacter) return false;
-  const installed = exactInstalledLook(entry);
-  if (!installed) return true;
-  const {race} = installedCharacter;
+  const look = exactInstalledLook(entry);
+  if (!look) return true;
+  const {race} = presetPack(entry);
   const bodyKey = race.id+':'+race.bodies[0].id;
   const {slots} = snapshotEquipment(equipmentForInstall(bodyKey,entry),bodyKey,entry.outfit);
-  return installed.slots.some(saved=>saved.status !== 'stored' &&
+  return look.slots.some(saved=>saved.status !== 'stored' &&
     slots.some(slot=>slot.slot===saved.slot && slot.status === 'stored'));
 }
 function syncSavedLook() {
+  const installedCharacter = selectedPack();
   $('saved-look-restore').disabled = installingCharacter || !installedCharacter?.look;
   let entry;
   try { entry = selectedPreset(); } catch { /* The preset library reports validation errors separately. */ }
   $('saved-look-install').disabled = !canInstallLook(entry);
+  const old = presetPack(entry)?.look;
+  $('saved-look-install').textContent = old && !exactInstalledLook(entry)
+    ? 'Replace installed look “'+old.preset.name+'”' : 'Install saved look offline';
   if (installingCharacter) return;
   const look = installedCharacter?.look;
   if (!look) {
@@ -888,7 +945,7 @@ function resolvePlayable(entry, entries = catalog) {
   return matches[0];
 }
 function useLookEquipment(look) {
-  offlineEquipmentBody = look ? framedBody : null;
+  offlineEquipmentBody = look ? offlineKey(presetPack(look.preset).race) : null;
   const index = look?.index ?? onlineEquipmentIndex;
   if (equipment.index !== index) equipment.setIndex(index);
   outfits.setMapping(index,framedBody);
@@ -912,10 +969,15 @@ async function restoreCharacter(entry, look) {
   restoreRequest = request;
   pendingDownload?.abort();
   try {
-    const {race,body,appearance} = resolvePlayable(entry,look ? [installedCharacter.race] : catalog);
+    const {race,body,appearance} = resolvePlayable(entry,look ? [presetPack(entry).race] : catalog);
     if (!look) await outfits.verifyItems(entry.outfit.items);
     if (request !== requestId) return;
     const loaded = await loadPlayable(race, body, appearance, () => {
+      if (look && !catalog.some(r=>r.id===race.id && r.source===race.source &&
+        r.bodies.some(b=>matchesOfflineCharacter(presetPack(entry),r,b)))) {
+        catalog = localCatalog(presetPack(entry));
+        populateRaceOptions();
+      }
       $('race').value = race.id;
       populateBodies(race, body.id);
       populateAppearances(body, appearance.id);
@@ -947,7 +1009,7 @@ $('character-load').onclick = () => {
   } catch (error) { characterStatus(error.message); }
 };
 $('saved-look-restore').onclick = () => {
-  const look = installedCharacter?.look;
+  const look = selectedPack()?.look;
   return restoreCharacter(look?.preset,look);
 };
 const equipmentCatalogKey = 'acs-equipment-catalog-url-v1';
@@ -991,7 +1053,7 @@ $('equipment-catalog-reset').onclick = () => {
 };
 try { equipmentCatalogInput.value = localStorage.getItem(equipmentCatalogKey) ?? ''; } catch { /* Optional preference. */ }
 void characterCatalogRestored.then(()=>{
-  if (equipmentCatalogInput.value && !installedCharacter?.look) return refreshEquipmentCatalog();
+  if (equipmentCatalogInput.value && !installed.size) return refreshEquipmentCatalog();
   if (equipmentCatalogInput.value) equipmentCatalogStatus.textContent = 'Load the equipment catalog to refresh from its provider.';
 });
 

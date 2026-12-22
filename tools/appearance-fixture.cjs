@@ -170,6 +170,7 @@ if(process.env.ACS_ITEM_FIXTURE==='1'){
 if (lookFixture) {
  model('covered-red.glb',[1,0,0,1],false,true);
  model('covered-blue.glb',[0,0,1,1],false,true);
+ model('covered-violet.glb',[.35,0,1,1],false,true);
  model('torso-red.glb',[1,0,0,1],false,true);
  model('torso-blue.glb',[0,0,1,1],false,true);
  model('torso-transparent.glb',[0,0,0,0],true,true,[-.27,-.32,.08,.27,-.32,.08,0,.39,.08]);

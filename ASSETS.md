@@ -424,7 +424,11 @@ before it can be used on Skyborne. Record unresolved poses individually.
 2. Select **Install for offline use**. The editor downloads and verifies every exported appearance for the selected body, sharing stored files with the streaming cache by digest. **Ready offline** appears after the files and the catalog snapshot are stored. It reports the combined model and snapshot bytes, excluding browser storage overhead.
 3. Reopen Character Studio with the same browser profile and application origin. The installed body loads locally before contacting any provider. Use the existing appearance or native customization picker. To refresh from the provider, load the catalog again and install the new revision. A failed install preserves the previous complete revision.
 
-The editor keeps one active installed body. Browser storage eviction or clearing site data can remove installed files. The app itself must still be available, such as from its local package or an accessible app origin. This installs character appearances. Equipment catalogs and models have their own delivery paths.
+Each installation retains one body and optionally one saved look. Installing a new look for the same source, race and body replaces that look. A body-only revision replaces its saved gear too. Other bodies remain available. Startup selects the most recently installed complete body. Use the body selector or the installed list to return to another.
+
+Storage uses a JSON tuple of source, race ID and body ID. The first successful second-body install wraps the existing v1 record and new record in an ordered v2 packs array without downloading the old models. Each snapshot is limited to 2 MiB and the combined metadata to 32 MiB. A single atomic metadata write follows verified model storage. Oversized or interrupted updates leave earlier snapshots intact. Payload bytes are per body including its own metadata and unique models. Shared digests count in each body's figure but occupy one cache entry. The figures exclude index overhead, partial downloads and unreferenced files.
+
+Browser storage eviction or clearing site data can remove installed files. The app itself must still be available, such as from its local package or an accessible app origin. This installs character appearances. Equipment catalogs and models have their own delivery paths.
 
 ### Skyborne animation provenance
 

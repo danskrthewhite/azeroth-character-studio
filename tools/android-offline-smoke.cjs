@@ -37,6 +37,30 @@ async function run(apk) {
   const providers = new Map();
   let previousFlags = null;
   let flagWritten = false;
+  let pass,scenario,phaseName,lastFrame,locator;
+  const trace=(stage,detail={})=>console.log(JSON.stringify({
+    at:new Date().toISOString(),pass,scenario,phase:phaseName,stage,...detail,
+  }));
+  // Only emit diagnostic categories and numeric summaries, never arbitrary
+  // page text, command lines, provider URLs, asset buffers or logcat lines.
+  const signals=text=>[...new Set(text.match(/OutOfMemoryError|low memory|oom_kill|SIG(?:SEGV|ABRT|KILL|BUS)|Fatal signal|crash|context lost|webgl|renderer|gfxstream|EGL_[A-Z_]+|GL_OUT_OF_MEMORY|GPU process|sandboxed_process|net::ERR_[A-Z_]+|[A-Za-z]+Error|ANR in|timeout|target closed|page closed/gi)??[])];
+  const snapshot=async stage=>{
+    const read=(...args)=>adb(...args).catch(()=>'');
+    const [pid,memory,system,logs]=await Promise.all([
+      read('shell','pidof',appId),read('shell','dumpsys','meminfo',appId),read('shell','cat','/proc/meminfo'),
+      read('logcat','-d','-t','400','AndroidRuntime:E','chromium:W','DEBUG:E','libc:F','gfxstream:W',
+        'EGL_emulation:W','ActivityManager:W','lmkd:I','*:S'),
+    ]);
+    trace(stage,{pid,webviews:device.webViews().filter(w=>w.pkg()===appId).map(w=>w.pid()),locator,lastFrame,
+      memory:memory.match(/(?:TOTAL PSS|TOTAL RSS|Native Heap|Graphics):\s*\d+/g),
+      availableKB:system.match(/MemAvailable:\s*(\d+)/)?.[1],logcat:signals(logs)});
+  };
+  device.on('webview',view=>{
+    if(view.pkg()!==appId)return;
+    const webViewPid=view.pid();
+    trace('webview-added',{webViewPid});
+    view.once('close',()=>trace('webview-removed',{webViewPid}));
+  });
   const forceStop = async () => {
     await adb('shell','am','force-stop',appId);
     const pid = spawnSync('adb',['-s',device.serial(),'shell','pidof',appId],{encoding:'utf8',timeout:5000});
@@ -44,6 +68,9 @@ async function run(apk) {
     assert.equal(pid.stdout.trim(),'');
   };
   const launchApp = async ({cert,phase,temp,hostUrl,equipmentProvider,equipmentCert}) => {
+    phaseName=phase;
+    locator=lastFrame=null;
+    await snapshot('before-launch');
     if (phase === 'online') {
       for (const origin of [hostUrl,equipmentProvider].filter(Boolean)) {
         const port = new URL(origin).port;
@@ -63,9 +90,49 @@ async function run(apk) {
     }
     const start = await adb('shell','am','start','-W','-n',appId + '/.MainActivity');
     assert.match(start,/Status: ok/);
+    trace('app-started',{pid:await adb('shell','pidof',appId)});
     const webView = await device.webView({pkg:appId},{timeout:20000});
     const page = await webView.page();
+    page.on('crash',()=>trace('renderer-crash',{locator,lastFrame}));
+    page.on('close',()=>trace('page-closed',{locator,lastFrame}));
+    page.on('pageerror',error=>trace('page-error',{signals:signals(error.message)}));
+    page.on('console',message=>{
+      const match=/^ACS_STAGE (click|change|webglcontextlost|webglcontextrestored) ([\w.#-]{1,80})$/.exec(message.text());
+      if(match){
+        locator=match[2];
+        trace(match[1],{locator});
+      }else if(message.type()==='error')trace('console-error',{signals:signals(message.text())});
+    });
     await page.waitForURL(url => url.protocol === 'https:' && url.hostname === 'localhost');
+    const url=new URL(page.url()).origin;
+    try {
+      const cdp=await page.context().newCDPSession(page);
+      const {targetInfo}=await cdp.send('Target.getTargetInfo');
+      const target=targetInfo.targetId;
+      trace('target-attached',{target,url,webViewPid:webView.pid()});
+      cdp.on('Inspector.targetCrashed',()=>trace('target-crash',{target,locator,lastFrame}));
+      await cdp.send('Inspector.enable');
+    } catch (error) {
+      trace('target-diagnostics-unavailable',{url,webViewPid:webView.pid(),signals:signals(error.message)});
+    }
+    await page.evaluate(()=>{
+      for(const type of ['click','change','webglcontextlost','webglcontextrestored']){
+        document.addEventListener(type,event=>{
+          const el=event.target;
+          console.debug('ACS_STAGE '+type+' '+(el.id?'#'+el.id:el.localName+'.'+(el.classList?.[0]??'')));
+        },true);
+      }
+    });
+    await snapshot('target-ready');
+    const frameDigest=async canvas=>{
+      const frame=await readWebGlFrame(canvas);
+      lastFrame={at:new Date().toISOString(),sha256:frame.sha256};
+      return frame;
+    };
+    const close=async()=>{
+      await snapshot('before-force-stop');
+      await forceStop();
+    };
     let viewOrigin;
     const capture = async canvas => {
       // Capture the Android compositor rather than an offscreen WebView surface.
@@ -115,7 +182,9 @@ async function run(apk) {
           reader.readAsDataURL(pngBlob);
         });
       },{png:screen.toString('base64'),rect:{...rect,x:rect.x+viewOrigin.x,y:rect.y+viewOrigin.y}});
-      return Buffer.from(clipped,'base64');
+      const frame=Buffer.from(clipped,'base64');
+      lastFrame={at:new Date().toISOString(),sha256:createHash('sha256').update(frame).digest('hex')};
+      return frame;
     };
     const capturePhoto = async (button,[width,height]) => {
       await button.click();
@@ -140,7 +209,7 @@ async function run(apk) {
       throw new Error('Android did not create the PNG and open the share sheet');
     };
     return {
-      page,android,pid:webView.pid(),close:forceStop,capture,frameDigest:readWebGlFrame,capturePhoto,
+      page,android,pid:webView.pid(),close,capture,frameDigest,capturePhoto,
       ...(phase === 'offline' ? {providerRequests:origin=>providers.get(origin).attempts.slice()} : {}),
     };
   };
@@ -170,50 +239,44 @@ async function run(apk) {
   const generateFixture = look => execFileSync(process.execPath,[path.join(__dirname,'appearance-fixture.cjs')],{
     cwd:fixture,env:{...process.env,ACS_ITEM_FIXTURE:'0',ACS_EFFECT_FIXTURE:'0',ACS_LOOK_FIXTURE:look?'1':'0'},stdio:'inherit',
   });
-  const printResult = (fixture,result) => {
-    result.android.webView = result.browser.match(/Chrome\/([\d.]+)/)?.[1];
-    assert.ok(result.android.webView,'Expected a WebView version in the APK user agent');
-    console.log(JSON.stringify({fixture,environment:'android-emulator',...result}));
-  };
+  const cases=[
+    ['synthetic',null],
+    ['synthetic-hosted-saved-look',{}],
+    ['synthetic-asymmetric-three-slot',{exerciseRepair:true}],
+    ['synthetic-skinned-four-slot',{exerciseRepair:true,garment:true}],
+    ['synthetic-covered-four-slot',{exerciseRepair:true,garment:true,coverage:true,transparent:true,multiBody:true}],
+  ];
   try {
-    generateFixture(false);
-    const assetsDir = path.join(fixture,'public','assets');
-    const {races:[race]} = JSON.parse(await fs.readFile(path.join(assetsDir,'manifest.json'),'utf8'));
-    const result = await verifyOfflineAppearance(race,race.bodies[0],null,{
-      launchApp,afterProviderStop,assetsDir,verifyStorageLoss:true,verifyPhotos:true,
-    });
-    printResult('synthetic',result);
-    await cleanProviders();
-    // Start the second scenario with only the dressed fixture installed.
-    assert.equal(await adb('shell','pm','clear',appId),'Success');
-    generateFixture(true);
-    const {races:[dressedRace]}=JSON.parse(await fs.readFile(path.join(assetsDir,'manifest.json'),'utf8'));
-    const hosted=JSON.parse(await fs.readFile(path.join(assetsDir,'fixture-hosted-look.json'),'utf8'));
-    const savedLook=await verifyHostedSavedLook(dressedRace,dressedRace.bodies[0],{
-      ...hosted,assetsDir,launchApp,afterProviderStop,
-    });
-    printResult('synthetic-hosted-saved-look',savedLook);
-    await cleanProviders();
-    assert.equal(await adb('shell','pm','clear',appId),'Success');
-    const paired=await verifyHostedSavedLook(dressedRace,dressedRace.bodies[0],{
-      ...hosted,assetsDir,launchApp,afterProviderStop,exerciseRepair:true,
-    });
-    printResult('synthetic-asymmetric-three-slot',paired);
-    await cleanProviders();
-    assert.equal(await adb('shell','pm','clear',appId),'Success');
-    const fitted=await verifyHostedSavedLook(dressedRace,torsoBody(dressedRace.bodies[0]),{
-      ...hosted,assetsDir,launchApp,afterProviderStop,exerciseRepair:true,garment:true,
-    });
-    printResult('synthetic-skinned-four-slot',fitted);
-    await cleanProviders();
-    assert.equal(await adb('shell','pm','clear',appId),'Success');
-    const covered=await verifyHostedSavedLook(dressedRace,torsoBody(dressedRace.bodies[0],'covered'),{
-      ...hosted,assetsDir,launchApp,afterProviderStop,exerciseRepair:true,garment:true,coverage:true,transparent:true,
-    });
-    printResult('synthetic-covered-four-slot',covered);
+    trace('apk-verified',{apkSha256,api});
+    const assetsDir=path.join(fixture,'public','assets');
+    // Keep the installed binary and emulator. Each scenario starts with clean data.
+    for(pass=1;pass<=2;pass++){
+      for(const [name,options] of cases){
+        scenario=name;
+        phaseName='setup';
+        trace('case-start');
+        assert.equal(await adb('shell','pm','clear',appId),'Success');
+        generateFixture(Boolean(options));
+        const {races:[race]}=JSON.parse(await fs.readFile(path.join(assetsDir,'manifest.json'),'utf8'));
+        const body=race.bodies[0];
+        const config={launchApp,afterProviderStop,assetsDir};
+        const result=options
+          ? await verifyHostedSavedLook(race,options.garment?torsoBody(body,options.coverage?'covered':'torso'):body,{
+            ...JSON.parse(await fs.readFile(path.join(assetsDir,'fixture-hosted-look.json'),'utf8')),...config,...options,
+          })
+          : await verifyOfflineAppearance(race,body,null,{...config,verifyStorageLoss:true,verifyPhotos:true});
+        result.android.webView=result.browser.match(/Chrome\/([\d.]+)/)?.[1];
+        assert.ok(result.android.webView,'Expected a WebView version in the APK user agent');
+        console.log(JSON.stringify({pass,fixture:name,environment:'android-emulator',...result}));
+        await cleanProviders();
+        await snapshot('case-complete');
+      }
+      trace('suite-complete',{apkSha256});
+    }
   } catch (error) {
-    const logs = await adb('logcat','-d','-t','300','AndroidRuntime:E','chromium:E','DEBUG:E','libc:F','*:S').catch(()=>null);
-    if (logs) console.error(logs);
+    await snapshot('failure');
+    trace('failed-operation',{operation:error.message.match(/^[\w.]+(?=:)/)?.[0],
+      selectors:error.message.match(/[#.][a-z][\w-]{2,40}/gi)?.slice(0,6),signals:signals(error.message)});
     throw error;
   } finally {
     try {
@@ -234,4 +297,9 @@ async function run(apk) {
   }
 }
 
-run(process.argv[2]).catch(error=>{console.error(error);process.exitCode=1;});
+run(process.argv[2]).catch(error=>{
+  const frames=error.stack?.match(/[\w-]+\.cjs:\d+:\d+/g);
+  const reason=error.message.split('\n')[0].replace(/\S*(?:https?:|data:|blob:|file:|token=)\S*/gi,'[redacted]').slice(0,200);
+  console.error(JSON.stringify({at:new Date().toISOString(),error:error.name,reason,frames}));
+  process.exitCode=1;
+});
