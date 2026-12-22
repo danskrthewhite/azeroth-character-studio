@@ -979,7 +979,7 @@ async function restoreCharacter(entry, look) {
         populateRaceOptions();
       }
       $('race').value = race.id;
-      populateBodies(race, body.id);
+      populateBodies(selectedRace(), body.id);
       populateAppearances(body, appearance.id);
       showNativeOptions(body, appearance);
       useLookEquipment(look);
